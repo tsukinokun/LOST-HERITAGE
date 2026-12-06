@@ -1,0 +1,7 @@
+.build/
+.vs/
+bin/
+bin-int/
+packages/
+Logs/
+Cache/

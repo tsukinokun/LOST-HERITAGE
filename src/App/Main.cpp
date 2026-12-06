@@ -1,0 +1,72 @@
+//----------------------------------------------------------------------------
+//! @file   Main.cpp
+//! @brief  ゲームのエントリポイント
+//! @detail 起動引数: --humans=人数(0〜4) --years=年数 --seed=種 --frames=N（N フレームで終わる）
+//----------------------------------------------------------------------------
+#include "App/BoardScene.hpp"
+
+#include <Tsukino/Core/Log.hpp>
+#include <Tsukino/EngineIntegration/EngineAPI.hpp>
+#include <Tsukino/EngineIntegration/EngineIntegration.hpp>
+
+// main を取り込むファイルで1回だけ取り込む
+#include <SDL3/SDL_main.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <memory>
+#include <string>
+
+namespace {
+    //----------------------------------------------------------------------------
+    //! 起動引数から数値を読みます。
+    //! @param  [in] argc         引数の数
+    //! @param  [in] argv         引数
+    //! @param  [in] name         名前（例 "--years="）
+    //! @param  [in] defaultValue 書かれていないときの値
+    //! @return 値
+    //----------------------------------------------------------------------------
+    long long ReadOption(int argc, char* argv[], const std::string& name, long long defaultValue) {
+        for(int i = 1; i < argc; ++i) {
+            const std::string argument = argv[i];
+            if(argument.rfind(name, 0) == 0)
+                return std::atoll(argument.c_str() + name.size());
+        }
+        return defaultValue;
+    }
+}    // namespace
+
+//----------------------------------------------------------------------------
+//! ゲームを起動します。
+//! @param  [in] argc 引数の数
+//! @param  [in] argv 引数
+//! @return 終了コード
+//----------------------------------------------------------------------------
+int main(int argc, char* argv[]) {
+    Tsukino::Core::Log::SetLogFile("Logs/LostHeritage.log");
+
+    Tsukino::EngineIntegration::EngineIntegration engine;
+    if(!engine.Initialize(1280, 720, "LOST HERITAGE"))
+        return EXIT_FAILURE;
+    Tsukino::EngineIntegration::EngineAPI api(engine.GetContext());
+
+    LostHeritage::MatchOptions options;
+    options.humans = static_cast<int>(std::clamp(ReadOption(argc, argv, "--humans=", 1), 0LL, 4LL));
+    options.years  = static_cast<int>(std::clamp(ReadOption(argc, argv, "--years=", 3), 1LL, 100LL));
+    // 種を指定しなければ、起動のたびに違う試合にする
+    options.seed = static_cast<Tsukino::u64>(ReadOption(argc, argv, "--seed=", std::chrono::system_clock::now().time_since_epoch().count()));
+    Tsukino::Core::Log::Info("Match seed: " + std::to_string(options.seed));
+    api.ChangeScene(std::make_unique<LostHeritage::BoardScene>(options));
+
+    const long long maxFrames = ReadOption(argc, argv, "--frames=", -1);
+    auto            last      = std::chrono::steady_clock::now();
+    for(long long frame = 0; api.ProcessMessages() && (maxFrames < 0 || frame < maxFrames); ++frame) {
+        const auto  now       = std::chrono::steady_clock::now();
+        const float deltaTime = std::min(std::chrono::duration<float>(now - last).count(), 1.0f / 15.0f);
+        last                  = now;
+        api.Update(deltaTime);
+        api.Render();
+    }
+    return EXIT_SUCCESS;
+}

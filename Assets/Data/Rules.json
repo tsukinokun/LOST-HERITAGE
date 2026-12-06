@@ -1,0 +1,12 @@
+{ "rules": {
+  "startHeritage": "kyoto",
+  "initialCash": 10000,
+  "incomeMin": 800,
+  "incomeMax": 3000,
+  "lossMin": 300,
+  "lossMax": 1800,
+  "torchReward": 12000,
+  "torchRewardPerYear": 6000,
+  "soleRestorerMultiplier": 2,
+  "diceSides": 6
+} }
