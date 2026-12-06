@@ -169,6 +169,19 @@ TEST(MatchStartsWaitingForDice) {
     CHECK(match.State().year == 1 && match.State().month == 1);
 }
 
+TEST(EconomyFollowsMatchLength) {
+    RuleSettings rules;
+    CHECK(rules.EconomyPercent(3) == 100);
+    rules.economy = {{3, 300}, {5, 200}, {10, 100}};
+    CHECK(rules.EconomyPercent(1) == 300 && rules.EconomyPercent(3) == 300 && rules.EconomyPercent(4) == 300);
+    CHECK(rules.EconomyPercent(5) == 200 && rules.EconomyPercent(9) == 200 && rules.EconomyPercent(99) == 100);
+
+    for(const i32 years : {3, 10}) {
+        const Match match(RealData(), kTwoPlayers, years, 1);
+        CHECK(match.Current().cash == RealData().rules.initialCash * RealData().rules.EconomyPercent(years) / 100);
+    }
+}
+
 TEST(MoveCanBeUndone) {
     Match match(RealData(), kTwoPlayers, 3, 1);
     CHECK(match.Submit(RollDice{}).accepted);
@@ -240,7 +253,8 @@ TEST(TorchGivesRewardAndMoves) {
         if(event.type == EventType::TorchMoved)
             next = event.node;
     }
-    CHECK(reward == RealData().rules.torchReward + RealData().rules.torchRewardPerYear);
+    const RuleSettings& rules = RealData().rules;
+    CHECK(reward == (rules.torchReward + rules.torchRewardPerYear) * rules.EconomyPercent(3) / 100);
     CHECK(next != state.torchNode);
 }
 
@@ -337,7 +351,7 @@ TEST(CpuMatchesAlwaysFinish) {
 #else
     constexpr int kMatches = 20;
 #endif
-    for(const i32 years : {3, 10}) {
+    for(const i32 years : {3, 5, 10}) {
         double winner = 0, loser = 0, restored = 0, commands = 0;
         int    torches = 0, wins[4] = {}, debts = 0;
         for(int seed = 0; seed < kMatches; ++seed) {

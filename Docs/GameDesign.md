@@ -59,5 +59,5 @@ TurnStart → [AwaitAction] → [AwaitMove] → Landing ┬→ Arrival（灯に�
 
 - `Heritage.json`：遺産。`id` はセーブの鍵になるので、一度決めたら変えない
 - `Board.json`：航路。途中のマスは `spaces` の数だけ自動で作られる。遺産には2本以上の航路が要る（行き止まりは起動時に誤りになる）
-- `Rules.json`：調整値。金額の単位は万
+- `Rules.json`：調整値。金額の単位は万。`economy` は試合の年数ごとの倍率で、初期資金・マスの増減・賞金に掛かる（CPU 対戦での平均修復度の目安：3年 50%・5年 69%・10年 89%）
 - 書き間違いは、起動時の画面と `Logs/LostHeritage.log` に、どの行かを添えて出る

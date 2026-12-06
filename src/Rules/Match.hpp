@@ -210,6 +210,11 @@ namespace LostHeritage {
         //! @param  [in] event 起きたこと
         void Emit(GameEvent event) { m_events.push_back(event); }
 
+        //! 金額に、試合の長さに応じた倍率を掛けます。
+        //! @param  [in] amount 金額（万）
+        //! @return 倍率を掛けた金額
+        [[nodiscard]] i64 Scale(i64 amount) const { return amount * m_data->rules.EconomyPercent(m_state.totalYears) / 100; }
+
         //! 灯を別の遺産へ移します。
         void MoveTorch();
 

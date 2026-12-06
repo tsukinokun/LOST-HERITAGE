@@ -38,6 +38,12 @@ namespace LostHeritage {
         [[nodiscard]] Tsukino::i64 TotalCost() const;
     };
 
+    //! 試合の長さごとの、お金の動きの大きさです。
+    struct EconomyScale {
+        i32 years   = 0;      // この年数以上の試合に使う
+        i32 percent = 100;    // 初期資金・マスの増減・賞金に掛ける百分率
+    };
+
     //! ゲームの調整値です。
     struct RuleSettings {
         std::string  startHeritage;                // 開始地点の遺産の id
@@ -50,6 +56,13 @@ namespace LostHeritage {
         Tsukino::i64 torchRewardPerYear     = 0;    // 1年ごとに増える賞金
         Tsukino::i32 soleRestorerMultiplier = 1;    // 単独復興のときの収益の倍率
         Tsukino::i32 diceSides              = 6;    // サイコロの面の数
+
+        std::vector<EconomyScale> economy;    // 試合の長さごとの倍率（年数の小さい順。短い試合でも世界に色が戻るようにする）
+
+        //! お金の動きに掛ける百分率を返します。
+        //! @param  [in] years 試合の年数
+        //! @return 百分率（当てはまる物が無ければ、最も短い試合の物）
+        [[nodiscard]] i32 EconomyPercent(i32 years) const;
     };
 
     //! 読み込んだマスターデータ一式です。

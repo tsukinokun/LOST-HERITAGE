@@ -34,6 +34,11 @@ namespace LostHeritage {
     }
 
     template <class Archive>
+    void load(Archive& archive, EconomyScale& e) {
+        archive(make_nvp("years", e.years), make_nvp("percent", e.percent));
+    }
+
+    template <class Archive>
     void load(Archive& archive, RuleSettings& r) {
         archive(make_nvp("startHeritage", r.startHeritage),
                 make_nvp("initialCash", r.initialCash),
@@ -44,7 +49,8 @@ namespace LostHeritage {
                 make_nvp("torchReward", r.torchReward),
                 make_nvp("torchRewardPerYear", r.torchRewardPerYear),
                 make_nvp("soleRestorerMultiplier", r.soleRestorerMultiplier),
-                make_nvp("diceSides", r.diceSides));
+                make_nvp("diceSides", r.diceSides),
+                make_nvp("economy", r.economy));
     }
 
     namespace {
@@ -77,6 +83,18 @@ namespace LostHeritage {
         Tsukino::i64 total = 0;
         for(const ProjectData& project : projects) total += project.cost;
         return total;
+    }
+
+    //----------------------------------------------------------------------------
+    //! お金の動きに掛ける百分率を返します。
+    //----------------------------------------------------------------------------
+    i32 RuleSettings::EconomyPercent(i32 years) const {
+        i32 percent = economy.empty() ? 100 : economy.front().percent;
+        for(const EconomyScale& scale : economy) {
+            if(years >= scale.years)
+                percent = scale.percent;
+        }
+        return percent;
     }
 
     //----------------------------------------------------------------------------
@@ -116,6 +134,11 @@ namespace LostHeritage {
             return fail("Rules.json: startHeritage '" + rules.startHeritage + "' does not exist");
         if(rules.diceSides < 1 || rules.incomeMax < rules.incomeMin || rules.lossMax < rules.lossMin)
             return fail("Rules.json: diceSides must be 1 or more, and each max must not be below its min");
+
+        for(std::size_t i = 0; i < rules.economy.size(); ++i) {
+            if(rules.economy[i].percent <= 0 || (i > 0 && rules.economy[i].years <= rules.economy[i - 1].years))
+                return fail("Rules.json: economy must be sorted by years, and each percent must be positive");
+        }
 
         error.clear();
         return true;

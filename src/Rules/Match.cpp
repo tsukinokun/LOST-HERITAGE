@@ -22,7 +22,7 @@ namespace LostHeritage {
 
         // 遺産の番号とマスの番号は同じ（Board::Build が遺産を先に並べる）
         const u32 start = data.heritages.IndexOf(data.rules.startHeritage).value_or(0);
-        for(const PlayerSetup& player : players) m_state.players.push_back({player.name, player.isCpu, data.rules.initialCash, start});
+        for(const PlayerSetup& player : players) m_state.players.push_back({player.name, player.isCpu, Scale(data.rules.initialCash), start});
 
         m_state.torchNode = start;
         MoveTorch();
@@ -67,7 +67,7 @@ namespace LostHeritage {
 
         onEnter(Phase::Arrival, [](Match& m) {
             const RuleSettings& rules  = m.m_data->rules;
-            const i64           reward = rules.torchReward + rules.torchRewardPerYear * (m.m_state.year - 1);
+            const i64           reward = m.Scale(rules.torchReward + rules.torchRewardPerYear * (m.m_state.year - 1));
             m.Player().cash += reward;
             m.Emit({EventType::TorchReached, m.m_state.currentPlayer, m.m_state.torchNode, 0, reward});
             m.MoveTorch();
@@ -91,7 +91,7 @@ namespace LostHeritage {
                 const bool income = type == SpaceType::Income;
                 const i64  base   = m.m_state.random.NextInt(static_cast<i32>(income ? rules.incomeMin : rules.lossMin),
                                                           static_cast<i32>(income ? rules.incomeMax : rules.lossMax));
-                const i64  amount = (income ? base : -base) * m.m_state.year;
+                const i64  amount = m.Scale((income ? base : -base) * m.m_state.year);
                 m.Player().cash += amount;
                 m.Emit({EventType::CashChanged, m.m_state.currentPlayer, m.Player().node, 0, amount});
             }
