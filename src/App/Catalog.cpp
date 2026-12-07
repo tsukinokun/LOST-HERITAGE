@@ -17,14 +17,18 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     Catalog::Progress Catalog::Count(const Map& map, const Journal& journal) {
         Progress progress;
-        int      total = 0;
+        int      total = 0, normal = 0;
         for(const HeritageData* heritage : map.heritages) {
             const JournalEntry entry = journal.Find(heritage->number);
             progress.visited += entry.visits > 0 ? 1 : 0;
+            // 記憶の地と待つ地は、修復する物ではない
+            if(heritage->kind != HeritageKind::Normal)
+                continue;
+            ++normal;
             total += entry.percent;
         }
         // 1件でも進めば 1%、全部そろうまでは 99% にとどめる
-        const int full   = static_cast<int>(map.heritages.size()) * 100;
+        const int full   = normal * 100;
         progress.percent = total == 0 || full == 0 ? 0 : (total >= full ? 100 : std::min(99, total * 100 / full + (total * 100 < full ? 1 : 0)));
         return progress;
     }

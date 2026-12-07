@@ -777,6 +777,19 @@ namespace LostHeritage::Landmarks {
                     for(int i = 0; i < 2; ++i) Cone(m, -0.7f + i * 1.4f, 0, -0.65f, 0.12f, 0.04f, 0.5f, 4);
                     Dome(m, 0, 0, -0.65f, 0.35f, 0.2f);
                 }}},
+                {"cenotaph", {FromSrgb8(150, 148, 144), [](MeshBuilder& m) {
+                    Block(m, 0, 0, 0, 1.5f, 0.1f, 1.1f);
+                    Block(m, 0, 0.1f, 0, 1.1f, 0.1f, 0.75f);
+                    Block(m, 0, 0.2f, 0, 0.55f, 0.75f, 0.16f);
+                }}},
+                {"lantern", {FromSrgb8(140, 136, 128), [](MeshBuilder& m) {
+                    Cone(m, 0, 0, 0, 0.4f, 0.3f, 0.12f, 6);
+                    Cone(m, 0, 0.12f, 0, 0.11f, 0.09f, 0.5f, 6);
+                    Cone(m, 0, 0.62f, 0, 0.16f, 0.28f, 0.1f, 6);
+                    Cone(m, 0, 0.72f, 0, 0.18f, 0.18f, 0.26f, 6);
+                    Cone(m, 0, 0.98f, 0, 0.42f, 0.04f, 0.2f, 6);
+                    Dome(m, 0, 1.18f, 0, 0.07f, 0.12f);
+                }}},
                 {"hamlet", {FromSrgb8(162, 122, 84), [](MeshBuilder& m) {
                     for(int i = 0; i < 4; ++i) {
                         const float x = -0.75f + (i % 2) * 1.2f, z = 0.6f - (i / 2) * 1.0f;

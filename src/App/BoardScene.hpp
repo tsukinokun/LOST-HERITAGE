@@ -5,11 +5,13 @@
 //----------------------------------------------------------------------------
 #pragma once
 #include "App/Atlas.hpp"
+#include "App/CardView.hpp"
 #include "App/ChoicePanel.hpp"
 #include "App/DiceView.hpp"
 #include "App/Hud.hpp"
 #include "App/JournalView.hpp"
 #include "App/LedgerView.hpp"
+#include "App/MemoryView.hpp"
 #include "App/PageTurn.hpp"
 #include "App/RouletteView.hpp"
 #include "App/Sound.hpp"
@@ -162,6 +164,15 @@ namespace LostHeritage {
         //! @return 人が決めるなら true
         [[nodiscard]] bool IsHumanDeciding() const;
 
+        //! 記憶の地の画面を進め、選ばれた物を試合に渡します。
+        //! @param  [in] deltaTime 経過時間（秒）
+        void HandleMemory(float deltaTime);
+
+        //! その遺産のカードを今もらったなら、もらう演出を予約します。
+        //! @param  [in]     heritage 遺産の番号
+        //! @param  [in,out] delay    演出を始める時間
+        void PlayCard(u32 heritage, float& delay);
+
         //! 起きたことを、旅の記録帳に書きます。
         //! @param  [in] events 起きたこと
         void KeepJournal(const std::vector<GameEvent>& events);
@@ -211,6 +222,8 @@ namespace LostHeritage {
             Entity light{};          // 明かり
             float  target = 0.0f;    // 修復度（0〜1）
             float  shown  = 0.0f;    // 今見せている修復度（0〜1）
+
+            HeritageKind kind = HeritageKind::Normal;    // 扱い
         };
 
         Tsukino::Renderer::TextureHandle m_colorMask{};            // 色を戻す絵
@@ -255,6 +268,9 @@ namespace LostHeritage {
         Sound                  m_sound;               // 音
         Journal                m_journal;             // 旅の記録帳
         JournalView            m_journalView;         // 記録帳の画面
+        MemoryView             m_memoryView;          // 記憶の地の画面
+        CardView               m_cardView;            // 記憶のカードの演出
+        std::vector<u32>       m_newCards;            // 今の操作でもらったカード（遺産の番号）
         LedgerView             m_ledger;              // 成績表
         PageTurn               m_turn;                // 場面の切り替え
         bool                   m_paused  = false;     // 一休みしているか

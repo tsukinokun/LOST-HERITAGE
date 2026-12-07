@@ -21,7 +21,8 @@ namespace LostHeritage {
 
         //! 新しい見開きにします。開いていなければ開きます。
         //! @param  [in] scene シーン
-        void Turn(Scene& scene);
+        //! @param  [in] paper 見開きの絵（開くときだけ効く）
+        void Turn(Scene& scene, const std::string& paper = "Spread");
 
         //! 閉じます。
         //! @param  [in] scene シーン
@@ -30,6 +31,10 @@ namespace LostHeritage {
         //! 開いているかを返します。
         //! @return 開いていれば true
         [[nodiscard]] bool IsOpen() const noexcept { return m_book != entt::null; }
+
+        //! 見開きを返します。
+        //! @return エンティティ（開いていなければ null）
+        [[nodiscard]] Entity Book() const noexcept { return m_book; }
 
         //! 画像を貼ります。
         //! @param  [in] scene  シーン

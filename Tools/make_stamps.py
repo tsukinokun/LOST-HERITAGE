@@ -105,6 +105,11 @@ def draw(name, color, points, seed):
     body.putalpha(stain)
     for layer in (back, grass, body, ink):
         out = Image.alpha_composite(out, layer)
+    # 端で色が切れないように、縁へ向けて消していく
+    edge = Image.new("L", out.size, 0)
+    m = out.size[0] // 14
+    ImageDraw.Draw(edge).rectangle((m, m, out.size[0] - m, out.size[1]), fill=255)
+    out.putalpha(ImageChops.multiply(out.getchannel("A"), edge.filter(ImageFilter.GaussianBlur(m / 2))))
     return [image.resize((CELL, CELL), Image.LANCZOS) for image in (ink, out)]
 
 

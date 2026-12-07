@@ -4,6 +4,7 @@
 //----------------------------------------------------------------------------
 #include "App/JournalView.hpp"
 
+#include "App/CardArt.hpp"
 #include "App/Catalog.hpp"
 #include "App/Landmarks.hpp"
 #include "App/Style.hpp"
@@ -31,6 +32,7 @@ namespace LostHeritage {
         constexpr int kColumns = 4, kRows = 3;            // 片側のページに貼る切手の数
         constexpr int kStamps  = kColumns * kRows * 2;    // 見開きに貼る切手の数
         constexpr int kSheet   = 10;                      // 切手の絵の、縦と横の数
+        constexpr int kCards   = 8;                       // 見開きに貼るカードの数
     }    // namespace
 
     //----------------------------------------------------------------------------
@@ -41,6 +43,7 @@ namespace LostHeritage {
         m_journal  = journal;
         m_shapes   = Landmarks::Shapes();
         m_region   = -1;
+        m_chapter  = Chapter::Places;
         m_heritage = nullptr;
         Show(scene);
     }
@@ -53,11 +56,15 @@ namespace LostHeritage {
         m_sound->Play(scene, Se::Card);
         if(m_heritage)
             ShowHeritage(scene);
+        else if(m_chapter == Chapter::Memories)
+            ShowMemories(scene);
+        else if(m_chapter == Chapter::Cards)
+            ShowCards(scene);
         else if(m_region >= 0)
             ShowRegion(scene);
         else
             ShowContents(scene);
-        m_notebook.Tape(scene, m_heritage || m_region >= 0 ? "もどる（Esc）" : "閉じる（Esc）", float2(-470, 284), 170, [this, &scene] { Back(scene); });
+        m_notebook.Tape(scene, m_heritage || m_region >= 0 || m_chapter != Chapter::Places ? "もどる（Esc）" : "閉じる（Esc）", float2(-470, 284), 170, [this, &scene] { Back(scene); });
     }
 
     //----------------------------------------------------------------------------
@@ -78,6 +85,8 @@ namespace LostHeritage {
         scene.GetRegistry().GetComponent<SpriteComponent>(bowl).uvRect = float4(left, upper, left + 0.2f, upper + 0.5f);
         m_notebook.Write(scene, "訪れた遺産　" + std::to_string(total.visited) + " ／ " + std::to_string(catalog.maps.front().heritages.size()), float2(-290, 180), kPen, 0.66f, Align::Center);
         m_notebook.Write(scene, "これまでに取り戻した世界　" + std::to_string(total.percent) + "%", float2(-290, 216), kPen, 0.55f, Align::Center);
+        m_notebook.Tape(scene, "記憶の地（M）", float2(-302, 284), 158, [this, &scene] { Open(scene, Chapter::Memories); });
+        m_notebook.Tape(scene, "記憶のカード（C）", float2(-112, 284), 200, [this, &scene] { Open(scene, Chapter::Cards); });
         for(std::size_t i = 0; i < catalog.regions.size(); ++i) {
             const Catalog::Map& map    = catalog.regions[i];
             const float2        at(110.0f + 178.0f * static_cast<float>(i % 3), -250.0f + 116.0f * static_cast<float>(i / 3));
@@ -125,13 +134,96 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
+    //! 記録が条件に合う遺産を返します。
+    //----------------------------------------------------------------------------
+    template <class TWanted>
+    std::vector<const HeritageData*> JournalView::Pick(TWanted wanted) const {
+        std::vector<const HeritageData*> picked;
+        for(const Catalog::Map& map : Catalog::Get().regions) {
+            for(const HeritageData* heritage : map.heritages) {
+                if(wanted(m_journal.Find(heritage->number)))
+                    picked.push_back(heritage);
+            }
+        }
+        return picked;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 章を開きます。
+    //----------------------------------------------------------------------------
+    void JournalView::Open(Scene& scene, Chapter chapter) {
+        m_chapter = chapter;
+        m_spread  = 0;
+        Show(scene);
+    }
+
+    //----------------------------------------------------------------------------
+    //! 記憶の章を書きます。
+    //----------------------------------------------------------------------------
+    void JournalView::ShowMemories(Scene& scene) {
+        // 集める物ではないので、数や割合は書かない
+        m_notebook.Write(scene, "記憶の地", float2(-540, -262), kPen, 0.95f, Align::Left, 0, true);
+        m_notebook.Write(scene, "立ち止まって聴いたことを、ここに残していく", float2(540, -262), kPencil, 0.45f, Align::Right);
+        const auto heard = Pick([](const JournalEntry& entry) { return entry.heard; });
+        if(heard.empty())
+            m_notebook.Write(scene, "まだ、白いページ", float2(-290, -20), kPencil, 0.6f, Align::Center);
+        for(std::size_t i = 0; i < heard.size(); ++i) {
+            const float2 at(i < 10 ? -290.0f : 290.0f, -200.0f + 46.0f * static_cast<float>(i % 10));
+            m_notebook.Tape(scene, heard[i]->name, at, 420, [this, &scene, heritage = heard[i]] {
+                m_heritage = heritage;
+                Show(scene);
+            });
+        }
+    }
+
+    //----------------------------------------------------------------------------
+    //! 記憶のカードの一覧を書きます。
+    //----------------------------------------------------------------------------
+    void JournalView::ShowCards(Scene& scene) {
+        const auto cards = Pick([](const JournalEntry& entry) { return entry.card; });
+        const int  pages = std::max(1, (static_cast<int>(cards.size()) + kCards - 1) / kCards);
+        m_notebook.Write(scene, "記憶のカード", float2(-540, -270), kPen, 0.9f, Align::Left, 0, true);
+        m_notebook.Write(scene, std::to_string(cards.size()) + "枚　　" + std::to_string(m_spread + 1) + " ／ " + std::to_string(pages), float2(540, -270), kPencil, 0.48f, Align::Right);
+        if(cards.empty())
+            m_notebook.Write(scene, "遺産を100%まで修復すると、力を貸した人に届く", float2(-290, -20), kPencil, 0.55f, Align::Center);
+        for(int i = 0; i < kCards; ++i) {
+            const std::size_t index = static_cast<std::size_t>(m_spread * kCards + i);
+            if(index >= cards.size())
+                break;
+            const float2 at((i % 4 < 2 ? -420.0f : 160.0f) + 262.0f * static_cast<float>(i % 2), -128.0f + 226.0f * static_cast<float>(i / 4));
+            m_notebook.Button(scene, Card(scene, *cards[index], at, 252.0f), static_cast<float>((i * 5 + m_spread) % 7 - 3) * 0.012f, [this, &scene, heritage = cards[index]] {
+                m_heritage = heritage;
+                Show(scene);
+            });
+        }
+        if(pages > 1) {
+            m_notebook.Tape(scene, "前のページ", float2(310, 284), 150, [this, &scene] { Advance(scene, -1); });
+            m_notebook.Tape(scene, "次のページ", float2(470, 284), 150, [this, &scene] { Advance(scene, 1); });
+        }
+    }
+
+    //----------------------------------------------------------------------------
+    //! 記憶のカードを貼ります。
+    //----------------------------------------------------------------------------
+    Entity JournalView::Card(Scene& scene, const HeritageData& heritage, const float2& center, float width) {
+        std::vector<Entity> parts;
+        const Entity        card = CardArt::Place(scene, heritage, center, width, Notebook::kOrder + 2, m_notebook.Book(), parts);
+        for(const Entity part : parts) m_notebook.Keep(part);
+        return card;
+    }
+
+    //----------------------------------------------------------------------------
     //! 遺産1件のページを書きます。
     //----------------------------------------------------------------------------
     void JournalView::ShowHeritage(Scene& scene) {
         const HeritageData& heritage = *m_heritage;
         const JournalEntry  entry    = m_journal.Find(heritage.number);
-        const Entity        stamp    = Stamp(scene, heritage, float2(-290, -14), 330.0f);
-        Paper::Pose(scene, stamp, float2(0, 0), -0.03f);
+        if(entry.card) {
+            Paper::Pose(scene, Card(scene, heritage, float2(-290, -36), 530.0f), float2(0, 0), -0.02f);
+            m_notebook.Write(scene, CardArt::Credit(heritage), float2(-290, 190), kPencil, 0.36f, Align::Center, 520);
+        } else {
+            Paper::Pose(scene, Stamp(scene, heritage, float2(-290, -14), 330.0f), float2(0, 0), -0.03f);
+        }
 
         const std::string kind = heritage.category == "natural" ? "自然遺産" : heritage.category == "mixed" ? "複合遺産" : "文化遺産";
         m_notebook.Write(scene, heritage.name, float2(56, -226), kPen, 1.0f, Align::Left, 480, true);
@@ -140,14 +232,22 @@ namespace LostHeritage {
         m_notebook.Write(scene, heritage.place.empty() ? kind : heritage.place + "　・　" + kind, float2(56, -160), kPen, 0.6f, Align::Left, 480);
         if(heritage.year > 0)
             m_notebook.Write(scene, std::to_string(heritage.year) + "年に世界遺産に登録", float2(56, -124), kPencil, 0.55f, Align::Left, 480);
-        m_notebook.Write(scene, Paper::Wrap(entry.percent >= 100 ? heritage.restoredText : heritage.ruinText, 24), float2(56, -56), kPen, 0.6f, Align::Left, 490);
-        m_notebook.Write(scene, "初めて訪れた日　" + entry.day, float2(56, 26), kPencil, 0.55f);
-        m_notebook.Write(scene, "訪れた回数　" + std::to_string(entry.visits) + "回", float2(56, 62), kPencil, 0.55f);
-        m_notebook.Write(scene, entry.percent >= 100 ? "すべて修復した" : "修復度　" + std::to_string(entry.percent) + "%", float2(56, 98), kPencil, 0.55f);
-        m_notebook.Tape(scene, "もっと知る", float2(160, 172), 200, [number = heritage.number] {
+        m_notebook.Tape(scene, "もっと知る", float2(160, 230), 200, [number = heritage.number] {
             Tsukino::Core::Window::OpenUrl("https://whc.unesco.org/en/list/" + std::to_string(number));
         });
-        m_notebook.Write(scene, "ユネスコの紹介ページ（英語）をブラウザで開きます", float2(56, 208), kPencil, 0.42f);
+        m_notebook.Write(scene, "ユネスコの紹介ページ（英語）をブラウザで開きます", float2(56, 264), kPencil, 0.42f);
+        const MemoryData* memory = Catalog::Get().data.MemoryOf(heritage);
+        if(memory && entry.heard) {
+            m_notebook.Write(scene, Paper::Wrap(memory->text, 25), float2(56, -4), kPen, 0.55f, Align::Left, 490);
+            m_notebook.Write(scene, Paper::Wrap(memory->question, 25), float2(56, 140), kPen, 0.55f, Align::Left, 490, true);
+            m_notebook.Write(scene, "出典：" + memory->source, float2(56, 190), kPencil, 0.38f, Align::Left, 490);
+            return;
+        }
+        m_notebook.Write(scene, Paper::Wrap(memory ? "ここには、まだ聴いていない話がある。" : entry.percent >= 100 ? heritage.restoredText : heritage.ruinText, 24), float2(56, -56), kPen, 0.6f, Align::Left, 490);
+        m_notebook.Write(scene, "初めて訪れた日　" + entry.day, float2(56, 26), kPencil, 0.55f);
+        m_notebook.Write(scene, "訪れた回数　" + std::to_string(entry.visits) + "回", float2(56, 62), kPencil, 0.55f);
+        if(heritage.kind == HeritageKind::Normal)
+            m_notebook.Write(scene, entry.percent >= 100 ? "すべて修復した" : "修復度　" + std::to_string(entry.percent) + "%", float2(56, 98), kPencil, 0.55f);
     }
 
     //----------------------------------------------------------------------------
@@ -189,8 +289,16 @@ namespace LostHeritage {
     //! 見開きを進めます。
     //----------------------------------------------------------------------------
     void JournalView::Advance(Scene& scene, int step) {
-        if(m_heritage)
+        if(m_heritage || m_chapter == Chapter::Memories)
             return;
+        if(m_chapter == Chapter::Cards) {
+            const int count = static_cast<int>(Pick([](const JournalEntry& entry) { return entry.card; }).size());
+            if(m_spread + step >= 0 && (m_spread + step) * kCards < count) {
+                m_spread += step;
+                Show(scene);
+            }
+            return;
+        }
         if(m_region >= 0 && m_spread + step >= 0 && m_spread + step < Spreads(m_region)) {
             m_spread += step;
             Show(scene);
@@ -221,6 +329,8 @@ namespace LostHeritage {
     void JournalView::Back(Scene& scene) {
         if(m_heritage) {
             m_heritage = nullptr;
+        } else if(m_chapter != Chapter::Places) {
+            m_chapter = Chapter::Places;
         } else if(m_region >= 0) {
             m_region = -1;
         } else {
@@ -236,16 +346,21 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     void JournalView::Update(Scene& scene, float deltaTime) {
         const auto& input = *Tsukino::EngineIntegration::GetEngineContext(scene).inputSystem;
+        const bool  atIndex = !m_heritage && m_region < 0 && m_chapter == Chapter::Places;
         if(input.IsKeyPressed(KeyCode::Escape) || input.IsKeyPressed(KeyCode::Backspace))
             Back(scene);
         else if(input.IsKeyPressed(KeyCode::Right))
             Advance(scene, 1);
         else if(input.IsKeyPressed(KeyCode::Left))
             Advance(scene, -1);
-        else if(input.IsKeyPressed(KeyCode::Down) && !m_heritage)
+        else if(input.IsKeyPressed(KeyCode::Down) && !m_heritage && m_chapter == Chapter::Places)
             Jump(scene, 1);
-        else if(input.IsKeyPressed(KeyCode::Up) && !m_heritage)
+        else if(input.IsKeyPressed(KeyCode::Up) && !m_heritage && m_chapter == Chapter::Places)
             Jump(scene, -1);
+        else if(input.IsKeyPressed(KeyCode::M) && atIndex)
+            Open(scene, Chapter::Memories);
+        else if(input.IsKeyPressed(KeyCode::C) && atIndex)
+            Open(scene, Chapter::Cards);
         m_notebook.Update(scene, deltaTime);
     }
 

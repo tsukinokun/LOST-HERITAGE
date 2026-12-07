@@ -44,7 +44,7 @@ def paper(size, color, seed, stain=0.5):
     # 水じみ。縁だけが濃く残る
     spot = Image.new("L", size, 0)
     d = ImageDraw.Draw(spot)
-    for _ in range(int(1 + size[0] * size[1] / 160000 * stain)):
+    for _ in range(int(bool(stain) + size[0] * size[1] / 160000 * stain)):
         x, y, r = rng.uniform(0, size[0]), rng.uniform(0, size[1]), rng.uniform(40, 110)
         ring = [(x + (r + rng.uniform(-4, 4)) * math.cos(t / 24 * 6.283), y + (r * .8 + rng.uniform(-4, 4)) * math.sin(t / 24 * 6.283)) for t in range(24)]
         d.polygon(ring, fill=26)
@@ -515,6 +515,26 @@ def postcards():
         save(f"Postcard{i}", lay(body, m, shadow=(5, 9, 8, 140), core=False))
 
 
+def memories():
+    """記憶のカードの表と裏、記憶の地の白いページ"""
+    w, h = 720, 530
+    mask = mask_of((w, h), [(16, 14), (696, 14), (696, 504), (16, 504)])
+    front = paper((w, h), (240, 234, 218), 700, stain=.1)
+    ImageDraw.Draw(front).rectangle((43, 41, 668, 458), fill=(226, 218, 198))      # 写真（624 x 416）を貼る所
+    save("CardFront", lay(front, mask, shadow=(5, 9, 8, 140), core=False))
+    back = paper((w, h), (232, 222, 198), 701, stain=.6)
+    d = ImageDraw.Draw(back)
+    d.line([(366, 60), (366, 460)], fill=(150, 130, 100), width=3)
+    for y in (250, 310, 370, 430):
+        d.line([(410, y), (660, y)], fill=(160, 140, 110), width=2)
+    d.rectangle((570, 48, 664, 160), outline=(150, 130, 100), width=3)
+    save("CardBack", lay(back, mask, shadow=(5, 9, 8, 140), core=False))
+    w, h = 1960, 1120
+    body = paper((w, h), (246, 244, 238), 702, stain=0)
+    body = Image.blend(body, Image.new("RGB", (w, h), (246, 244, 238)), .6)
+    save("Quiet", lay(body, mask_of((w, h), [(26, 26), (w - 36, 26), (w - 36, h - 34), (26, h - 34)]), shadow=(8, 16, 16, 150), core=False))
+
+
 def longtag():
     """メニューの荷札"""
     w, h = 840, 140
@@ -617,6 +637,7 @@ if __name__ == "__main__":
     sheet()
     tickets()
     postcards()
+    memories()
     longtag()
     spread()
     cover()

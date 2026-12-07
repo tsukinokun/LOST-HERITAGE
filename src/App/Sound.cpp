@@ -82,7 +82,7 @@ namespace LostHeritage {
         const auto  rise              = [&](float from, float to) { return std::clamp((restoration - from) / (to - from), 0.0f, 1.0f); };
         const float targets[kLayers] = {0.30f - 0.22f * rise(0.1f, 0.7f), 0.5f, 0.32f * rise(0.08f, 0.3f), 0.28f * rise(0.3f, 0.6f)};
         for(int i = 0; i < kLayers; ++i) {
-            m_volumes[i] = Tsukino::Core::Math::Easing::Damp(m_volumes[i], targets[i], 0.8f, deltaTime);
+            m_volumes[i] = Tsukino::Core::Math::Easing::Damp(m_volumes[i], m_quiet ? 0.0f : targets[i], m_quiet ? 1.6f : 0.8f, deltaTime);
             audio.SetVolume(*layers[i], m_volumes[i]);
         }
     }

@@ -45,6 +45,10 @@ namespace LostHeritage {
         //! @param  [in]     deltaTime   経過時間（秒）
         void Update(Tsukino::ECS::Scene& scene, float restoration, float deltaTime);
 
+        //! 音楽を静めるかを決めます。
+        //! @param  [in] quiet 静めるなら true
+        void SetQuiet(bool quiet) noexcept { m_quiet = quiet; }
+
     private:
         static constexpr int kLayers = 4;    // 風・ピアノ・弦・鐘
 
@@ -52,6 +56,7 @@ namespace LostHeritage {
         std::array<Tsukino::Asset::AssetHandle, kLayers>                             m_music{};      // 音楽
         std::array<float, kLayers>                                                   m_volumes{};    // 音楽の今の音量
         bool                                                                         m_ready = false;    // 音楽がすべて読めているか
+        bool                                                                         m_quiet = false;    // 音楽を静めているか
     };
 
 }    // namespace LostHeritage

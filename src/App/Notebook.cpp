@@ -24,13 +24,13 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     //! 新しい見開きにします。
     //----------------------------------------------------------------------------
-    void Notebook::Turn(Scene& scene) {
+    void Notebook::Turn(Scene& scene, const std::string& paper) {
         Clear(scene);
         m_time = 0.0f;
         if(IsOpen())
             return;
         m_open = 0.0f;
-        m_book = Paper::Picture(scene, "Spread", float2(640, 360), float2(1176, 672), kOrder);
+        m_book = Paper::Picture(scene, paper, float2(640, 360), float2(1176, 672), kOrder);
         Paper::Pose(scene, m_book, float2(0.0f, 900.0f), 0.0f);
     }
 

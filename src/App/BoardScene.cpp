@@ -172,8 +172,12 @@ namespace LostHeritage {
         m_shownShadow = m_match->State().shadowPlayer;
         m_journal = SaveFile::ReadJournal();
         m_visited.assign(m_data.heritages.Rows().size(), false);
-        // 全世界の盤では、前の旅で訪れた所にも色が残っている
-        for(std::size_t i = 0; i < m_visited.size() && m_data.IsAtlas(); ++i) m_visited[i] = m_journal.Find(m_data.heritages.Rows()[i].number).visits > 0;
+        // 全世界の盤と、記憶の地・待つ地では、前の旅で訪れた所にも色が残っている
+        for(std::size_t i = 0; i < m_visited.size(); ++i) {
+            const HeritageData& heritage = m_data.heritages.Rows()[i];
+            if(m_data.IsAtlas() || heritage.kind != HeritageKind::Normal)
+                m_visited[i] = m_journal.Find(heritage.number).visits > 0;
+        }
         m_sound.Load(m_scene);
 
         // 盤面を作る途中で修復度を書くので、手帳を先に広げる
@@ -380,6 +384,7 @@ namespace LostHeritage {
             light.range     = 7.0f;
             light.intensity = 0.0f;
             view.target = view.shown = static_cast<float>(m_match->RestorationPercent(i)) / 100.0f;
+            view.kind = heritage.kind;
             m_landmarks.push_back(view);
         }
 
@@ -433,12 +438,13 @@ namespace LostHeritage {
         const auto& input = *GetEngineContext(m_scene).inputSystem;
         if(m_match && !m_turn.IsCovering()) {
             const bool ended = m_match->State().phase == Phase::MatchEnd;
+            m_sound.SetQuiet(m_memoryView.IsOpen());
             m_sound.Update(m_scene, m_worldRatio, deltaTime);
             if(m_journalView.IsOpen()) {
                 m_journalView.Update(m_scene, deltaTime);
                 if(!m_journalView.IsOpen())
                     ShowPausePanel();
-            } else if(input.IsKeyPressed(KeyCode::Escape) && !ended) {
+            } else if(input.IsKeyPressed(KeyCode::Escape) && !ended && !m_memoryView.IsOpen() && !m_cardView.IsOpen()) {
                 m_paused    = !m_paused;
                 m_viewDirty = true;
                 m_panel.Clear(m_scene);
@@ -448,6 +454,8 @@ namespace LostHeritage {
             if(m_paused) {
                 if(!m_journalView.IsOpen())
                     m_panel.Update(m_scene);
+            } else if(m_cardView.IsOpen()) {
+                m_cardView.Update(m_scene, deltaTime);
             } else {
                 // F を押している間は早送りする
                 m_sequencer.Update(deltaTime * (input.IsKeyDown(KeyCode::F) ? kFastForward : 1.0f));
@@ -455,11 +463,13 @@ namespace LostHeritage {
                     m_toTitle = true;
             }
             // 演出が終わってから、次の操作を受け付ける
-            if(!m_paused && !m_sequencer.IsBusy()) {
+            if(!m_paused && !m_sequencer.IsBusy() && !m_cardView.IsOpen()) {
                 if(m_viewDirty)
                     RefreshView();
                 if(m_match->State().phase == Phase::AwaitRoulette) {
                     HandleRoulette(deltaTime * (input.IsKeyDown(KeyCode::F) ? kFastForward : 1.0f));
+                } else if(m_match->State().phase == Phase::AwaitListen && IsHumanDeciding()) {
+                    HandleMemory(deltaTime);
                 } else if(m_match->State().phase != Phase::MatchEnd) {
                     if(IsHumanDeciding())
                         HandleInput();
@@ -524,24 +534,33 @@ namespace LostHeritage {
     //! 起きたことを、旅の記録帳に書きます。
     //----------------------------------------------------------------------------
     void BoardScene::KeepJournal(const std::vector<GameEvent>& events) {
-        if(!m_options.autosave)
-            return;
         bool changed = false;
+        m_newCards.clear();
         for(const GameEvent& event : events) {
-            if(event.type != EventType::HeritageVisited && event.type != EventType::ProjectBought)
+            if(event.type != EventType::HeritageVisited && event.type != EventType::ProjectBought && event.type != EventType::MemoryHeard)
                 continue;
             const u32 heritage = static_cast<u32>(m_data.board.Node(event.node).heritage);
             const i32 number   = m_data.heritages.Rows()[heritage].number;
+            bool      card     = false;    // カードをもらえるか
             if(event.type == EventType::ProjectBought) {
                 changed |= m_journal.Restore(number, m_match->RestorationPercent(heritage));
+                card = m_match->EarnsCard(heritage);
+            } else if(event.type == EventType::MemoryHeard) {
+                m_journal.Hear(number);
+                changed = card = true;
             } else if(!m_match->State().players[event.player].isCpu) {
                 const std::chrono::zoned_time now(std::chrono::current_zone(), std::chrono::system_clock::now());
                 const std::chrono::year_month_day today(std::chrono::floor<std::chrono::days>(now.get_local_time()));
                 m_journal.Visit(number, std::to_string(static_cast<int>(today.year())) + "." + std::to_string(static_cast<unsigned>(today.month())) + "." + std::to_string(static_cast<unsigned>(today.day())));
                 changed = true;
+                card    = m_data.heritages.Rows()[heritage].kind == HeritageKind::Waiting;
+            }
+            if(card && m_journal.GiveCard(number)) {
+                m_newCards.push_back(heritage);
+                changed = true;
             }
         }
-        if(changed)
+        if(changed && m_options.autosave)
             SaveFile::WriteJournal(m_journal);
     }
 
@@ -619,6 +638,7 @@ namespace LostHeritage {
                         Sparkle(m_nodePositions[event.node] + kBuildingOffset, 28);
                     });
                     say(name + " は「" + projectName(event) + "」を修復した", 1.0f);
+                    PlayCard(static_cast<u32>(m_data.board.Node(event.node).heritage), delay);
                     break;
                 case EventType::SoleRestored:
                     se(Se::Torch);
@@ -668,6 +688,14 @@ namespace LostHeritage {
                 case EventType::ShadowIdled:
                     say("影は " + name + " を静かに見つめている", 0.8f);
                     break;
+                case EventType::ShadowLeft:
+                    m_sequencer.Schedule(delay, [this] { m_shownShadow = -1; });
+                    say("影が、" + name + " からそっと離れていった", 2.0f);
+                    break;
+                case EventType::MemoryHeard:
+                    say("聴いたことを、手帳に残した", 1.2f);
+                    PlayCard(static_cast<u32>(m_data.board.Node(event.node).heritage), delay);
+                    break;
                 case EventType::ProjectSold:
                     se(Se::Loss);
                     lookAtHeritage(event);
@@ -683,17 +711,23 @@ namespace LostHeritage {
                     say(text, 2.0f);
                     break;
                 }
-                case EventType::HeritageVisited:
-                    if(m_options.autosave && !players[event.player].isCpu && m_journal.Find(m_data.heritages.Rows()[m_data.board.Node(event.node).heritage].number).visits == 1) {
+                case EventType::HeritageVisited: {
+                    const HeritageKind kind = m_data.heritages.Rows()[m_data.board.Node(event.node).heritage].kind;
+                    if(kind == HeritageKind::Waiting)
+                        say("ここは、いま静けさを待っている。灯をひとつ、置いていく。", 2.4f);
+                    else if(kind == HeritageKind::Normal && m_options.autosave && !players[event.player].isCpu && m_journal.Find(m_data.heritages.Rows()[m_data.board.Node(event.node).heritage].number).visits == 1) {
                         se(Se::Card);
                         say("記録帳に、新しい切手が増えた", 1.0f);
                     }
-                    if(m_data.IsAtlas())
+                    if(m_data.IsAtlas() || kind != HeritageKind::Normal)
                         m_sequencer.Schedule(delay, [this, event] {
                             m_visited[event.node] = true;
                             PaintColor();
                         });
+                    if(kind == HeritageKind::Waiting)
+                        PlayCard(static_cast<u32>(m_data.board.Node(event.node).heritage), delay);
                     break;
+                }
                 case EventType::MonthStarted:
                     break;
                 case EventType::YearSettled:
@@ -708,6 +742,31 @@ namespace LostHeritage {
         }
         // 最後の演出を見せ終えるまで、次の操作を待たせる
         m_sequencer.Schedule(delay, [] {});
+    }
+
+    //----------------------------------------------------------------------------
+    //! その遺産のカードを今もらったなら、もらう演出を予約します。
+    //----------------------------------------------------------------------------
+    void BoardScene::PlayCard(u32 heritage, float& delay) {
+        if(std::find(m_newCards.begin(), m_newCards.end(), heritage) == m_newCards.end())
+            return;
+        m_sequencer.Schedule(delay, [this, heritage] {
+            m_panel.Clear(m_scene);
+            m_cardView.Open(m_scene, m_sound, m_data.heritages.Rows()[heritage]);
+        });
+        delay += 0.4f;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 記憶の地の画面を進めます。
+    //----------------------------------------------------------------------------
+    void BoardScene::HandleMemory(float deltaTime) {
+        if(!m_memoryView.IsOpen()) {
+            const HeritageData& heritage = m_data.heritages.Rows()[static_cast<u32>(m_match->CurrentHeritage())];
+            m_memoryView.Open(m_scene, heritage, *m_data.MemoryOf(heritage));
+        }
+        if(const auto heard = m_memoryView.Update(m_scene, deltaTime))
+            Submit(Listen{*heard});
     }
 
     //----------------------------------------------------------------------------
@@ -1260,8 +1319,11 @@ namespace LostHeritage {
         using Tsukino::Core::Math::Easing::Damp;
         auto& registry = m_scene.GetRegistry();
         float sum      = 0.0f;
+        int   normal   = 0;
         bool  changed  = false;
-        for(LandmarkView& view : m_landmarks) {
+        for(std::size_t i = 0; i < m_landmarks.size(); ++i) {
+            LandmarkView& view = m_landmarks[i];
+            normal += view.kind == HeritageKind::Normal ? 1 : 0;
             const float before = view.shown;
             view.shown = Damp(view.shown, view.target, 1.6f, deltaTime);
             // 追いついた物は止めて、絵の描き直しを休む
@@ -1273,6 +1335,9 @@ namespace LostHeritage {
             // 点光源は数に限りがあるので、見ている所の近くだけ灯す
             auto& light     = registry.GetComponent<PointLightComponent>(view.light);
             light.intensity = std::clamp((p - 0.6f) / 0.4f, 0.0f, 1.0f) * 8.0f;
+            // 待つ地には、訪れた人が置いた灯がともる
+            if(view.kind == HeritageKind::Waiting && m_visited[i])
+                light.intensity = 6.0f;
             light.enabled   = false;
             if(light.intensity > 0.0f) {
                 const hlslpp::float3 offset = registry.GetComponent<TransformComponent>(view.light).position - m_focus;
@@ -1283,7 +1348,7 @@ namespace LostHeritage {
 
             // 崩れた建物が立ち上がりながら、色 → 緑 → 明かり の順に戻る
             auto& building = registry.GetComponent<TransformComponent>(view.building);
-            building.scale = hlslpp::float3(1.0f, 0.4f + 0.6f * p, 1.0f);
+            building.scale = hlslpp::float3(1.0f, view.kind == HeritageKind::Normal ? 0.4f + 0.6f * p : 1.0f, 1.0f);
             building.dirty = true;
 
             const float green = std::clamp((p - 0.25f) / 0.5f, 0.0f, 1.0f);
@@ -1294,7 +1359,7 @@ namespace LostHeritage {
         }
         if(changed)
             PaintColor();
-        m_worldRatio = sum / static_cast<float>(m_landmarks.size());
+        m_worldRatio = sum / static_cast<float>(std::max(normal, 1));
         m_hud.SetWorld(m_scene, m_worldRatio);
     }
 
@@ -1415,7 +1480,7 @@ namespace LostHeritage {
             auto& font = registry.GetComponent<FontComponent>(entity);
             if(font.text != m_data.heritages.Rows()[i].name)
                 font.text = m_data.heritages.Rows()[i].name;
-            font.color     = i == m_shownTorch ? kGold : kPaper;
+            font.color     = i == m_shownTorch ? kGold : m_landmarks[i].kind == HeritageKind::Normal ? kPaper : kDim;
             auto& label    = registry.GetComponent<TransformComponent>(entity);
             label.position = hlslpp::float3(box.x, box.y, 0.0f);
             label.dirty    = true;
@@ -1472,7 +1537,11 @@ namespace LostHeritage {
             case SpaceType::Loss: color = FromSrgb8(138, 58, 46); break;
             case SpaceType::Card: color = FromSrgb8(88, 110, 60); break;
             case SpaceType::Heritage:
-                // 修復が進むほど、灰から金へ
+                // 修復が進むほど、灰から金へ。記憶の地と待つ地は、静かな石の色のまま
+                if(m_data.heritages.Rows()[m_data.board.Node(node).heritage].kind != HeritageKind::Normal) {
+                    color = FromSrgb8(78, 80, 86);
+                    break;
+                }
                 color = hlslpp::lerp(
                     FromSrgb8(128, 124, 118), kGold, hlslpp::float1(static_cast<float>(m_match->RestorationPercent(m_data.board.Node(node).heritage)) / 100.0f));
                 break;

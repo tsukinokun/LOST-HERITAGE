@@ -47,6 +47,38 @@ namespace LostHeritage {
         //! 遺産1件のページを書きます。
         void ShowHeritage(Scene& scene);
 
+        //! 章です。
+        enum class Chapter {
+            Places,      // 目次と地域
+            Memories,    // 記憶の地
+            Cards,       // 記憶のカード
+        };
+
+        //! 章を開きます。
+        //! @param  [in] scene   シーン
+        //! @param  [in] chapter 章
+        void Open(Scene& scene, Chapter chapter);
+
+        //! 記憶の章を書きます。
+        void ShowMemories(Scene& scene);
+
+        //! 記憶のカードの一覧を書きます。
+        void ShowCards(Scene& scene);
+
+        //! 記録が条件に合う遺産を返します。
+        //! @param  [in] wanted 記録から、合うかを返す関数
+        //! @return 遺産
+        template <class TWanted>
+        [[nodiscard]] std::vector<const HeritageData*> Pick(TWanted wanted) const;
+
+        //! 記憶のカードを貼ります。
+        //! @param  [in] scene    シーン
+        //! @param  [in] heritage 遺産
+        //! @param  [in] center   位置
+        //! @param  [in] width    幅
+        //! @return カード
+        Entity Card(Scene& scene, const HeritageData& heritage, const hlslpp::float2& center, float width);
+
         //! 見開きを進めます。地域の終わりまで来たら、次の地域へ移ります。
         //! @param  [in] scene シーン
         //! @param  [in] step  進める数（1 か -1）
@@ -73,6 +105,7 @@ namespace LostHeritage {
         //! @return 数
         [[nodiscard]] static int Spreads(int region);
 
+        Chapter                  m_chapter = Chapter::Places;    // 読んでいる章
         Notebook                 m_notebook;              // 見開き
         Sound*                   m_sound = nullptr;       // 音
         Journal                  m_journal;               // 記録帳
