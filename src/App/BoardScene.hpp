@@ -5,6 +5,7 @@
 //----------------------------------------------------------------------------
 #pragma once
 #include "App/ChoicePanel.hpp"
+#include "App/Hud.hpp"
 #include "App/Sound.hpp"
 #include "App/WorldMap.hpp"
 #include "Rules/CpuAgent.hpp"
@@ -228,14 +229,7 @@ namespace LostHeritage {
         float                       m_diceTime = -1.0f;         // サイコロが転がる残り時間（負なら転がっていない）
         i64                         m_diceValue = 0;            // サイコロの出目
 
-        Entity              m_statusPanel{};     // プレイヤーの一覧
-        Entity              m_calendarText{};    // 年月
-        std::vector<Entity> m_playerTexts;       // プレイヤーの所持金
-        Entity              m_messageText{};     // 起きたこと
-        Entity              m_guideText{};       // 操作の案内
-        Entity              m_worldText{};       // 世界の修復度
-        Entity              m_worldBar{};        // 世界の修復度の棒
-        Entity              m_diceText{};        // サイコロの目
+        Hud                 m_hud;               // 旅の手帳
         std::vector<Entity> m_labels;            // 遺産の名前
         ChoicePanel            m_panel;               // 選ぶ画面
         Sound                  m_sound;               // 音

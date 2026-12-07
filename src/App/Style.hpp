@@ -18,6 +18,11 @@ namespace LostHeritage {
     inline const hlslpp::float4 kPaper = Tsukino::Core::Math::Color::FromSrgb8(226, 220, 206);        // 文字
     inline const hlslpp::float4 kDim   = Tsukino::Core::Math::Color::FromSrgb8(150, 146, 136);        // 目立たせない文字
 
+    // 紙の上に書く色
+    inline const hlslpp::float4 kPen    = Tsukino::Core::Math::Color::FromSrgb8(52, 38, 30);       // ペン
+    inline const hlslpp::float4 kPencil = Tsukino::Core::Math::Color::FromSrgb8(84, 66, 50);      // 鉛筆
+    inline const hlslpp::float4 kRed    = Tsukino::Core::Math::Color::FromSrgb8(150, 48, 38);      // 朱
+
     //! 金額を読みやすい文字にします。
     //! @param  [in] value 金額（万）
     //! @return 文字（例 "1億2000万"）
