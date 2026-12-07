@@ -6,6 +6,7 @@
 
 #include "App/CardArt.hpp"
 #include "App/Catalog.hpp"
+#include "App/Keys.hpp"
 #include "App/Landmarks.hpp"
 #include "App/Style.hpp"
 
@@ -349,13 +350,13 @@ namespace LostHeritage {
         const bool  atIndex = !m_heritage && m_region < 0 && m_chapter == Chapter::Places;
         if(input.IsKeyPressed(KeyCode::Escape) || input.IsKeyPressed(KeyCode::Backspace))
             Back(scene);
-        else if(input.IsKeyPressed(KeyCode::Right))
+        else if(Keys::IsPressed(input, Keys::Way::Right))
             Advance(scene, 1);
-        else if(input.IsKeyPressed(KeyCode::Left))
+        else if(Keys::IsPressed(input, Keys::Way::Left))
             Advance(scene, -1);
-        else if(input.IsKeyPressed(KeyCode::Down) && !m_heritage && m_chapter == Chapter::Places)
+        else if(Keys::IsPressed(input, Keys::Way::Down) && !m_heritage && m_chapter == Chapter::Places)
             Jump(scene, 1);
-        else if(input.IsKeyPressed(KeyCode::Up) && !m_heritage && m_chapter == Chapter::Places)
+        else if(Keys::IsPressed(input, Keys::Way::Up) && !m_heritage && m_chapter == Chapter::Places)
             Jump(scene, -1);
         else if(input.IsKeyPressed(KeyCode::M) && atIndex)
             Open(scene, Chapter::Memories);

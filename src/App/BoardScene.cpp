@@ -4,6 +4,7 @@
 //----------------------------------------------------------------------------
 #include "App/BoardScene.hpp"
 
+#include "App/Keys.hpp"
 #include "App/Landmarks.hpp"
 #include "App/Paper.hpp"
 #include "App/SaveFile.hpp"
@@ -57,6 +58,8 @@ namespace LostHeritage {
 
     namespace {
         constexpr float kTileHeight    = 0.14f;     // マスの上面の高さ
+        constexpr float kPickRadius    = 64.0f;     // クリックを受け取る、マスからの距離（高さ720の画面での画素）
+        constexpr float kPullStep      = 0.14f;     // ホイール1目盛りで引く量
         constexpr float kFastForward   = 3.0f;      // 早送りの速さ
 
         // 建物はマスの奥に立てる（手前のコマと重ならない）
@@ -265,8 +268,23 @@ namespace LostHeritage {
         const bool  wide  = m_zoom > 0.03f;
         const float reach = wide ? 150.0f : 52.0f;
         const float moved = std::abs(float(m_focus.x - m_shownFocus.x)) + std::abs(float(m_focus.z - m_shownFocus.z));
-        if(moved < 6.0f && reach == m_shownReach)
+        // 進む先は、遠くても必ず見せる
+        const auto showReachable = [&] {
+            if(!IsChoosingWay())
+                return;
+            for(const auto& link : m_data.board.GetGraph().Links(m_match->Current().node)) {
+                auto&             models = m_scene.GetRegistry();
+                const std::size_t page   = m_world.PageAt(float(m_nodePositions[link.to].x), float(m_nodePositions[link.to].z));
+                if(m_ground[page] == entt::null)
+                    CreateGround(page);
+                models.GetComponent<ModelComponent>(m_ground[page]).visible   = true;
+                models.GetComponent<ModelComponent>(m_nodes[link.to]).visible = true;
+            }
+        };
+        if(moved < 6.0f && reach == m_shownReach) {
+            showReachable();
             return;
+        }
         m_shownFocus          = m_focus;
         m_shownReach          = reach;
         auto&             registry = m_scene.GetRegistry();
@@ -288,6 +306,7 @@ namespace LostHeritage {
             registry.GetComponent<ModelComponent>(m_landmarks[i].building).visible = show;
             registry.GetComponent<ModelComponent>(m_landmarks[i].grove).visible    = show && m_landmarks[i].shown > 0.26f;
         }
+        showReachable();
     }
 
     //----------------------------------------------------------------------------
@@ -899,17 +918,15 @@ namespace LostHeritage {
         const hlslpp::float2 mouse(static_cast<float>(mouseX), static_cast<float>(mouseY));
         const hlslpp::float2 screen(static_cast<float>(context.window->GetWidth()), static_cast<float>(context.window->GetHeight()));
 
-        const auto ray      = CameraUtility::ScreenPointToRay(m_scene.GetRegistry().GetComponent<CameraComponent>(m_camera), mouse, screen);
-        float      distance = 0.0f;
-        if(!CameraUtility::IntersectPlane(ray, hlslpp::float3(0, 0.4f, 0), hlslpp::float3(0, 1, 0), distance))
-            return -1;
-        const hlslpp::float3 point = ray.GetPoint(distance);
-
-        // マスは小さいので、少し外れたクリックも近いマスとして受け取る
-        float nearest = 2.0f;
-        i32   picked  = -1;
+        // マスは小さいので、少し外れたクリックも近いマスとして受け取る。引いて見ても狙いやすさが変わらないように、画面の上で測る
+        const auto& lens    = m_scene.GetRegistry().GetComponent<CameraComponent>(m_camera);
+        float       nearest = kPickRadius * float(screen.y) / 720.0f;
+        i32         picked  = -1;
         for(const auto& link : m_data.board.GetGraph().Links(m_match->Current().node)) {
-            const float length = hlslpp::length(point - m_nodePositions[link.to]);
+            hlslpp::float2 pixel(0, 0);
+            if(!CameraUtility::WorldToScreenPoint(lens, m_nodePositions[link.to], screen, pixel))
+                continue;
+            const float length = hlslpp::length(pixel - mouse);
             if(length < nearest) {
                 nearest = length;
                 picked  = static_cast<i32>(link.to);
@@ -919,12 +936,26 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
-    //! 矢印キーの向きにある、隣のマスを探します。
+    //! 人が進む先を選ぶ段階かを返します。
+    //----------------------------------------------------------------------------
+    bool BoardScene::IsChoosingWay() const {
+        return m_match->State().phase == Phase::AwaitMove && !m_match->Current().isCpu;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 今クリックで選べるマスかを返します。
+    //----------------------------------------------------------------------------
+    bool BoardScene::IsReachable(u32 node) const {
+        return IsChoosingWay() && m_match->State().StepsLeft() > 0 && m_data.board.IsNeighbor(m_match->Current().node, node);
+    }
+
+    //----------------------------------------------------------------------------
+    //! 矢印キーか WASD の向きにある、隣のマスを探します。
     //----------------------------------------------------------------------------
     i32 BoardScene::NeighborFromArrowKeys() {
         const auto& input = *GetEngineContext(m_scene).inputSystem;
-        const float x     = (input.IsKeyPressed(KeyCode::Right) ? 1.0f : 0.0f) - (input.IsKeyPressed(KeyCode::Left) ? 1.0f : 0.0f);
-        const float z     = (input.IsKeyPressed(KeyCode::Up) ? 1.0f : 0.0f) - (input.IsKeyPressed(KeyCode::Down) ? 1.0f : 0.0f);
+        const float x     = (Keys::IsPressed(input, Keys::Way::Right) ? 1.0f : 0.0f) - (Keys::IsPressed(input, Keys::Way::Left) ? 1.0f : 0.0f);
+        const float z     = (Keys::IsPressed(input, Keys::Way::Up) ? 1.0f : 0.0f) - (Keys::IsPressed(input, Keys::Way::Down) ? 1.0f : 0.0f);
         if(x == 0.0f && z == 0.0f)
             return -1;
 
@@ -980,7 +1011,7 @@ namespace LostHeritage {
         } else if(state.phase == Phase::AwaitAction) {
             guide = std::string(m_panel.IsOpen() ? "数字キー：カードを使う　" : "") + "Tab：世界を見渡す　Esc：一休み";
         } else if(state.phase == Phase::AwaitMove) {
-            guide = state.StepsLeft() > 0 ? "あと " + std::to_string(state.StepsLeft()) + " 歩　明るいマスをクリック／矢印：進む　Backspace：戻る"
+            guide = state.StepsLeft() > 0 ? "あと " + std::to_string(state.StepsLeft()) + " 歩　明るいマスをクリック／WASD・矢印：進む　ホイール：見渡す　Backspace：戻る"
                                           : "Backspace：戻る";
         } else if(state.phase == Phase::AwaitInvest) {
             guide = "数字キー／クリック：修復に投資する　Enter：終わる";
@@ -1307,6 +1338,7 @@ namespace LostHeritage {
 
         AnimateRestoration(deltaTime);
         AnimateCamera(deltaTime);
+        AnimateReachable();
         PlaceLabels();
         m_hud.SetCurrent(m_shownPlayer);
         m_hud.Update(m_scene, m_zoom, deltaTime);
@@ -1406,6 +1438,60 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
+    //! 進む先がすべて入る、見渡し方を求めます。
+    //----------------------------------------------------------------------------
+    hlslpp::float3 BoardScene::FitReachable(const hlslpp::float3& page) const {
+        constexpr float kHalfWidth = 118.0f, kHalfDepth = 60.0f;    // 高さの倍率 1 で、手帳に隠れずに見える範囲の半分
+        constexpr float kMaxHeight = 4.2f;                          // これより高いと、遠くが描かれなくなる
+        const u32       current    = m_match->Current().node;
+        const auto&     here       = m_nodePositions[current];
+        float           left = float(here.x), right = left, front = float(here.z), behind = front;
+        bool            outside = false;
+        for(const auto& link : m_data.board.GetGraph().Links(current)) {
+            const float x = float(m_nodePositions[link.to].x), z = float(m_nodePositions[link.to].z);
+            left    = std::min(left, x);
+            right   = std::max(right, x);
+            front   = std::min(front, z);
+            behind  = std::max(behind, z);
+            outside = outside || std::abs(x - float(page.x)) > kHalfWidth * float(page.y) || std::abs(z - float(page.z)) > kHalfDepth * float(page.y);
+        }
+        if(!outside)
+            return page;
+        const float fit = std::max((right - left) * 0.5f / kHalfWidth, (behind - front) * 0.5f / kHalfDepth);
+        const float height = std::clamp(fit, std::min(float(page.y), kMaxHeight), kMaxHeight);
+        return hlslpp::float3((left + right) * 0.5f, height, (front + behind) * 0.5f - 10.0f * height);    // 下は手帳に隠れるので、上へ寄せる
+    }
+
+    //----------------------------------------------------------------------------
+    //! 明るいマスを、引いて見ても狙える大きさにします。
+    //----------------------------------------------------------------------------
+    void BoardScene::AnimateReachable() {
+        constexpr float kSmallest = 11.0f;    // 引いても保つ、マスの半径（高さ720の画面での画素）
+        auto&           registry  = m_scene.GetRegistry();
+        const auto      resize    = [&](u32 node, float scale) {
+            auto& tile = registry.GetComponent<TransformComponent>(m_nodes[node]);
+            tile.scale = hlslpp::float3(scale, scale, scale);
+            tile.dirty = true;
+        };
+        for(const u32 node : m_enlarged) resize(node, 1.0f);
+        m_enlarged.clear();
+        if(m_paused || m_sequencer.IsBusy())
+            return;
+        const auto&          lens    = registry.GetComponent<CameraComponent>(m_camera);
+        const hlslpp::float3 eye     = registry.GetComponent<TransformComponent>(m_camera).position;
+        const i32            hovered = IsChoosingWay() ? PickNeighbor() : -1;
+        const float          pixel   = std::tan(lens.fov * 3.14159f / 360.0f) / 360.0f;    // 距離 1 での、1画素の大きさ
+        for(const auto& link : m_data.board.GetGraph().Links(m_match->Current().node)) {
+            if(!IsReachable(link.to))
+                continue;
+            const float radius = m_data.board.Node(link.to).heritage >= 0 ? 0.95f : 0.55f;
+            const float wanted = kSmallest * pixel * float(hlslpp::length(m_nodePositions[link.to] - eye));
+            resize(link.to, std::max(1.0f, wanted / radius) * (static_cast<i32>(link.to) == hovered ? 1.35f : 1.0f));
+            m_enlarged.push_back(link.to);
+        }
+    }
+
+    //----------------------------------------------------------------------------
     //! カメラを動かします。
     //----------------------------------------------------------------------------
     void BoardScene::AnimateCamera(float deltaTime) {
@@ -1416,7 +1502,12 @@ namespace LostHeritage {
         // Tab の間と試合の終わりは世界全体を見渡す。投資するときは遺産に寄る
         const bool ended    = !m_sequencer.IsBusy() && m_match->State().phase == Phase::MatchEnd;
         const bool overview = ended || context.inputSystem->IsKeyDown(KeyCode::Tab);
-        m_zoom              = Damp(m_zoom, overview ? 1.0f : 0.0f, ended ? 1.2f : 6.0f, deltaTime);
+        // 進む先を選ぶ間は、ホイールで引いたまま選べる
+        if(!IsChoosingWay())
+            m_pull = 0.0f;
+        else if(!m_paused)
+            m_pull = std::clamp(m_pull - context.inputSystem->GetWheelDelta() * kPullStep, 0.0f, 1.0f);
+        m_zoom              = Damp(m_zoom, overview ? 1.0f : m_pull, ended ? 1.2f : 6.0f, deltaTime);
         m_close             = Damp(m_close, m_panel.IsOpen() && m_match->State().phase == Phase::AwaitInvest ? 1.0f : 0.0f, 4.0f, deltaTime);
 
         // コマが端をまたいだときは、世界を横切らずに移す
@@ -1429,8 +1520,14 @@ namespace LostHeritage {
         const hlslpp::float3 subject = m_focus + hlslpp::float3(2.4f, 0.0f, 0.6f) * m_close;
         const bool           wraps   = m_data.pages.front().map.Wraps();
         const Atlas::Page&   page    = m_world.Pages()[m_world.PageAt(float(m_focus.x), float(m_focus.z))];
-        const hlslpp::float3 center  = wraps ? hlslpp::float3(0, 0, -4.2f) : hlslpp::float3(page.x, 0, page.z - 9.0f * page.height);
-        const hlslpp::float3 sky     = wraps ? hlslpp::float3(0, 116, -38) : hlslpp::float3(0, 186, -62) * hlslpp::float1(page.height);
+        hlslpp::float3       wide(page.x, page.height, page.z);
+        if(m_data.IsAtlas() && IsChoosingWay() && m_match->State().StepsLeft() > 0)
+            wide = FitReachable(wide);
+        const bool first = float(m_sky.y) < 0.0f || m_zoom < 0.01f;
+        m_sky            = first ? wide : hlslpp::float3(Damp(float(m_sky.x), float(wide.x), 4.0f, deltaTime), Damp(float(m_sky.y), float(wide.y), 4.0f, deltaTime), Damp(float(m_sky.z), float(wide.z), 4.0f, deltaTime));
+        const float          height  = float(m_sky.y);
+        const hlslpp::float3 center  = wraps ? hlslpp::float3(0, 0, -4.2f) : hlslpp::float3(float(m_sky.x), 0, float(m_sky.z) - 9.0f * height);
+        const hlslpp::float3 sky     = wraps ? hlslpp::float3(0, 116, -38) : hlslpp::float3(0, 186, -62) * hlslpp::float1(height);
         const hlslpp::float3 focus   = hlslpp::lerp(subject, center, hlslpp::float1(m_zoom));
         const hlslpp::float3 back    = hlslpp::lerp(hlslpp::float3(0, 17, -15), hlslpp::float3(0, 8, -9.5f), hlslpp::float1(m_close));
         auto&                eye     = registry.GetComponent<TransformComponent>(m_camera);
@@ -1451,10 +1548,14 @@ namespace LostHeritage {
         const auto&          lens     = registry.GetComponent<CameraComponent>(m_camera);
         const hlslpp::float2 screen(static_cast<float>(context.window->GetWidth()), static_cast<float>(context.window->GetHeight()));
 
-        // 灯を先頭に、あとは番号順に場所を取る
+        // 灯と進む先を先頭に、あとは番号順に場所を取る
         std::vector<u32> order = {m_shownTorch};
         for(u32 i = 0; i < m_labelWidths.size(); ++i) {
-            if(i != m_shownTorch)
+            if(i != m_shownTorch && IsReachable(i))
+                order.push_back(i);
+        }
+        for(u32 i = 0; i < m_labelWidths.size(); ++i) {
+            if(i != m_shownTorch && !IsReachable(i))
                 order.push_back(i);
         }
 
@@ -1546,10 +1647,7 @@ namespace LostHeritage {
                     FromSrgb8(128, 124, 118), kGold, hlslpp::float1(static_cast<float>(m_match->RestorationPercent(m_data.board.Node(node).heritage)) / 100.0f));
                 break;
         }
-        const MatchState& state     = m_match->State();
-        const bool        reachable = state.phase == Phase::AwaitMove && !m_match->Current().isCpu && state.StepsLeft() > 0
-                               && m_data.board.IsNeighbor(m_match->Current().node, node);
-        SetColor(m_nodes[node], color, reachable ? 1.5f : 0.0f);
+        SetColor(m_nodes[node], color, IsReachable(node) ? 1.5f : 0.0f);
     }
 
     //----------------------------------------------------------------------------

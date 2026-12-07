@@ -135,7 +135,24 @@ namespace LostHeritage {
         //! @return マスの番号（無ければ -1）
         i32 PickNeighbor();
 
-        //! 矢印キーの向きにある、隣のマスを探します。
+        //! 人が進む先を選ぶ段階かを返します。
+        //! @return 選ぶ段階なら true
+        [[nodiscard]] bool IsChoosingWay() const;
+
+        //! 今クリックで選べるマス（明るいマス）かを返します。
+        //! @param  [in] node マスの番号
+        //! @return 選べれば true
+        [[nodiscard]] bool IsReachable(u32 node) const;
+
+        //! 進む先がすべて入る、見渡し方を求めます。
+        //! @param  [in] page 地図1枚を見渡すときの、真ん中の位置と高さの倍率（y）
+        //! @return 真ん中の位置と高さの倍率（y）
+        [[nodiscard]] hlslpp::float3 FitReachable(const hlslpp::float3& page) const;
+
+        //! 明るいマスを、引いて見ても狙える大きさにします。
+        void AnimateReachable();
+
+        //! 矢印キーか WASD の向きにある、隣のマスを探します。
         //! @return マスの番号（押されていないか、その向きに無ければ -1）
         i32 NeighborFromArrowKeys();
 
@@ -253,6 +270,9 @@ namespace LostHeritage {
         Entity                      m_camera{};                 // カメラ
         hlslpp::float3              m_focus{0.0f, 0.0f, 0.0f};  // カメラが見ている位置
         float                       m_zoom = 0.0f;              // 0 で手番のコマ、1 で世界全体
+        float                       m_pull = 0.0f;              // ホイールで引いた量（0〜1）
+        hlslpp::float3              m_sky{0.0f, -1.0f, 0.0f};   // 見渡すときの、真ん中の位置と高さの倍率（y。まだ決めていなければ負）
+        std::vector<u32>            m_enlarged;                 // 大きくして見せているマス
         float                       m_close = 0.0f;             // 1 で遺産に寄る
         i32                         m_lookNode = -1;            // カメラが見に行くマス（-1 なら手番のコマ）
         float                       m_time = 0.0f;              // 経過時間
