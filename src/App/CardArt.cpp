@@ -63,6 +63,9 @@ namespace LostHeritage::CardArt {
         parts.push_back(picture);
         if(hasPhoto) {
             sprite.textureHandle = Tsukino::EngineIntegration::LoadAsset(scene, "Assets/Cards/" + std::to_string(heritage.number) + ".jpg");
+            const Entity frame = Paper::Picture(scene, "CardFrame", float2(0, 0), float2(width, width * kAspect), order + 2, card);
+            scene.GetRegistry().GetComponent<SpriteComponent>(frame).raycastTarget = false;
+            parts.push_back(frame);
         } else {
             static const std::vector<std::string> s_Shapes = Landmarks::Shapes();
             const auto                            found    = std::find(s_Shapes.begin(), s_Shapes.end(), Landmarks::ShapeOf(heritage.shape));
@@ -70,7 +73,7 @@ namespace LostHeritage::CardArt {
             const float                           left = 0.1f * static_cast<float>(index % 10), upper = 0.1f * static_cast<float>(index / 10);
             sprite.uvRect = float4(left, upper, left + 0.1f, upper + 0.1f);
         }
-        parts.push_back(Paper::Write(scene, heritage.name, float2(float(middle.x), width * 0.292f), kPen, width * 0.0011f, order + 2, card, true, Paper::Align::Center, photo));
+        parts.push_back(Paper::Write(scene, heritage.name, float2(float(middle.x), width * 0.292f), kPen, width * 0.0011f, order + 3, card, true, Paper::Align::Center, photo));
         return card;
     }
 

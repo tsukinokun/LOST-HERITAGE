@@ -521,7 +521,15 @@ def memories():
     mask = mask_of((w, h), [(16, 14), (696, 14), (696, 504), (16, 504)])
     front = paper((w, h), (240, 234, 218), 700, stain=.1)
     ImageDraw.Draw(front).rectangle((43, 41, 668, 458), fill=(226, 218, 198))      # 写真（624 x 416）を貼る所
-    save("CardFront", lay(front, mask, shadow=(5, 9, 8, 140), core=False))
+    card = lay(front, mask, shadow=(5, 9, 8, 140), core=False)
+    save("CardFront", card)
+    # 写真の上に重ねる枠。写真の縁は、傾けてもぎざつかないように、枠の側をぼかして隠す
+    hole = Image.new("L", card.size, 255)
+    ImageDraw.Draw(hole).rectangle((47, 45, 664, 454), fill=0)
+    hole = hole.filter(ImageFilter.GaussianBlur(1.4))
+    frame = card.copy()
+    frame.putalpha(ImageChops.multiply(hole, card.getchannel("A").point(lambda a: 255 if a == 255 else 0)))
+    save("CardFrame", frame)
     back = paper((w, h), (232, 222, 198), 701, stain=.6)
     d = ImageDraw.Draw(back)
     d.line([(366, 60), (366, 460)], fill=(150, 130, 100), width=3)
