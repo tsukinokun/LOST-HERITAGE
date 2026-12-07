@@ -38,6 +38,7 @@
 #include <Tsukino/EngineIntegration/Scene/SceneHelpers.hpp>
 #include <Tsukino/GraphicsCommon/Material/MaterialData.hpp>
 #include <Tsukino/GraphicsCommon/Mesh/MeshBuilder.hpp>
+#include <Tsukino/Renderer/RenderResources.hpp>
 #include <Tsukino/Renderer/Renderer.hpp>
 
 #include <algorithm>
@@ -126,7 +127,7 @@ namespace LostHeritage {
         const Entity light = AddDirectionalLight(m_scene, hlslpp::float3(0.5f, -1.0f, 0.4f), 6.0f);
         auto&        sun   = m_scene.GetRegistry().GetComponent<DirectionalLightComponent>(light);
         sun.color             = hlslpp::float3(1.0f, 0.93f, 0.82f);
-        sun.shadow.distance   = 260.0f;
+        sun.shadow.distance   = 320.0f;
         sun.shadow.splitStart = 25.0f;
         m_scene.GetRegistry().AddComponent<SkyAtmosphereComponent>(light);
 
@@ -139,7 +140,11 @@ namespace LostHeritage {
         bloom.threshold = 2.2f;
         bloom.intensity = 0.35f;
 
-        if(!m_data.Load("Assets/Data")) {
+        if(m_options.resume) {
+            if(const std::string map = ReadSaveMap(SaveFile::ReadMatch()); !map.empty())
+                m_options.map = map;
+        }
+        if(!m_data.Load("Assets", m_options.map)) {
             CreateUIText(m_scene, "データを読み込めませんでした\n" + m_data.error, hlslpp::float2(40, 40), kPaper);
             return;
         }
@@ -181,20 +186,20 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     void BoardScene::CreateBoard() {
         const Board& board = m_data.board;
-        m_world.Load("Assets/World/Height.raw");
+        m_world.Load(m_data.map, m_data.MapFolder());
         m_glow          = LoadAsset(m_scene, "Assets/World/Glow.png");
         m_nodePositions = m_world.LayOut(board);
 
         MaterialData ground;
         ground.roughness = 0.95f;
         ground.specular  = 0.1f;
-        ground.albedoMap = "Assets/World/WorldMap.png";
+        ground.albedoMap = m_data.MapFolder() + "/Map.png";
         CreateModel(m_scene, CreateModelAsset(m_scene, "world", m_world.BuildMesh(), ground), hlslpp::float3(0, 0, 0));
-        // 地図の外まで続く海
+        // 地図の外まで続く面。世界なら海、地域なら地図の余白の紙
         MeshBuilder ocean;
         ocean.AddQuad(hlslpp::float3(-400, 0, -300), hlslpp::float3(-400, 0, 300), hlslpp::float3(400, 0, 300), hlslpp::float3(400, 0, -300));
         ground.albedoMap.clear();
-        ground.baseColor = FromSrgb8(28, 66, 104);
+        ground.baseColor = m_data.map.Wraps() ? FromSrgb8(28, 66, 104) : FromSrgb8(206, 190, 156);
         CreateModel(m_scene, CreateModelAsset(m_scene, "ocean", ocean.Build(), ground), hlslpp::float3(0, -0.06f, 0));
 
         // マスとコマは、色の抜けた世界でも見分けられるようにトゥーンで描く
@@ -265,13 +270,13 @@ namespace LostHeritage {
                     continue;
                 const float ax = float(m_nodePositions[edge.a].x), az = float(m_nodePositions[edge.a].z);
                 const float bx = float(m_nodePositions[edge.b].x), bz = float(m_nodePositions[edge.b].z);
-                const float dx = WorldMap::WrappedDelta(ax, bx);
+                const float dx = m_world.WrappedDelta(ax, bx);
                 if(std::abs(dx - (bx - ax)) < 1.0f) {
                     line(ax, az, bx, bz);
                     continue;
                 }
                 // 端をまたぐ線は、a から端までと、反対の端から b までの2本に分ける
-                const float side = dx > 0.0f ? WorldMap::kHalfWidth : -WorldMap::kHalfWidth;
+                const float side = m_world.Width() * (dx > 0.0f ? 0.5f : -0.5f);
                 const float z    = az + (bz - az) * (side - ax) / dx;
                 line(ax, az, side, z);
                 line(-side, z, bx, bz);
@@ -301,7 +306,7 @@ namespace LostHeritage {
 
         for(u32 i = 0; i < m_data.heritages.Rows().size(); ++i) {
             const HeritageData&       heritage = m_data.heritages.Rows()[i];
-            const Landmarks::Landmark landmark = Landmarks::Build(heritage.id);
+            const Landmarks::Landmark landmark = Landmarks::Build(heritage.shape);
             MaterialData              stone;
             stone.baseColor = landmark.color;
             stone.roughness = 1.0f;
@@ -310,7 +315,7 @@ namespace LostHeritage {
             hlslpp::float3 position = m_nodePositions[i] + kBuildingOffset;
             position.y              = m_world.Height(float(position.x), float(position.z)) - 0.02f;
             LandmarkView view;
-            view.building = CreateModel(m_scene, CreateModelAsset(m_scene, "landmark_" + heritage.id, landmark.mesh, stone), position);
+            view.building = CreateModel(m_scene, CreateModelAsset(m_scene, "landmark_" + heritage.shape, landmark.mesh, stone), position);
             view.grove    = CreateModel(m_scene, grove, position);
             view.light    = m_scene.CreateEntity();
             registry.GetComponent<ModelComponent>(view.building).doubleSided = true;
@@ -320,10 +325,19 @@ namespace LostHeritage {
             light.color     = hlslpp::float3(1.0f, 0.72f, 0.34f);
             light.range     = 7.0f;
             light.intensity = 0.0f;
-            registry.AddComponent<SurfaceGradeVolumeComponent>(view.light);
             view.target = view.shown = static_cast<float>(m_match->RestorationPercent(i)) / 100.0f;
             m_landmarks.push_back(view);
         }
+
+        // 色を戻す絵。1画素がおよそ 0.35 の長さになる
+        m_maskWidth  = static_cast<u32>(m_world.Width() / 0.35f);
+        m_maskHeight = static_cast<u32>(m_world.Depth() / 0.35f);
+        m_colorMask  = GetEngineContext(m_scene).renderer->GetResources().CreateTexture(m_maskWidth, m_maskHeight, Tsukino::GraphicsCommon::TextureFormat::R8, nullptr, 0);
+        auto& mask   = registry.AddComponent<SurfaceGradeMaskComponent>(m_scene.CreateEntity());
+        mask.texture = m_colorMask;
+        mask.size    = hlslpp::float2(m_world.Width(), m_world.Depth());
+        mask.origin  = mask.size * -0.5f;
+        PaintColor();
 
         MaterialData glow;
         glow.shadingModel = ShadingModel::Unlit;
@@ -745,7 +759,7 @@ namespace LostHeritage {
         float     best    = 0.0f;
         i32       picked  = -1;
         for(const auto& link : m_data.board.GetGraph().Links(current)) {
-            const float dx    = WorldMap::WrappedDelta(float(m_nodePositions[current].x), float(m_nodePositions[link.to].x));
+            const float dx    = m_world.WrappedDelta(float(m_nodePositions[current].x), float(m_nodePositions[link.to].x));
             const float dz    = float(m_nodePositions[link.to].z) - float(m_nodePositions[current].z);
             const float score = (dx * x + dz * z) / std::sqrt(dx * dx + dz * dz + 0.0001f);
             if(score > best) {
@@ -1057,7 +1071,7 @@ namespace LostHeritage {
                 lift += std::abs(std::sin(m_time * 4.0f)) * 0.15f;
             target += hlslpp::float3(0.0f, lift, 0.0f);
             // 地図の端をまたぐときは、世界を横切らせずに反対の端へ移す
-            transform.position = std::abs(dx) > WorldMap::kHalfWidth
+            transform.position = std::abs(dx) > m_world.Width() * 0.5f
                                      ? target
                                      : hlslpp::float3(Damp(float(transform.position.x), float(target.x), 11.0f, deltaTime),
                                                       Damp(float(transform.position.y), float(target.y), 18.0f, deltaTime),
@@ -1114,8 +1128,14 @@ namespace LostHeritage {
         using Tsukino::Core::Math::Easing::Damp;
         auto& registry = m_scene.GetRegistry();
         float sum      = 0.0f;
+        bool  changed  = false;
         for(LandmarkView& view : m_landmarks) {
+            const float before = view.shown;
             view.shown = Damp(view.shown, view.target, 1.6f, deltaTime);
+            // 追いついた物は止めて、絵の描き直しを休む
+            if(std::abs(view.shown - view.target) < 0.0005f)
+                view.shown = view.target;
+            changed |= view.shown != before;
             const float p = view.shown;
             sum += p;
 
@@ -1124,21 +1144,64 @@ namespace LostHeritage {
             building.scale = hlslpp::float3(1.0f, 0.4f + 0.6f * p, 1.0f);
             building.dirty = true;
 
-            auto& volume    = registry.GetComponent<SurfaceGradeVolumeComponent>(view.light);
-            volume.radius   = p > 0.001f ? 4.0f + 12.0f * std::sqrt(p) : 0.0f;
-            volume.softness = volume.radius * 0.6f;
-            volume.strength = std::min(1.0f, p * 40.0f) * std::min(1.0f, 0.5f + p * 2.0f);    // 最初の1件でも、はっきり変わる
-
             const float green = std::clamp((p - 0.25f) / 0.5f, 0.0f, 1.0f);
             auto&       grove = registry.GetComponent<TransformComponent>(view.grove);
             grove.scale       = hlslpp::float3(1.0f, std::max(green, 0.01f), 1.0f);
             grove.dirty       = true;
             registry.GetComponent<ModelComponent>(view.grove).visible = green > 0.02f;
 
-            registry.GetComponent<PointLightComponent>(view.light).intensity = std::clamp((p - 0.6f) / 0.4f, 0.0f, 1.0f) * 8.0f;
+            // 点光源は数に限りがあるので、見ている所の近くだけ灯す
+            auto&                light  = registry.GetComponent<PointLightComponent>(view.light);
+            const hlslpp::float3 offset = registry.GetComponent<TransformComponent>(view.light).position - m_focus;
+            light.intensity             = std::clamp((p - 0.6f) / 0.4f, 0.0f, 1.0f) * 8.0f;
+            light.enabled               = light.intensity > 0.0f && std::abs(float(offset.x)) < 32.0f && std::abs(float(offset.z)) < 24.0f;
         }
+        if(changed)
+            PaintColor();
         m_worldRatio = sum / static_cast<float>(m_landmarks.size());
         m_hud.SetWorld(m_scene, m_worldRatio);
+    }
+
+    //----------------------------------------------------------------------------
+    //! 色を戻す絵を描き直します。
+    //----------------------------------------------------------------------------
+    void BoardScene::PaintColor() {
+        // 遺産ごとの「戻しきれずに残る割合」を掛け合わせると、重なった所に継ぎ目が出ない
+        m_faded.assign(static_cast<size_t>(m_maskWidth) * m_maskHeight, 1.0f);
+        const float cellX = m_world.Width() / static_cast<float>(m_maskWidth), cellZ = m_world.Depth() / static_cast<float>(m_maskHeight);
+        // 遺産が込み合う地図では、1つで戻る範囲を狭くする
+        const float reach = std::clamp(std::sqrt(28.0f / static_cast<float>(m_landmarks.size())), 0.5f, 1.0f);
+        for(u32 i = 0; i < m_landmarks.size(); ++i) {
+            const float p = m_landmarks[i].shown;
+            if(p <= 0.001f)
+                continue;
+            const float radius   = 4.0f + 12.0f * reach * std::sqrt(p);
+            const float strength = std::min(1.0f, p * 40.0f) * std::min(1.0f, 0.5f + p * 2.0f);    // 最初の1件でも、はっきり変わる
+            const float x        = float(m_nodePositions[i].x + kBuildingOffset.x) + m_world.Width() * 0.5f;
+            const float z        = float(m_nodePositions[i].z + kBuildingOffset.z) + m_world.Depth() * 0.5f;
+            const int   left = std::max(0, static_cast<int>((x - radius) / cellX)), right = std::min(static_cast<int>(m_maskWidth) - 1, static_cast<int>((x + radius) / cellX));
+            const int   top = std::max(0, static_cast<int>((z - radius) / cellZ)), bottom = std::min(static_cast<int>(m_maskHeight) - 1, static_cast<int>((z + radius) / cellZ));
+            for(int r = top; r <= bottom; ++r) {
+                for(int c = left; c <= right; ++c) {
+                    const float dx = (static_cast<float>(c) + 0.5f) * cellX - x, dz = (static_cast<float>(r) + 0.5f) * cellZ - z;
+                    const float t      = std::clamp((radius - std::sqrt(dx * dx + dz * dz)) / (radius * 0.6f), 0.0f, 1.0f);
+                    const float inside = t * t * (3.0f - 2.0f * t);
+                    m_faded[static_cast<size_t>(r) * m_maskWidth + static_cast<size_t>(c)] *= 1.0f - inside * strength;
+                }
+            }
+        }
+        m_maskPixels.resize(m_faded.size());
+        for(size_t i = 0; i < m_faded.size(); ++i) m_maskPixels[i] = static_cast<Tsukino::u8>((1.0f - m_faded[i]) * 255.0f + 0.5f);
+        GetEngineContext(m_scene).renderer->GetResources().UpdateTexture(m_colorMask, 0, 0, m_maskWidth, m_maskHeight, m_maskPixels.data(), m_maskWidth);
+    }
+
+    //----------------------------------------------------------------------------
+    //! シーンを終えます。
+    //----------------------------------------------------------------------------
+    void BoardScene::OnExit() {
+        m_sequencer.Clear();
+        GetEngineContext(m_scene).renderer->GetResources().DestroyTexture(m_colorMask);
+        m_colorMask = {};
     }
 
     //----------------------------------------------------------------------------
@@ -1157,17 +1220,17 @@ namespace LostHeritage {
 
         // コマが端をまたいだときは、世界を横切らずに移す
         const hlslpp::float3 target = m_nodePositions[m_lookNode >= 0 ? static_cast<u32>(m_lookNode) : m_shownNodes[m_shownPlayer]];
-        if(std::abs(float(target.x) - float(m_focus.x)) > WorldMap::kHalfWidth)
+        if(std::abs(float(target.x) - float(m_focus.x)) > m_world.Width() * 0.5f)
             m_focus = target;
         m_focus = hlslpp::float3(Damp(float(m_focus.x), float(target.x), 4.0f, deltaTime), 0.3f, Damp(float(m_focus.z), float(target.z), 4.0f, deltaTime));
 
         // 投資の画面が右に出るので、寄るときは遺産を左へ寄せる
         const hlslpp::float3 subject = m_focus + hlslpp::float3(2.4f, 0.0f, 0.6f) * m_close;
-        const hlslpp::float3 focus   = hlslpp::lerp(subject, hlslpp::float3(0, 0, 3), hlslpp::float1(m_zoom));
+        const hlslpp::float3 focus   = hlslpp::lerp(subject, m_data.map.Wraps() ? hlslpp::float3(0, 0, -4.2f) : hlslpp::float3(0, 0, -9), hlslpp::float1(m_zoom));
         const hlslpp::float3 back    = hlslpp::lerp(hlslpp::float3(0, 17, -15), hlslpp::float3(0, 8, -9.5f), hlslpp::float1(m_close));
         auto&                eye     = registry.GetComponent<TransformComponent>(m_camera);
         auto&                lens    = registry.GetComponent<CameraComponent>(m_camera);
-        eye.position      = focus + hlslpp::lerp(back, hlslpp::float3(0, 116, -38), hlslpp::float1(m_zoom));
+        eye.position      = focus + hlslpp::lerp(back, m_data.map.Wraps() ? hlslpp::float3(0, 116, -38) : hlslpp::float3(0, 186, -62), hlslpp::float1(m_zoom));
         eye.dirty         = true;
         lens.lookAtTarget = focus;
         lens.dirty        = true;
@@ -1200,7 +1263,7 @@ namespace LostHeritage {
             if(visible) {
                 // UTF-8 の続きのバイトを除いた数が文字数
                 const auto letters = std::count_if(font.text.begin(), font.text.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; });
-                const Box  box{float(position.x), float(position.y), static_cast<float>(letters) * 7.5f};
+                const Box  box{float(position.x), float(position.y), static_cast<float>(letters) * 8.2f};
                 visible = std::none_of(placed.begin(), placed.end(), [&](const Box& other) {
                     return std::abs(box.x - other.x) < box.halfWidth + other.halfWidth && std::abs(box.y - other.y) < 18.0f;
                 });

@@ -1,7 +1,7 @@
 //----------------------------------------------------------------------------
 //! @file   GameData.hpp
 //! @brief  JSON のマスターデータの型と読み込み
-//! @detail Assets/Data の JSON を読み、参照切れや盤面の作りの誤りを調べます。読み込んだ後は書き換えません。
+//! @detail Assets/Data と Assets/Maps の JSON を読み、参照切れや盤面の作りの誤りを調べます。読み込んだ後は書き換えません。
 //----------------------------------------------------------------------------
 #pragma once
 #include "Rules/Board.hpp"
@@ -28,6 +28,7 @@ namespace LostHeritage {
         std::string              name;            // 表示名
         std::string              region;          // 地域
         std::string              category;        // cultural / natural / mixed
+        std::string              shape;           // 建物の形の id
         GeoPoint                 position;        // 緯度経度
         std::string              ruinText;        // 荒廃しているときの文
         std::string              restoredText;    // 修復し終えたときの文
@@ -91,7 +92,6 @@ namespace LostHeritage {
 
     //! ゲームの調整値です。
     struct RuleSettings {
-        std::string  startHeritage;                // 開始地点の遺産の id
         Tsukino::i64 initialCash            = 0;    // 初期資金
         Tsukino::i64 incomeMin              = 0;    // 収入マスの下限（1年目。2年目は2倍、と年数を掛ける）
         Tsukino::i64 incomeMax              = 0;    // 収入マスの上限
@@ -101,6 +101,7 @@ namespace LostHeritage {
         Tsukino::i64 torchRewardPerYear     = 0;    // 1年ごとに増える賞金
         Tsukino::i32 soleRestorerMultiplier = 1;    // 単独復興のときの収益の倍率
         Tsukino::i32 diceSides              = 6;    // サイコロの面の数
+        u32          torchRange             = 0;    // 灯を移す先の、みんなからの平均のマス数の上限
 
         i32 handLimit           = 5;     // 持てるカードの枚数
         i32 eventPercent        = 0;     // 月の初めに世界の出来事が起きる確率
@@ -124,20 +125,40 @@ namespace LostHeritage {
         [[nodiscard]] i32 EconomyPercent(i32 years) const;
     };
 
+    //! 地図1枚の範囲と縮尺です（Tools/make_world.py が作る）。
+    struct MapData {
+        std::string id;               // id（Assets/Maps の中のフォルダの名前）
+        std::string name;             // 表示名
+        std::string startHeritage;    // 開始地点の遺産の id
+        double      west = 0.0, east = 0.0, south = 0.0, north = 0.0;    // 範囲（度。east は 180 を超えてよい）
+        double      lonScale = 1.0, latScale = 1.0;                      // 1度の長さ
+        u32         columns = 0, rows = 0;                               // 高さの升目の数
+
+        //! 東西の端がつながっているかを返します。
+        //! @return 世界一周の地図なら true
+        [[nodiscard]] bool Wraps() const noexcept { return east - west >= 360.0; }
+    };
+
     //! 読み込んだマスターデータ一式です。
     struct GameData {
         Tsukino::IO::DataTable<HeritageData>   heritages;    // 世界遺産
         Tsukino::IO::DataTable<CardData>       cards;        // カード
         Tsukino::IO::DataTable<WorldEventData> events;       // 世界の出来事
         std::vector<std::string>               regions;      // 地域（遺産の表に出てくる順）
+        MapData                                map;          // 地図
         Board                                  board;        // 盤面
         RuleSettings                           rules;        // 調整値
         std::string                            error;        // 読み込みに失敗した理由
 
-        //! フォルダの中の JSON をすべて読みます。
-        //! @param  [in] folder フォルダのパス（例 "Assets/Data"）
+        //! 共通の JSON と、地図1枚ぶんの JSON をすべて読みます。
+        //! @param  [in] assets 素材のフォルダのパス（例 "Assets"）
+        //! @param  [in] mapId  地図の id
         //! @return 読めて、内容にも誤りが無ければ true。
-        bool Load(const std::string& folder);
+        bool Load(const std::string& assets, const std::string& mapId);
+
+        //! 地図のフォルダのパスを返します。
+        //! @return パス
+        [[nodiscard]] std::string MapFolder() const { return "Assets/Maps/" + map.id; }
     };
 
 }    // namespace LostHeritage

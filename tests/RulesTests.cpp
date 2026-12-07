@@ -18,14 +18,17 @@ using namespace LostHeritage;
 
 namespace {
     // 実データ。テストの間は変わらない
+    GameData LoadMap(const char* map) {
+        GameData data;
+        CHECK(data.Load("Assets", map));
+        return data;
+    }
     const GameData& RealData() {
-        static const GameData s_Data = [] {
-            GameData data;
-            CHECK(data.Load("Assets/Data"));
-            if(!data.error.empty())
-                std::printf("  %s\n", data.error.c_str());
-            return data;
-        }();
+        static const GameData s_Data = LoadMap("world");
+        return s_Data;
+    }
+    const GameData& EastAsia() {
+        static const GameData s_Data = LoadMap("east_asia");
         return s_Data;
     }
 
@@ -130,6 +133,27 @@ TEST(RealDataIsValid) {
     u32 farthest = 0;
     for(u32 i = 0; i < data.board.NodeCount(); ++i) farthest = std::max(farthest, data.board.Distance(0, i));
     std::printf("  board: %u spaces, farthest from giza: %u\n", data.board.NodeCount(), farthest);
+}
+
+TEST(EastAsiaIsValid) {
+    const GameData& data = EastAsia();
+    CHECK(data.heritages.Rows().size() == 111);
+    std::set<std::string> ids, names;
+    for(u32 i = 0; i < data.board.NodeCount(); ++i) CHECK(ids.insert(data.board.Node(i).id).second);
+    for(const HeritageData& heritage : data.heritages.Rows()) {
+        CHECK(names.insert(heritage.name).second && !heritage.shape.empty());
+        const GeoPoint& p = heritage.position;
+        CHECK(p.lon > data.map.west && p.lon < data.map.east && p.lat > data.map.south && p.lat < data.map.north);
+    }
+    std::printf("  board: %u spaces\n", data.board.NodeCount());
+}
+
+TEST(TorchStaysNearThePlayers) {
+    const GameData& data = EastAsia();
+    for(Tsukino::u64 seed = 0; seed < 50; ++seed) {
+        const Match match(data, kTwoPlayers, 3, seed);
+        CHECK(data.board.Distance(match.Current().node, match.State().torchNode) <= data.rules.torchRange);
+    }
 }
 
 TEST(InterpolateCrossesDateLine) {
@@ -426,7 +450,8 @@ TEST(BrokenSaveIsRejected) {
     broken("\"kyoto\"", "\"atlantis\"");
     broken("\"month\": 1", "\"month\": 13");
     broken("\"currentPlayer\": 0", "\"currentPlayer\": 2");
-    broken("\"version\": 1", "\"version\": 99");
+    broken("\"world\"", "\"east_asia\"");
+    broken("\"version\": 2", "\"version\": 99");
     broken("{", "");
     std::string error;
     CHECK(!ReadSave(RealData(), "", error));
@@ -602,36 +627,39 @@ TEST(CpuMatchesAlwaysFinish) {
 #else
     constexpr int kMatches = 20;
 #endif
-    for(const i32 years : {3, 5, 10}) {
-        double winner = 0, loser = 0, restored = 0, commands = 0;
-        int    wins[4] = {}, styles[4] = {}, debts = 0, counts[static_cast<int>(EventType::MatchEnded) + 1] = {};
-        for(int seed = 0; seed < kMatches; ++seed) {
-            // 性格と席の有利不利が混ざらないように、試合ごとにずらす
-            Match    match(RealData(), CpuPlayers(4, static_cast<u32>(seed)), years, static_cast<Tsukino::u64>(seed) * 7919);
-            const int count = PlayToEnd(match, counts);
-            CHECK(count > 0);
-            commands += count;
-            u32 best = 0, worst = 0;
-            for(u32 i = 0; i < 4; ++i) {
-                if(match.TotalAssets(i) > match.TotalAssets(best))
-                    best = i;
-                if(match.TotalAssets(i) < match.TotalAssets(worst))
-                    worst = i;
-                debts += match.State().players[i].cash < 0 ? 1 : 0;
+    for(const GameData* data : {&RealData(), &EastAsia()}) {
+        for(const i32 years : {3, 5, 10}) {
+            double winner = 0, loser = 0, restored = 0, commands = 0;
+            int    wins[4] = {}, styles[4] = {}, debts = 0, counts[static_cast<int>(EventType::MatchEnded) + 1] = {};
+            for(int seed = 0; seed < kMatches; ++seed) {
+                // 性格と席の有利不利が混ざらないように、試合ごとにずらす
+                Match    match(*data, CpuPlayers(4, static_cast<u32>(seed)), years, static_cast<Tsukino::u64>(seed) * 7919);
+                const int count = PlayToEnd(match, counts);
+                CHECK(count > 0);
+                commands += count;
+                u32 best = 0, worst = 0;
+                for(u32 i = 0; i < 4; ++i) {
+                    if(match.TotalAssets(i) > match.TotalAssets(best))
+                        best = i;
+                    if(match.TotalAssets(i) < match.TotalAssets(worst))
+                        worst = i;
+                    debts += match.State().players[i].cash < 0 ? 1 : 0;
+                }
+                ++wins[best];
+                ++styles[static_cast<int>(match.State().players[best].style)];
+                winner += static_cast<double>(match.TotalAssets(best));
+                loser += static_cast<double>(match.TotalAssets(worst));
+                const u32 heritages = static_cast<u32>(data->heritages.Rows().size());
+                for(u32 h = 0; h < heritages; ++h) restored += match.RestorationPercent(h) / static_cast<double>(heritages);
             }
-            ++wins[best];
-            ++styles[static_cast<int>(match.State().players[best].style)];
-            winner += static_cast<double>(match.TotalAssets(best));
-            loser += static_cast<double>(match.TotalAssets(worst));
-            for(u32 h = 0; h < 28; ++h) restored += match.RestorationPercent(h) / 28.0;
+            const auto each = [&](EventType type) { return static_cast<double>(counts[static_cast<int>(type)]) / kMatches; };
+            std::printf("  %s %2d years x %d: 1st %.0f, 4th %.0f, restored %.1f%%, commands %.0f, in debt %d, wins by seat %d/%d/%d/%d\n", data->map.id.c_str(), years, kMatches,
+                        winner / kMatches, loser / kMatches, restored / kMatches, commands / kMatches, debts, wins[0], wins[1], wins[2], wins[3]);
+            std::printf("     per match: torches %.1f, cards %.1f, sold %.1f, shadow moved %.1f took %.1f weathered %.1f, events %.1f\n", each(EventType::TorchReached),
+                        each(EventType::CardUsed), each(EventType::ProjectSold), each(EventType::ShadowMoved), each(EventType::ShadowTook),
+                        each(EventType::ShadowWeathered), each(EventType::WorldEvent));
+            std::printf("     wins: balanced %d, explorer %d, investor %d, trickster %d\n", styles[0], styles[1], styles[2], styles[3]);
         }
-        const auto each = [&](EventType type) { return static_cast<double>(counts[static_cast<int>(type)]) / kMatches; };
-        std::printf("  %2d years x %d: 1st %.0f, 4th %.0f, restored %.1f%%, commands %.0f, in debt %d, wins by seat %d/%d/%d/%d\n", years, kMatches,
-                    winner / kMatches, loser / kMatches, restored / kMatches, commands / kMatches, debts, wins[0], wins[1], wins[2], wins[3]);
-        std::printf("     per match: torches %.1f, cards %.1f, sold %.1f, shadow moved %.1f took %.1f weathered %.1f, events %.1f\n", each(EventType::TorchReached),
-                    each(EventType::CardUsed), each(EventType::ProjectSold), each(EventType::ShadowMoved), each(EventType::ShadowTook),
-                    each(EventType::ShadowWeathered), each(EventType::WorldEvent));
-        std::printf("     wins: balanced %d, explorer %d, investor %d, trickster %d\n", styles[0], styles[1], styles[2], styles[3]);
     }
 }
 

@@ -56,6 +56,7 @@ namespace LostHeritage {
         Next                              m_next   = Next::None;        // 行き先
         int                               m_humans = 1;                 // 人の数
         int                               m_years  = 3;                 // 年数
+        std::string                       m_map    = "east_asia";       // 旅先の地図の id
         int                               m_volume = 80;                // 音量
         float                             m_time   = 0.0f;              // 経過時間
     };

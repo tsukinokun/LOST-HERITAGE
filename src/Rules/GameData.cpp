@@ -24,6 +24,7 @@ namespace LostHeritage {
         archive(make_nvp("name", h.name),
                 make_nvp("region", h.region),
                 make_nvp("category", h.category),
+                make_nvp("shape", h.shape),
                 make_nvp("lat", h.position.lat),
                 make_nvp("lon", h.position.lon),
                 make_nvp("ruinText", h.ruinText),
@@ -82,13 +83,27 @@ namespace LostHeritage {
     }
 
     template <class Archive>
+    void load(Archive& archive, MapData& m) {
+        archive(make_nvp("name", m.name),
+                make_nvp("startHeritage", m.startHeritage),
+                make_nvp("west", m.west),
+                make_nvp("east", m.east),
+                make_nvp("south", m.south),
+                make_nvp("north", m.north),
+                make_nvp("lonScale", m.lonScale),
+                make_nvp("latScale", m.latScale),
+                make_nvp("columns", m.columns),
+                make_nvp("rows", m.rows));
+    }
+
+    template <class Archive>
     void load(Archive& archive, EconomyScale& e) {
         archive(make_nvp("years", e.years), make_nvp("percent", e.percent));
     }
 
     template <class Archive>
     void load(Archive& archive, RuleSettings& r) {
-        archive(make_nvp("startHeritage", r.startHeritage),
+        archive(make_nvp("torchRange", r.torchRange),
                 make_nvp("initialCash", r.initialCash),
                 make_nvp("incomeMin", r.incomeMin),
                 make_nvp("incomeMax", r.incomeMax),
@@ -157,16 +172,18 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
-    //! フォルダの中の JSON をすべて読みます。
+    //! 共通の JSON と、地図1枚ぶんの JSON をすべて読みます。
     //----------------------------------------------------------------------------
-    bool GameData::Load(const std::string& folder) {
+    bool GameData::Load(const std::string& assets, const std::string& mapId) {
+        const std::string folder    = assets + "/Data";
+        const std::string mapFolder = assets + "/Maps/" + mapId;
         const auto fail = [this](const std::string& reason) {
             error = reason;
             Tsukino::Core::Log::Error("Failed to load game data: " + reason);
             return false;
         };
 
-        if(!heritages.Load(folder + "/Heritage.json", "heritages"))
+        if(!heritages.Load(mapFolder + "/Heritage.json", "heritages"))
             return fail(heritages.Error());
         for(const HeritageData& heritage : heritages.Rows()) {
             if(const std::string reason = ValidateHeritage(heritage); !reason.empty())
@@ -192,7 +209,7 @@ namespace LostHeritage {
         }
 
         Tsukino::IO::DataTable<RouteData> routes;
-        if(!routes.Load(folder + "/Board.json", "routes"))
+        if(!routes.Load(mapFolder + "/Board.json", "routes"))
             return fail(routes.Error());
         std::vector<BoardSite> sites;
         for(const HeritageData& heritage : heritages.Rows()) sites.push_back({heritage.id, heritage.position});
@@ -200,15 +217,27 @@ namespace LostHeritage {
             return fail("Board.json: " + error);
 
         const std::string rulesPath = folder + "/Rules.json";
-        try {
-            std::istringstream       stream(Tsukino::IO::FileSystem::ReadText(Tsukino::Core::Path(rulesPath)));
+        const std::string mapPath   = mapFolder + "/Map.json";
+        const auto        read      = [](const std::string& path, const char* name, auto& value) {
+            std::istringstream       stream(Tsukino::IO::FileSystem::ReadText(Tsukino::Core::Path(path)));
             cereal::JSONInputArchive archive(stream);
-            archive(make_nvp("rules", rules));
+            archive(make_nvp(name, value));
+        };
+        try {
+            read(rulesPath, "rules", rules);
         } catch(const std::exception& e) {
             return fail(rulesPath + ": " + e.what());
         }
-        if(!heritages.Find(rules.startHeritage))
-            return fail("Rules.json: startHeritage '" + rules.startHeritage + "' does not exist");
+        try {
+            read(mapPath, "map", map);
+        } catch(const std::exception& e) {
+            return fail(mapPath + ": " + e.what());
+        }
+        map.id = mapId;
+        if(!heritages.Find(map.startHeritage))
+            return fail("Map.json: startHeritage '" + map.startHeritage + "' does not exist");
+        if(map.east <= map.west || map.north <= map.south || map.lonScale <= 0.0 || map.latScale <= 0.0 || map.columns == 0 || map.rows == 0)
+            return fail("Map.json: the range, the scales and the grid must be positive");
         if(rules.diceSides < 1 || rules.incomeMax < rules.incomeMin || rules.lossMax < rules.lossMin || rules.shadowTaxMax < rules.shadowTaxMin)
             return fail("Rules.json: diceSides must be 1 or more, and each max must not be below its min");
 

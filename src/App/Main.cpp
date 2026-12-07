@@ -1,8 +1,8 @@
 //----------------------------------------------------------------------------
 //! @file   Main.cpp
 //! @brief  ゲームのエントリポイント
-//! @detail 起動引数: --humans=人数(0〜4) --years=年数 --seed=種 --frames=N（N フレームで終わる）
-//!         人数・年数・種のどれかを書くと、タイトルを飛ばして試合を始めます（記録は残しません）。
+//! @detail 起動引数: --humans=人数(0〜4) --years=年数 --seed=種 --map=地図の id --frames=N（N フレームで終わる）
+//!         人数・年数・種・地図のどれかを書くと、タイトルを飛ばして試合を始めます（記録は残しません）。
 //----------------------------------------------------------------------------
 #include "App/BoardScene.hpp"
 #include "App/TitleScene.hpp"
@@ -55,13 +55,17 @@ int main(int argc, char* argv[]) {
 
     const bool skipTitle = std::any_of(argv + 1, argv + argc, [](const char* argument) {
         const std::string text = argument;
-        return text.rfind("--humans=", 0) == 0 || text.rfind("--years=", 0) == 0 || text.rfind("--seed=", 0) == 0;
+        return text.rfind("--humans=", 0) == 0 || text.rfind("--years=", 0) == 0 || text.rfind("--seed=", 0) == 0 || text.rfind("--map=", 0) == 0;
     });
     LostHeritage::MatchOptions options;
     options.humans = static_cast<int>(std::clamp(ReadOption(argc, argv, "--humans=", 1), 0LL, 4LL));
     options.years  = static_cast<int>(std::clamp(ReadOption(argc, argv, "--years=", 3), 1LL, 100LL));
     // 種を指定しなければ、起動のたびに違う試合にする
     options.seed = static_cast<Tsukino::u64>(ReadOption(argc, argv, "--seed=", std::chrono::system_clock::now().time_since_epoch().count()));
+    for(int i = 1; i < argc; ++i) {
+        if(const std::string text = argv[i]; text.rfind("--map=", 0) == 0)
+            options.map = text.substr(6);
+    }
     if(skipTitle)
         api.ChangeScene(std::make_unique<LostHeritage::BoardScene>(options));
     else

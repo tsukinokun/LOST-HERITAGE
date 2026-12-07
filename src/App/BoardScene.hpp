@@ -18,6 +18,7 @@
 #include <Tsukino/Core/Time/Sequencer.hpp>
 #include <Tsukino/Engine/Asset/AssetHandle.hpp>
 #include <Tsukino/EngineIntegration/Scene/GameSceneBase.hpp>
+#include <Tsukino/Renderer/GpuHandles.hpp>
 
 #include <hlsl++.h>
 
@@ -34,6 +35,7 @@ namespace LostHeritage {
         int          humans = 1;    // 人の数（残りは CPU で、合わせて4人）
         int          years  = 3;    // 年数
         Tsukino::u64 seed   = 1;    // 乱数の種
+        std::string  map    = "east_asia";    // 地図の id
 
         bool autosave = false;    // 手番のたびに記録するか
         bool resume   = false;    // 記録の続きから始めるか（ほかの項目は使わない）
@@ -53,7 +55,7 @@ namespace LostHeritage {
         void OnUpdate(Tsukino::EngineIntegration::EngineAPI& api, float deltaTime) override;
 
         //! シーンを終えます。
-        void OnExit() override { m_sequencer.Clear(); }
+        void OnExit() override;
 
     protected:
         //! シーンを作ります。
@@ -78,6 +80,9 @@ namespace LostHeritage {
         //! 遺産の見た目を、修復度に近づけます。
         //! @param  [in] deltaTime 経過時間（秒）
         void AnimateRestoration(float deltaTime);
+
+        //! 色を戻す絵を、遺産の見た目に合わせて描き直します。
+        void PaintColor();
 
         //! カメラを動かします。
         //! @param  [in] deltaTime 経過時間（秒）
@@ -183,10 +188,16 @@ namespace LostHeritage {
         struct LandmarkView {
             Entity building{};       // 建物
             Entity grove{};          // 木立
-            Entity light{};          // 色を戻す範囲と、明かり
+            Entity light{};          // 明かり
             float  target = 0.0f;    // 修復度（0〜1）
             float  shown  = 0.0f;    // 今見せている修復度（0〜1）
         };
+
+        Tsukino::Renderer::TextureHandle m_colorMask{};            // 色を戻す絵
+        u32                              m_maskWidth  = 0;         // 色を戻す絵の幅
+        u32                              m_maskHeight = 0;         // 色を戻す絵の高さ
+        std::vector<float>               m_faded;                  // 画素ごとの、褪せたまま残る割合
+        std::vector<Tsukino::u8>         m_maskPixels;             // 色を戻す絵の画素
 
         WorldMap                    m_world;            // 地図
         std::vector<LandmarkView>   m_landmarks;        // 遺産の見た目（遺産の番号順）

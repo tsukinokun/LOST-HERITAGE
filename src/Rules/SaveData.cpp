@@ -17,7 +17,7 @@ namespace LostHeritage {
     using cereal::make_nvp;
 
     namespace {
-        constexpr i32 kVersion = 1;    // 記録の形式の番号。読めなくなる変更をしたら上げる
+        constexpr i32 kVersion = 2;    // 記録の形式の番号。読めなくなる変更をしたら上げる
 
         //! 記録するプレイヤー1人です。
         struct SavedPlayer {
@@ -51,6 +51,7 @@ namespace LostHeritage {
         //! 記録する試合です。
         struct SavedMatch {
             i32                         version = kVersion;
+            std::string                 map     = "world";    // 地図の id（1番の形式には無く、どれも世界だった）
             i32                         year = 1, month = 1, totalYears = 1;
             u32                         currentPlayer = 0;
             i32                         shadowPlayer  = -1;
@@ -62,8 +63,10 @@ namespace LostHeritage {
             template <class Archive>
             void serialize(Archive& archive) {
                 archive(make_nvp("version", version));
-                if(version != kVersion)
+                if(version < 1 || version > kVersion)
                     throw std::runtime_error("the version is not supported");
+                if(version >= 2)
+                    archive(make_nvp("map", map));
                 archive(make_nvp("year", year), make_nvp("month", month), make_nvp("totalYears", totalYears), make_nvp("currentPlayer", currentPlayer),
                         make_nvp("shadowPlayer", shadowPlayer), make_nvp("torch", torch), make_nvp("random", random), make_nvp("players", players),
                         make_nvp("projects", projects));
@@ -143,6 +146,7 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     std::string WriteSave(const GameData& data, const MatchState& state) {
         SavedMatch saved;
+        saved.map           = data.map.id;
         saved.year          = state.year;
         saved.month         = state.month;
         saved.totalYears    = state.totalYears;
@@ -173,6 +177,21 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
+    //! 記録した試合の、地図の id を返します。
+    //----------------------------------------------------------------------------
+    std::string ReadSaveMap(const std::string& text) {
+        try {
+            SavedMatch               saved;
+            std::istringstream       stream(text);
+            cereal::JSONInputArchive archive(stream);
+            archive(make_nvp("match", saved));
+            return saved.map;
+        } catch(const std::exception&) {
+            return {};
+        }
+    }
+
+    //----------------------------------------------------------------------------
     //! 記録した文字列から、試合の状態を作ります。
     //----------------------------------------------------------------------------
     std::optional<MatchState> ReadSave(const GameData& data, const std::string& text, std::string& error) {
@@ -181,6 +200,7 @@ namespace LostHeritage {
             std::istringstream       stream(text);
             cereal::JSONInputArchive archive(stream);
             archive(make_nvp("match", saved));
+            Require(saved.map == data.map.id, "it was played on the map '" + saved.map + "'");
             return Restore(data, saved);
         } catch(const std::exception& e) {
             error = e.what();

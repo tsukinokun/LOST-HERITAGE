@@ -1,6 +1,6 @@
 //----------------------------------------------------------------------------
 //! @file   WorldMap.cpp
-//! @brief  世界地図の実装
+//! @brief  地図の実装
 //----------------------------------------------------------------------------
 #include "App/WorldMap.hpp"
 
@@ -14,32 +14,29 @@
 // 名前空間 : LostHeritage
 namespace LostHeritage {
     namespace {
-        // 太平洋を真ん中に置き、地図の切れ目を大西洋（西経30度）にする
-        constexpr float kCenterLon = 150.0f;
-        constexpr float kLonScale  = WorldMap::kWidth / 360.0f;    // 経度1度の長さ
-        constexpr float kLatScale  = 0.6f;                         // 緯度1度の長さ
-
-        // Tools/make_world.py と揃える
-        constexpr u32   kColumns     = 720;
-        constexpr u32   kRows        = 288;
-        constexpr float kSouth       = -60.0f * kLatScale;
-        constexpr float kDepth       = 144.0f * kLatScale;
         constexpr float kHeightScale = 0.022f;
         constexpr float kSeaLevel    = 128.0f;
 
         // 込み合う所で空けるマスの間隔
         constexpr float kHeritageGap = 4.6f;
+        constexpr float kNarrowGap   = 3.7f;    // 込み合う地域の地図での、遺産どうしの間隔
         constexpr float kMixedGap    = 2.1f;
         constexpr float kSpaceGap    = 1.7f;
+        constexpr float kMargin      = 5.0f;    // 地図の縁から空ける幅
     }    // namespace
 
     //----------------------------------------------------------------------------
     //! 高さを読み込みます。
     //----------------------------------------------------------------------------
-    bool WorldMap::Load(const std::string& path) {
+    bool WorldMap::Load(const MapData& map, const std::string& folder) {
+        m_map   = map;
+        m_width = static_cast<float>((map.east - map.west) * map.lonScale);
+        m_depth = static_cast<float>((map.north - map.south) * map.latScale);
         m_heights.clear();
+        const u32         columns = map.columns, rows = map.rows;
+        const std::string path     = folder + "/Height.raw";
         const auto bytes = Tsukino::IO::FileSystem::ReadBinary(path);
-        if(bytes.size() != static_cast<size_t>(kColumns + 1) * (kRows + 1)) {
+        if(bytes.size() != static_cast<size_t>(columns + 1) * (rows + 1)) {
             Tsukino::Core::Log::Error("WorldMap: " + path + " is missing or has the wrong size. The map is flat.");
             return false;
         }
@@ -48,11 +45,11 @@ namespace LostHeritage {
         // 1バイトの段差が縞に見えるので、隣とならす
         for(int pass = 0; pass < 2; ++pass) {
             const std::vector<float> source = m_heights;
-            for(u32 r = 1; r < kRows; ++r) {
-                for(u32 c = 1; c < kColumns; ++c) {
-                    const size_t i   = static_cast<size_t>(r) * (kColumns + 1) + c;
+            for(u32 r = 1; r < rows; ++r) {
+                for(u32 c = 1; c < columns; ++c) {
+                    const size_t i   = static_cast<size_t>(r) * (columns + 1) + c;
                     float        sum = 0.0f;
-                    for(const size_t line : {i - (kColumns + 1), i, i + (kColumns + 1)}) sum += source[line - 1] + source[line] + source[line + 1];
+                    for(const size_t line : {i - (columns + 1), i, i + (columns + 1)}) sum += source[line - 1] + source[line] + source[line + 1];
                     m_heights[i] = sum / 9.0f;
                 }
             }
@@ -66,13 +63,14 @@ namespace LostHeritage {
     float WorldMap::Height(float x, float z) const {
         if(m_heights.empty())
             return 0.0f;
-        const float column = std::clamp((x + kHalfWidth) / kWidth * kColumns, 0.0f, static_cast<float>(kColumns));
-        const float row    = std::clamp((1.0f - (z - kSouth) / kDepth) * kRows, 0.0f, static_cast<float>(kRows));
-        const u32   c      = std::min(static_cast<u32>(column), kColumns - 1);
-        const u32   r      = std::min(static_cast<u32>(row), kRows - 1);
+        const u32   columns = m_map.columns, rows = m_map.rows;
+        const float column = std::clamp((x / m_width + 0.5f) * columns, 0.0f, static_cast<float>(columns));
+        const float row    = std::clamp((0.5f - z / m_depth) * rows, 0.0f, static_cast<float>(rows));
+        const u32   c      = std::min(static_cast<u32>(column), columns - 1);
+        const u32   r      = std::min(static_cast<u32>(row), rows - 1);
         const float fx     = column - static_cast<float>(c);
         const float fy     = row - static_cast<float>(r);
-        const auto  at     = [&](u32 col, u32 line) { return m_heights[static_cast<size_t>(line) * (kColumns + 1) + col]; };
+        const auto  at     = [&](u32 col, u32 line) { return m_heights[static_cast<size_t>(line) * (columns + 1) + col]; };
         const float north  = at(c, r) + (at(c + 1, r) - at(c, r)) * fx;
         const float south  = at(c, r + 1) + (at(c + 1, r + 1) - at(c, r + 1)) * fx;
         return std::max(0.0f, north + (south - north) * fy - kSeaLevel) * kHeightScale;
@@ -83,9 +81,9 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     Tsukino::GraphicsCommon::MeshData WorldMap::BuildMesh() const {
         Tsukino::GraphicsCommon::MeshBuilder builder;
-        builder.AddGrid(kColumns, kRows, [this](float u, float v) {
-            const float x = -kHalfWidth + kWidth * u;
-            const float z = kSouth + kDepth * v;
+        builder.AddGrid(m_map.columns, m_map.rows, [this](float u, float v) {
+            const float x = m_width * (u - 0.5f);
+            const float z = m_depth * (v - 0.5f);
             return hlslpp::float3(x, Height(x, z), z);
         });
         return builder.Build();
@@ -101,12 +99,13 @@ namespace LostHeritage {
         std::vector<Point> home;
         for(u32 i = 0; i < board.NodeCount(); ++i) {
             const GeoPoint& geo = board.Node(i).position;
-            float           lon = static_cast<float>(geo.lon) - kCenterLon;
-            if(lon < -180.0f)
-                lon += 360.0f;
-            home.push_back({lon * kLonScale, static_cast<float>(geo.lat) * kLatScale});
+            const double    lon = geo.lon < m_map.west ? geo.lon + 360.0 : geo.lon;
+            home.push_back({static_cast<float>((lon - (m_map.west + m_map.east) * 0.5) * m_map.lonScale),
+                            static_cast<float>((geo.lat - (m_map.south + m_map.north) * 0.5) * m_map.latScale)});
         }
 
+        // 地域の地図は遺産が海へはみ出しやすいので、本来の場所へ強めに引く
+        const float        pull       = m_map.Wraps() ? 0.03f : 0.06f;
         std::vector<Point> points     = home;
         const auto         isHeritage = [&](u32 i) { return board.Node(i).heritage >= 0; };
         for(int step = 0; step < 150; ++step) {
@@ -114,8 +113,8 @@ namespace LostHeritage {
             for(u32 i = 0; i < points.size(); ++i) {
                 const auto& links = board.GetGraph().Links(i);
                 if(isHeritage(i) || links.size() != 2) {
-                    points[i].x += (home[i].x - points[i].x) * 0.03f;
-                    points[i].z += (home[i].z - points[i].z) * 0.03f;
+                    points[i].x += (home[i].x - points[i].x) * pull;
+                    points[i].z += (home[i].z - points[i].z) * pull;
                 } else {
                     float dx = 0.0f, dz = 0.0f;
                     for(const auto& link : links) {
@@ -130,7 +129,7 @@ namespace LostHeritage {
             for(u32 a = 0; a < points.size(); ++a) {
                 for(u32 b = a + 1; b < points.size(); ++b) {
                     const bool  ha = isHeritage(a), hb = isHeritage(b);
-                    const float gap = ha && hb ? kHeritageGap : (ha || hb ? kMixedGap : kSpaceGap);
+                    const float gap = ha && hb ? (m_map.Wraps() ? kHeritageGap : kNarrowGap) : (ha || hb ? kMixedGap : kSpaceGap);
                     const float dx  = points[b].x - points[a].x;
                     const float dz  = points[b].z - points[a].z;
                     const float d   = std::max(std::sqrt(dx * dx + dz * dz), 0.001f);
@@ -144,7 +143,12 @@ namespace LostHeritage {
                     points[b].z += dz * push * (1.0f - weightA);
                 }
             }
-            for(Point& point : points) point.x = WrappedDelta(0.0f, point.x);
+            for(Point& point : points) {
+                point.x = WrappedDelta(0.0f, point.x);
+                if(!m_map.Wraps())
+                    point.x = std::clamp(point.x, -m_width * 0.5f + kMargin, m_width * 0.5f - kMargin);
+                point.z = std::clamp(point.z, -m_depth * 0.5f + kMargin, m_depth * 0.5f - kMargin);
+            }
         }
 
         for(u32 i = 0; i < points.size(); ++i) Flatten(points[i].x, points[i].z + (isHeritage(i) ? 1.0f : 0.0f), isHeritage(i) ? 3.6f : 1.6f);
@@ -167,29 +171,40 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     void WorldMap::Flatten(float x, float z, float radius) {
         constexpr float kPlain = kSeaLevel + 18.0f;    // 平地の高さ
-        for(size_t i = 0; i < m_heights.size(); ++i) {
-            const float px       = static_cast<float>(i % (kColumns + 1)) / kColumns * kWidth - kHalfWidth;
-            const float pz       = kSouth + kDepth * (1.0f - static_cast<float>(i / (kColumns + 1)) / kRows);
-            const float distance = std::sqrt((px - x) * (px - x) + (pz - z) * (pz - z));
-            const float height   = m_heights[i];
-            if(distance >= radius || height <= kPlain)
-                continue;
-            // 外側の半分で元の高さへ戻す
-            const float t     = std::clamp(distance / radius * 2.0f - 1.0f, 0.0f, 1.0f);
-            const float blend = t * t * (3.0f - 2.0f * t);
-            m_heights[i]      = kPlain + (height - kPlain) * blend;
+        if(m_heights.empty())
+            return;
+        const float cellX = m_width / static_cast<float>(m_map.columns), cellZ = m_depth / static_cast<float>(m_map.rows);
+        const int   left   = std::max(0, static_cast<int>((x - radius + m_width * 0.5f) / cellX));
+        const int   right  = std::min(static_cast<int>(m_map.columns), static_cast<int>((x + radius + m_width * 0.5f) / cellX) + 1);
+        const int   top    = std::max(0, static_cast<int>((m_depth * 0.5f - z - radius) / cellZ));
+        const int   bottom = std::min(static_cast<int>(m_map.rows), static_cast<int>((m_depth * 0.5f - z + radius) / cellZ) + 1);
+        for(int r = top; r <= bottom; ++r) {
+            for(int c = left; c <= right; ++c) {
+                const float px       = static_cast<float>(c) * cellX - m_width * 0.5f;
+                const float pz       = m_depth * 0.5f - static_cast<float>(r) * cellZ;
+                const float distance = std::sqrt((px - x) * (px - x) + (pz - z) * (pz - z));
+                float&      height   = m_heights[static_cast<size_t>(r) * (m_map.columns + 1) + static_cast<size_t>(c)];
+                if(distance >= radius || height <= kPlain)
+                    continue;
+                // 外側の半分で元の高さへ戻す
+                const float t     = std::clamp(distance / radius * 2.0f - 1.0f, 0.0f, 1.0f);
+                const float blend = t * t * (3.0f - 2.0f * t);
+                height            = kPlain + (height - kPlain) * blend;
+            }
         }
     }
 
     //----------------------------------------------------------------------------
     //! 地図の端をまたぐ近道も考えた、横方向の差を返します。
     //----------------------------------------------------------------------------
-    float WorldMap::WrappedDelta(float from, float to) {
+    float WorldMap::WrappedDelta(float from, float to) const {
         float delta = to - from;
-        if(delta > kHalfWidth)
-            delta -= kWidth;
-        if(delta < -kHalfWidth)
-            delta += kWidth;
+        if(!m_map.Wraps())
+            return delta;
+        if(delta > m_width * 0.5f)
+            delta -= m_width;
+        if(delta < -m_width * 0.5f)
+            delta += m_width;
         return delta;
     }
 

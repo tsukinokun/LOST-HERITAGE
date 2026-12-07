@@ -1,5 +1,5 @@
 { "rules": {
-  "startHeritage": "kyoto",
+  "torchRange": 22,
   "initialCash": 10000,
   "incomeMin": 800,
   "incomeMax": 3000,

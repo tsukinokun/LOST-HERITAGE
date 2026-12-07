@@ -67,25 +67,30 @@ namespace LostHeritage {
         GetEngineContext(m_scene).audioManager->SetMasterVolume(static_cast<float>(m_volume) / 100.0f);
         m_sound.Load(m_scene);
 
-        if(!m_data.Load("Assets/Data")) {
+        if(!m_data.Load("Assets", "world")) {
             CreateUIText(m_scene, "データを読み込めませんでした\n" + m_data.error, hlslpp::float2(40, 40), kPaper);
             return;
         }
         std::string error;
         if(const std::string text = SaveFile::ReadMatch(); !text.empty()) {
-            if(const auto state = ReadSave(m_data, text, error))
-                m_saveNote = std::to_string(state->year) + "年目 " + std::to_string(state->month) + "月　全" + std::to_string(state->totalYears) + "年";
+            GameData          regional;
+            const std::string map  = ReadSaveMap(text);
+            const GameData*   data = &m_data;
+            if(!map.empty() && map != m_data.map.id && regional.Load("Assets", map))
+                data = &regional;
+            if(const auto state = ReadSave(*data, text, error))
+                m_saveNote = data->map.name + "　" + std::to_string(state->year) + "年目 " + std::to_string(state->month) + "月　全" + std::to_string(state->totalYears) + "年";
             else
                 Tsukino::Core::Log::Warn("The saved match cannot be loaded: " + error);
         }
 
         // 背景の世界。遺産の周りだけ、ゆっくり色が戻ったり褪せたりする
-        m_world.Load("Assets/World/Height.raw");
+        m_world.Load(m_data.map, m_data.MapFolder());
         const auto   positions = m_world.LayOut(m_data.board);
         MaterialData ground;
         ground.roughness = 0.95f;
         ground.specular  = 0.1f;
-        ground.albedoMap = "Assets/World/WorldMap.png";
+        ground.albedoMap = m_data.MapFolder() + "/Map.png";
         CreateModel(m_scene, CreateModelAsset(m_scene, "world", m_world.BuildMesh(), ground), hlslpp::float3(0, 0, 0));
         MeshBuilder ocean;
         ocean.AddQuad(hlslpp::float3(-400, 0, -300), hlslpp::float3(-400, 0, 300), hlslpp::float3(400, 0, 300), hlslpp::float3(400, 0, -300));
@@ -93,7 +98,7 @@ namespace LostHeritage {
         ground.baseColor = FromSrgb8(28, 66, 104);
         CreateModel(m_scene, CreateModelAsset(m_scene, "ocean", ocean.Build(), ground), hlslpp::float3(0, -0.06f, 0));
         for(u32 i = 0; i < m_data.heritages.Rows().size(); ++i) {
-            const Landmarks::Landmark landmark = Landmarks::Build(m_data.heritages.Rows()[i].id);
+            const Landmarks::Landmark landmark = Landmarks::Build(m_data.heritages.Rows()[i].shape);
             MaterialData              stone;
             stone.baseColor = landmark.color;
             stone.roughness = 1.0f;
@@ -129,6 +134,9 @@ namespace LostHeritage {
         };
         std::vector<Choice> choices;
         choices.push_back({"つづきから", m_saveNote.empty() ? "旅の記録はありません" : m_saveNote, !m_saveNote.empty(), false, [this] { m_next = Next::Continue; }});
+        choices.push_back({m_map == "world" ? "旅先　世界" : "旅先　東アジア", m_map == "world" ? "28の遺産をめぐる" : "111の遺産をめぐる", true, false, select([this] {
+                               m_map = m_map == "world" ? "east_asia" : "world";
+                           })});
         choices.push_back({"旅をする人　" + std::to_string(m_humans) + "人",
                            m_humans == 0 ? "CPU の旅を眺める" : (m_humans == 4 ? "4人で交代して遊ぶ" : "残りは CPU（合わせて4人）"),
                            true,
@@ -174,7 +182,7 @@ namespace LostHeritage {
         m_sound.Update(m_scene, 0.15f, deltaTime);
 
         // 世界の上をゆっくり行き来する
-        const hlslpp::float3 focus(std::sin(m_time * 0.03f - 0.9f) * 62.0f, 0.0f, 16.0f + std::sin(m_time * 0.05f) * 6.0f);
+        const hlslpp::float3 focus(std::sin(m_time * 0.03f - 0.9f) * 62.0f, 0.0f, 8.8f + std::sin(m_time * 0.05f) * 6.0f);
         auto&                eye  = registry.GetComponent<TransformComponent>(m_camera);
         auto&                lens = registry.GetComponent<CameraComponent>(m_camera);
         eye.position      = focus + hlslpp::float3(0, 17, -22);
@@ -198,6 +206,7 @@ namespace LostHeritage {
             options.humans   = m_humans;
             options.years    = m_years;
             options.seed     = static_cast<Tsukino::u64>(std::chrono::system_clock::now().time_since_epoch().count());
+            options.map      = m_map;
             options.autosave = true;
             options.resume   = m_next == Next::Continue;
             m_next           = Next::None;

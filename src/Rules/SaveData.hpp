@@ -18,6 +18,11 @@ namespace LostHeritage {
     //! @return 文字列（JSON）
     [[nodiscard]] std::string WriteSave(const GameData& data, const MatchState& state);
 
+    //! 記録した試合の、地図の id を返します。
+    //! @param  [in] text 文字列（JSON）
+    //! @return id（読めなければ空）
+    [[nodiscard]] std::string ReadSaveMap(const std::string& text);
+
     //! 記録した文字列から、試合の状態を作ります。
     //! @param  [in]  data  マスターデータ
     //! @param  [in]  text  文字列（JSON）

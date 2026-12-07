@@ -1,9 +1,9 @@
 //----------------------------------------------------------------------------
 //! @file   WorldMap.hpp
-//! @brief  世界地図の地形と、緯度経度から盤面への置き方
+//! @brief  地図の地形と、緯度経度から盤面への置き方
 //----------------------------------------------------------------------------
 #pragma once
-#include "Rules/Board.hpp"
+#include "Rules/GameData.hpp"
 
 #include <Tsukino/GraphicsCommon/Mesh/MeshData.hpp>
 
@@ -15,16 +15,22 @@
 // 名前空間 : LostHeritage
 namespace LostHeritage {
 
-    //! 世界地図です。高さのデータは Tools/make_world.py が作ります。
+    //! 地図1枚です。真ん中が原点になります。高さのデータは Tools/make_world.py が作ります。
     class WorldMap {
     public:
-        static constexpr float kWidth     = 180.0f;           // 地図の横幅
-        static constexpr float kHalfWidth = kWidth * 0.5f;    // 横幅の半分
-
         //! 高さを読み込みます。読めなければ平らな地図になります。
-        //! @param  [in] path ファイルのパス
+        //! @param  [in] map    地図の範囲と縮尺
+        //! @param  [in] folder 地図のフォルダ
         //! @return 読めたら true
-        bool Load(const std::string& path);
+        bool Load(const MapData& map, const std::string& folder);
+
+        //! 横幅を返します。
+        //! @return 横幅
+        [[nodiscard]] float Width() const noexcept { return m_width; }
+
+        //! 奥行きを返します。
+        //! @return 奥行き
+        [[nodiscard]] float Depth() const noexcept { return m_depth; }
 
         //! 地面の高さを返します。
         //! @param  [in] x 横の位置
@@ -45,7 +51,7 @@ namespace LostHeritage {
         //! @param  [in] from 始点の X
         //! @param  [in] to   終点の X
         //! @return 差
-        [[nodiscard]] static float WrappedDelta(float from, float to);
+        [[nodiscard]] float WrappedDelta(float from, float to) const;
 
     private:
         //! 山をならして、マスや建物を置ける高さにします。
@@ -54,6 +60,9 @@ namespace LostHeritage {
         //! @param  [in] radius ならす半径
         void Flatten(float x, float z, float radius);
 
+        MapData            m_map;               // 範囲と縮尺
+        float              m_width = 1.0f;      // 横幅
+        float              m_depth = 1.0f;      // 奥行き
         std::vector<float> m_heights;    // 高さ（128 が海面。北西から東へ）
     };
 

@@ -1,0 +1,14 @@
+{
+  "map": {
+    "name": "世界",
+    "startHeritage": "kyoto",
+    "west": -30,
+    "east": 330,
+    "south": -60,
+    "north": 84,
+    "lonScale": 0.5,
+    "latScale": 0.6,
+    "columns": 720,
+    "rows": 288
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "map": {
+    "name": "東アジア",
+    "startHeritage": "kyoto",
+    "west": 77,
+    "east": 149,
+    "south": 18,
+    "north": 54,
+    "lonScale": 3.6,
+    "latScale": 4.3,
+    "columns": 720,
+    "rows": 432
+  }
+}

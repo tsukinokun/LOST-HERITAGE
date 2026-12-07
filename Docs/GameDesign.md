@@ -9,7 +9,7 @@
 | 物語 | 大災厄「忘却」で文明の記憶と色が失われた世界。プレイヤーは復興財団の代表として遺産を巡る |
 | 色 | 開始時は灰・砂・セピア。修復度に応じて地域に色→緑→明かりの順で戻る。終盤の地図がその対戦の記録になる |
 | 競争と協力 | **資産は個人の物、修復度は世界の物**。ライバルの投資でも世界は美しくなる |
-| 目的地 | 「灯」。ともった遺産へ一番乗りすると援助金。ちょうどの出目で止まる必要がある |
+| 目的地 | 「灯」。ともった遺産へ一番乗りすると援助金。ちょうどの出目で止まる必要がある。広い盤でも着けるように、みんなからの平均が `torchRange` マス以内の遺産にともる |
 | 妨害役 | 「忘却の影」。誰かが灯に着いたとき最も遠い人に憑き、資金を奪い、修復を少しずつ風化させる |
 | UI | 旅の手帳。紙・切符・絵葉書・荷札・判子の絵に手書きの文字を載せ、1つずつ違う動きをさせる。金色は「灯と修復」だけに使う |
 | 音 | 環境音とピアノ独奏から始まり、修復が進むと楽器が増える |
@@ -63,11 +63,11 @@ TurnStart → [AwaitAction] → [AwaitMove] → Landing ┬→ Arrival → [Awai
 ### 見た目
 
 - **色が戻る仕組み**：エンジンの `SurfaceGradeComponent` が世界全体を褪せさせ、遺産とコマに付けた球の中だけ元の色へ戻す。
-  球は最大32個で、今ちょうど使い切っている（遺産28＋コマ4）。**遺産をさらに増やすなら、先にエンジンの上限を上げる**
+  盤面の範囲は、上から見た1枚の絵（エンジンの `SurfaceGradeMaskComponent`）に `BoardScene::PaintColor` が描くので、遺産の数に上限は無い
 - 褪せるのは PBR の物だけ。マスとコマは Toon、航路は Unlit にして、いつでも見分けられるようにしている
-- **地図**：`src/App/WorldMap` が `Assets/World` の高さと絵から地形を作る。込み合うマスは間隔を広げるので、緯度経度と少しずれる
+- **地図**：`src/App/WorldMap` が `Assets/Maps/<地図>` の高さと絵から地形を作る。込み合うマスは間隔を広げるので、緯度経度と少しずれる
 - **遺産の形**：`src/App/Landmarks.cpp` に id ごとに書く。書かなければ石碑になる
-- `Assets/World` は生成物。直すときは `Tools/make_world.py` を変えて、`python -I Tools/make_world.py <ne_110m_land.geojson>` で作り直す
+- 地図の高さと絵は生成物。範囲・縮尺・山脈を直すときは `Tools/make_world.py` を変えて、`python -I Tools/make_world.py <Natural Earth の陸地> <地図>` で作り直す（世界は 110m、地域は 50m）
   （Python と Pillow が要る。入力は Natural Earth の陸地データ 1:110m、パブリックドメイン）
 
 - **手帳の絵**：`Assets/UI` は生成物。直すときは `Tools/make_ui.py` を変えて、`python -I Tools/make_ui.py` で作り直す（Python と Pillow が要る）。置くときは `src/App/Paper` を使う
@@ -88,7 +88,13 @@ TurnStart → [AwaitAction] → [AwaitMove] → Landing ┬→ Arrival → [Awai
 - `Assets/Sound` は生成物。直すときは `Tools/make_sounds.py` を変えて、`python -I Tools/make_sounds.py` で作り直す（標準ライブラリだけで動く）
 - 音楽は同じ長さの4本（風・ピアノ・弦・鐘）を同時に鳴らし、世界の修復度で音量を変える
 
-## 5. データの書き方（`Assets/Data`）
+## 5. データの書き方
+
+共通のカード・出来事・調整値は `Assets/Data`、地図ごとの遺産と航路は `Assets/Maps/<地図>`。`world`（手作りの28件）と `east_asia`（111件）がある。
+
+- `east_asia` の `Heritage.json`・`Board.json` は生成物。遺産の名前・種別・位置は `Tools/heritage_east_asia.csv`、種別ごとの事業名と文は `Tools/heritage_types.json` を直し、`python -I Tools/make_heritage.py <ne_50m_land.geojson>` で作り直す
+- 全遺産の一覧は `Tools/source/heritage.csv`（`Tools/fetch_heritage.py` が Wikidata から取った物を整えた表）
+- `shape` は `src/App/Landmarks.cpp` の形の id
 
 - `Heritage.json`：遺産。`id` はセーブの鍵になるので、一度決めたら変えない
 - `Board.json`：航路。途中のマスは `spaces` の数だけ自動で作られる。遺産には2本以上の航路が要る（行き止まりは起動時に誤りになる）

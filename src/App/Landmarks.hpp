@@ -19,9 +19,9 @@ namespace LostHeritage::Landmarks {
     };
 
     //! 遺産の見た目を作ります。
-    //! @param  [in] heritageId 遺産の id（知らない id なら、ただの石碑になる）
+    //! @param  [in] shape 形の id（知らない id なら、ただの石碑になる）
     //! @return 見た目
-    Landmark Build(const std::string& heritageId);
+    Landmark Build(const std::string& shape);
 
     //! コマの形を作ります。
     //! @return 形（足元が原点）

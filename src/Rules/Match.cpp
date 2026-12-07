@@ -29,7 +29,7 @@ namespace LostHeritage {
         for(const HeritageData& heritage : data.heritages.Rows()) m_state.owners.emplace_back(heritage.projects.size(), -1);
 
         // 遺産の番号とマスの番号は同じ（Board::Build が遺産を先に並べる）
-        const u32 start = data.heritages.IndexOf(data.rules.startHeritage).value_or(0);
+        const u32 start = data.heritages.IndexOf(data.map.startHeritage).value_or(0);
         for(const PlayerSetup& player : players) m_state.players.push_back({player.name, player.isCpu, Scale(data.rules.initialCash), start, player.style, {}});
 
         m_state.torchNode = start;
@@ -358,11 +358,20 @@ namespace LostHeritage {
     //! 灯を別の遺産へ移します。
     //----------------------------------------------------------------------------
     void Match::MoveTorch() {
-        // 今の灯を除いた中から選び、番号が今の灯以上なら1つずらす
-        const u32 count = static_cast<u32>(m_data->heritages.Rows().size());
-        u32       next  = m_state.random.NextIndex(count - 1);
-        if(next >= m_state.torchNode)
-            ++next;
+        // 広い盤で遠すぎて着けなくならないように、みんなの近くから選ぶ
+        const u32        count = static_cast<u32>(m_data->heritages.Rows().size());
+        std::vector<u32> near, all;
+        for(u32 i = 0; i < count; ++i) {
+            if(i == m_state.torchNode)
+                continue;
+            all.push_back(i);
+            u32 sum = 0;
+            for(const PlayerState& player : m_state.players) sum += m_data->board.Distance(player.node, i);
+            if(sum <= m_data->rules.torchRange * m_state.players.size())
+                near.push_back(i);
+        }
+        const std::vector<u32>& choices = near.size() >= 3 ? near : all;
+        const u32               next    = choices[m_state.random.NextIndex(static_cast<u32>(choices.size()))];
         m_state.torchNode = next;
         Emit({EventType::TorchMoved, 0, next});
     }
