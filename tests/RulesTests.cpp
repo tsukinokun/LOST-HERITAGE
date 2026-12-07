@@ -313,6 +313,27 @@ TEST(PathsExactlyNeverTurnsBack) {
     }
 }
 
+TEST(PathsFromTheMiddleOfAMoveCanBeWalked) {
+    const Board& board = RealData().board;
+    for(const auto& first : board.PathsExactly(Match(RealData(), kTwoPlayers, 3, 1).Current().node, 2)) {
+        // 2歩進んだ所から、残りの4歩を1本ずつ歩いてみる
+        Match match(RealData(), kTwoPlayers, 3, 1);
+        CHECK(match.Submit(RollDice{}).accepted);
+        MatchState state = match.State();
+        state.dice       = 6;
+        match            = Match(RealData(), state);
+        CHECK(match.Submit(StepTo{first[1]}).accepted && match.Submit(StepTo{first[2]}).accepted);
+        const auto paths = board.PathsExactly(first[2], 4, static_cast<i32>(first[1]));
+        CHECK(!paths.empty());
+        for(const auto& path : paths) {
+            Match walker(RealData(), match.State());
+            CHECK(path[1] != first[1]);
+            for(std::size_t i = 1; i < path.size(); ++i) CHECK(walker.Submit(StepTo{path[i]}).accepted);
+            CHECK(walker.State().StepsLeft() == 0 && walker.Current().node == path.back());
+        }
+    }
+}
+
 TEST(MatchStartsWaitingForDice) {
     const Match match(RealData(), kTwoPlayers, 3, 1);
     CHECK(match.State().phase == Phase::AwaitAction);

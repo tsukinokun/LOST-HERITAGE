@@ -118,8 +118,9 @@ namespace LostHeritage {
         //! 直前のマスへ引き返す動きは含みません（引き返すのは1歩の取り消しになるため）。
         //! @param  [in] start 出発するマス
         //! @param  [in] steps 歩数
+        //! @param  [in] came  start の直前にいたマス（1歩目でここへ引き返す道は含まない。無ければ -1）
         //! @return 道の並び。1本の道は start から止まるマスまでの並びで、長さは steps + 1
-        [[nodiscard]] std::vector<std::vector<u32>> PathsExactly(u32 start, u32 steps) const;
+        [[nodiscard]] std::vector<std::vector<u32>> PathsExactly(u32 start, u32 steps, i32 came = -1) const;
 
     private:
         GraphType                             m_graph;        // マスとつながり

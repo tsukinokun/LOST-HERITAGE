@@ -348,7 +348,7 @@ namespace LostHeritage {
     void JournalView::Update(Scene& scene, float deltaTime) {
         const auto& input = *Tsukino::EngineIntegration::GetEngineContext(scene).inputSystem;
         const bool  atIndex = !m_heritage && m_region < 0 && m_chapter == Chapter::Places;
-        if(input.IsKeyPressed(KeyCode::Escape) || input.IsKeyPressed(KeyCode::Backspace))
+        if(input.IsKeyPressed(KeyCode::Escape) || Keys::IsBackPressed(input))
             Back(scene);
         else if(Keys::IsPressed(input, Keys::Way::Right))
             Advance(scene, 1);

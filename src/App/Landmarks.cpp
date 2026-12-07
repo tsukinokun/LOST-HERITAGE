@@ -860,6 +860,19 @@ namespace LostHeritage::Landmarks {
     }
 
     //----------------------------------------------------------------------------
+    //! 行き先の目印の旗の形を作ります。
+    //----------------------------------------------------------------------------
+    MeshData BuildFlag() {
+        MeshBuilder builder;
+        builder.AddLathe(float3(0, 0, 0), {float2(0.07f, 0.0f), float2(0.07f, 1.7f), float2(0, 1.76f)}, 8);
+        // 手前と奥のどちらから見ても見えるように、裏表を張る
+        const float3 top(0, 1.68f, 0), bottom(0, 0.94f, 0), upper(1.0f, 1.36f, 0), lower(1.0f, 1.26f, 0);
+        builder.AddQuad(bottom, top, upper, lower);
+        builder.AddQuad(lower, upper, top, bottom);
+        return builder.Build();
+    }
+
+    //----------------------------------------------------------------------------
     //! 忘却の影の形を作ります。
     //----------------------------------------------------------------------------
     MeshData BuildShadow() {

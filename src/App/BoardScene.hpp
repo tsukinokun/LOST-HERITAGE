@@ -131,9 +131,22 @@ namespace LostHeritage {
         //! @param  [in] deltaTime 経過時間（秒）
         void HandleRoulette(float deltaTime);
 
-        //! マウスの下にある、隣のマスを探します。
+        //! 進む操作と戻る操作を受け取ります。一気に進んでいる間は、1歩ずつ続けます。
+        //! @param  [in] confirm 止まると決めたか
+        void HandleMove(bool confirm);
+
+        //! 1クリックで行けるマス（隣のマスと、旗のマス）を返します。
+        //! @return マスの番号の並び
+        [[nodiscard]] std::vector<u32> Targets() const;
+
+        //! 残りの歩数でちょうど止まれる、そのマスへの道を返します。
+        //! @param  [in] node 止まるマス
+        //! @return 道（無ければ nullptr）
+        [[nodiscard]] const std::vector<u32>* WayTo(u32 node) const;
+
+        //! マウスの下にある、1クリックで行けるマスを探します。
         //! @return マスの番号（無ければ -1）
-        i32 PickNeighbor();
+        i32 PickTarget();
 
         //! 人が進む先を選ぶ段階かを返します。
         //! @return 選ぶ段階なら true
@@ -149,7 +162,7 @@ namespace LostHeritage {
         //! @return 真ん中の位置と高さの倍率（y）
         [[nodiscard]] hlslpp::float3 FitReachable(const hlslpp::float3& page) const;
 
-        //! 明るいマスを、引いて見ても狙える大きさにします。
+        //! 明るいマスと旗を、引いて見ても狙える大きさにし、選んでいる道を光らせます。
         void AnimateReachable();
 
         //! 矢印キーか WASD の向きにある、隣のマスを探します。
@@ -219,7 +232,8 @@ namespace LostHeritage {
 
         //! マスの色を決めます。
         //! @param  [in] node マスの番号
-        void UpdateNodeColor(u32 node);
+        //! @param  [in] lit  選べるマスでなくても光らせるか
+        void UpdateNodeColor(u32 node, bool lit = false);
 
         //! マスの名前を返します。
         //! @param  [in] node マスの番号
@@ -272,7 +286,13 @@ namespace LostHeritage {
         float                       m_zoom = 0.0f;              // 0 で手番のコマ、1 で世界全体
         float                       m_pull = 0.0f;              // ホイールで引いた量（0〜1）
         hlslpp::float3              m_sky{0.0f, -1.0f, 0.0f};   // 見渡すときの、真ん中の位置と高さの倍率（y。まだ決めていなければ負）
-        std::vector<u32>            m_enlarged;                 // 大きくして見せているマス
+        std::vector<u32>            m_enlarged;                 // 大きさや明るさを変えて見せているマス
+        std::vector<Entity>         m_flags;                    // 行き先の旗（使い回す）
+        Tsukino::Asset::AssetHandle m_flagModel{};              // 旗の形
+        std::vector<std::vector<u32>> m_ways;                   // 残りの歩数でちょうど止まれるマスへの道
+        std::vector<u32>            m_walk;                     // 一気に進んでいる道の、残り（後ろから順に進む）
+        std::size_t                 m_jump = 0;                 // 一気に進む前の、道の長さ（進んでいなければ 0）
+        std::size_t                 m_undo = 0;                 // 戻っている先の、道の長さ（戻っていなければ 0）
         float                       m_close = 0.0f;             // 1 で遺産に寄る
         i32                         m_lookNode = -1;            // カメラが見に行くマス（-1 なら手番のコマ）
         float                       m_time = 0.0f;              // 経過時間

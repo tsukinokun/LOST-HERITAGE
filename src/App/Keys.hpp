@@ -1,6 +1,6 @@
 //----------------------------------------------------------------------------
 //! @file   Keys.hpp
-//! @brief  矢印キーと WASD を、同じ向きの操作として読む関数
+//! @brief  いくつかのキーを、同じ操作として読む関数
 //----------------------------------------------------------------------------
 #pragma once
 #include <Tsukino/Core/Input/InputSystem.hpp>
@@ -36,6 +36,13 @@ namespace LostHeritage::Keys {
     //! @return 押された瞬間なら true
     [[nodiscard]] inline bool IsPressed(const Tsukino::Input::InputSystem& input, Way way) {
         return input.IsKeyPressed(Of(way).arrow) || input.IsKeyPressed(Of(way).letter);
+    }
+
+    //! 戻る操作（Backspace か右クリック）が押された瞬間かを返します。
+    //! @param  [in] input 入力
+    //! @return 押された瞬間なら true
+    [[nodiscard]] inline bool IsBackPressed(const Tsukino::Input::InputSystem& input) {
+        return input.IsKeyPressed(Tsukino::Input::KeyCode::Backspace) || input.IsKeyPressed(Tsukino::Input::KeyCode::RButton);
     }
 
     //! 押されているかを返します。

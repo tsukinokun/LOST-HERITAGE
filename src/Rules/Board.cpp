@@ -159,7 +159,7 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     //! ちょうど steps 歩で止まれるマスへの道を、止まれるマスごとに1本ずつ返します。
     //----------------------------------------------------------------------------
-    std::vector<std::vector<u32>> Board::PathsExactly(u32 start, u32 steps) const {
+    std::vector<std::vector<u32>> Board::PathsExactly(u32 start, u32 steps, i32 came) const {
         //! 探索の途中の1歩です。
         struct Visit {
             u32 node;      // 今のマス
@@ -174,7 +174,7 @@ namespace LostHeritage {
             for(u32 i = 0; i < current.size(); ++i) {
                 const u32 node = current[i].node;
                 for(const auto& link : m_graph.Links(node)) {
-                    if(step > 0 && link.to == layers[step - 1][current[i].parent].node)
+                    if(step > 0 ? link.to == layers[step - 1][current[i].parent].node : static_cast<i32>(link.to) == came)
                         continue;
                     if(seen.insert({node, link.to}).second)
                         next.push_back({link.to, i});

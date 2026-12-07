@@ -238,6 +238,7 @@ namespace LostHeritage {
             volume.strength = 0.3f;
             SetColor(m_pawns.back(), PlayerColor(i) * hlslpp::float4(0.6f, 0.6f, 0.6f, 1.0f));
         }
+        m_flagModel = CreateModelAsset(m_scene, "flag", Landmarks::BuildFlag(), toon);
         m_shadow = CreateModel(m_scene, CreateModelAsset(m_scene, "shadow", Landmarks::BuildShadow(), toon), hlslpp::float3(0, 0, 0));
         m_scene.GetRegistry().GetComponent<ModelComponent>(m_shadow).visible = false;
         SetColor(m_shadow, FromSrgb8(20, 17, 30));
@@ -272,13 +273,13 @@ namespace LostHeritage {
         const auto showReachable = [&] {
             if(!IsChoosingWay())
                 return;
-            for(const auto& link : m_data.board.GetGraph().Links(m_match->Current().node)) {
+            for(const u32 node : Targets()) {
                 auto&             models = m_scene.GetRegistry();
-                const std::size_t page   = m_world.PageAt(float(m_nodePositions[link.to].x), float(m_nodePositions[link.to].z));
+                const std::size_t page   = m_world.PageAt(float(m_nodePositions[node].x), float(m_nodePositions[node].z));
                 if(m_ground[page] == entt::null)
                     CreateGround(page);
-                models.GetComponent<ModelComponent>(m_ground[page]).visible   = true;
-                models.GetComponent<ModelComponent>(m_nodes[link.to]).visible = true;
+                models.GetComponent<ModelComponent>(m_ground[page]).visible = true;
+                models.GetComponent<ModelComponent>(m_nodes[node]).visible    = true;
             }
         };
         if(moved < 6.0f && reach == m_shownReach) {
@@ -810,21 +811,81 @@ namespace LostHeritage {
                     StartDice();
                 break;
             case Phase::AwaitMove:
-                if(input.IsKeyPressed(KeyCode::Backspace)) {
-                    Submit(StepBack{});
-                } else if(decide && m_match->State().StepsLeft() == 0) {
-                    Submit(ConfirmMove{});
-                } else {
-                    i32 node = NeighborFromArrowKeys();
-                    if(node < 0 && input.IsKeyPressed(KeyCode::LButton))
-                        node = PickNeighbor();
-                    if(node >= 0)
-                        Submit(StepTo{static_cast<u32>(node)});
-                }
+                HandleMove(decide);
                 break;
             default:
                 break;
         }
+    }
+
+    //----------------------------------------------------------------------------
+    //! 進む操作と戻る操作を受け取ります。
+    //----------------------------------------------------------------------------
+    void BoardScene::HandleMove(bool confirm) {
+        const auto&       input = *GetEngineContext(m_scene).inputSystem;
+        const MatchState& state = m_match->State();
+        if(Keys::IsBackPressed(input) && state.path.size() > 1) {
+            // 一気に進んだ分は、まとめて戻る
+            m_undo = m_jump > 0 && m_jump < state.path.size() ? m_jump : state.path.size() - 1;
+            m_jump = 0;
+            m_walk.clear();
+        }
+        if(m_undo > 0) {
+            if(state.path.size() > m_undo)
+                Submit(StepBack{});
+            if(state.path.size() <= m_undo)
+                m_undo = 0;
+            return;
+        }
+        if(!m_walk.empty()) {
+            const u32 next = m_walk.back();
+            m_walk.pop_back();
+            Submit(StepTo{next});
+            if(state.path.back() != next)
+                m_walk.clear();
+            return;
+        }
+        if(confirm && state.StepsLeft() == 0) {
+            m_jump = 0;
+            Submit(ConfirmMove{});
+            return;
+        }
+        i32 node = NeighborFromArrowKeys();
+        if(node < 0 && input.IsKeyPressed(KeyCode::LButton))
+            node = PickTarget();
+        if(node < 0)
+            return;
+        const auto* way = WayTo(static_cast<u32>(node));
+        if(way && !m_data.board.IsNeighbor(m_match->Current().node, static_cast<u32>(node))) {
+            m_jump = state.path.size();
+            m_walk.assign(way->rbegin(), way->rend() - 1);
+        } else {
+            m_jump = 0;
+            Submit(StepTo{static_cast<u32>(node)});
+        }
+    }
+
+    //----------------------------------------------------------------------------
+    //! 1クリックで行けるマスを返します。
+    //----------------------------------------------------------------------------
+    std::vector<u32> BoardScene::Targets() const {
+        std::vector<u32> targets;
+        const auto&      path = m_match->State().path;
+        for(const auto& link : m_data.board.GetGraph().Links(m_match->Current().node)) {
+            // 歩き終えたら、来た道へ戻るだけ
+            if(m_match->State().StepsLeft() > 0 || (path.size() > 1 && link.to == path[path.size() - 2]))
+                targets.push_back(link.to);
+        }
+        for(const auto& way : m_ways) targets.push_back(way.back());
+        return targets;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 残りの歩数でちょうど止まれる、そのマスへの道を返します。
+    //----------------------------------------------------------------------------
+    const std::vector<u32>* BoardScene::WayTo(u32 node) const {
+        const auto found = std::find_if(m_ways.begin(), m_ways.end(), [node](const auto& way) { return way.back() == node; });
+        return found == m_ways.end() ? nullptr : &*found;
     }
 
     //----------------------------------------------------------------------------
@@ -909,9 +970,9 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
-    //! マウスの下にある、隣のマスを探します。
+    //! マウスの下にある、1クリックで行けるマスを探します。
     //----------------------------------------------------------------------------
-    i32 BoardScene::PickNeighbor() {
+    i32 BoardScene::PickTarget() {
         EngineContext& context = GetEngineContext(m_scene);
         i32            mouseX = 0, mouseY = 0;
         context.inputSystem->GetMousePosition(&mouseX, &mouseY);
@@ -922,14 +983,14 @@ namespace LostHeritage {
         const auto& lens    = m_scene.GetRegistry().GetComponent<CameraComponent>(m_camera);
         float       nearest = kPickRadius * float(screen.y) / 720.0f;
         i32         picked  = -1;
-        for(const auto& link : m_data.board.GetGraph().Links(m_match->Current().node)) {
+        for(const u32 node : Targets()) {
             hlslpp::float2 pixel(0, 0);
-            if(!CameraUtility::WorldToScreenPoint(lens, m_nodePositions[link.to], screen, pixel))
+            if(!CameraUtility::WorldToScreenPoint(lens, m_nodePositions[node], screen, pixel))
                 continue;
             const float length = hlslpp::length(pixel - mouse);
             if(length < nearest) {
                 nearest = length;
-                picked  = static_cast<i32>(link.to);
+                picked  = static_cast<i32>(node);
             }
         }
         return picked;
@@ -998,6 +1059,15 @@ namespace LostHeritage {
         // 進んでいる間は、残りの歩数を大きく見せる
         m_hud.SetStamp(m_scene, state.phase == Phase::AwaitMove && state.StepsLeft() > 0 ? std::to_string(state.StepsLeft()) : "");
 
+        // 歩いている途中からは、来た道へ引き返さずに止まれるマスを探す
+        m_ways.clear();
+        if(!IsChoosingWay()) {
+            m_walk.clear();
+            m_jump = m_undo = 0;
+        } else if(state.StepsLeft() > 0 && m_walk.empty() && m_undo == 0) {
+            m_ways = m_data.board.PathsExactly(state.path.back(), static_cast<u32>(state.StepsLeft()), state.path.size() > 1 ? static_cast<i32>(state.path[state.path.size() - 2]) : -1);
+        }
+
         RebuildPanel();
         std::string guide;
         if(state.phase == Phase::AwaitFarewell) {
@@ -1011,8 +1081,8 @@ namespace LostHeritage {
         } else if(state.phase == Phase::AwaitAction) {
             guide = std::string(m_panel.IsOpen() ? "数字キー：カードを使う　" : "") + "Tab：世界を見渡す　Esc：一休み";
         } else if(state.phase == Phase::AwaitMove) {
-            guide = state.StepsLeft() > 0 ? "あと " + std::to_string(state.StepsLeft()) + " 歩　明るいマスをクリック／WASD・矢印：進む　ホイール：見渡す　Backspace：戻る"
-                                          : "Backspace：戻る";
+            guide = state.StepsLeft() > 0 ? "あと " + std::to_string(state.StepsLeft()) + " 歩　旗をクリック：一気に進む　明るいマス／WASD：1歩　ホイール：見渡す　右クリック：戻る"
+                                          : "右クリック／Backspace：戻る";
         } else if(state.phase == Phase::AwaitInvest) {
             guide = "数字キー／クリック：修復に投資する　Enter：終わる";
         } else if(state.phase == Phase::AwaitSell) {
@@ -1443,12 +1513,11 @@ namespace LostHeritage {
     hlslpp::float3 BoardScene::FitReachable(const hlslpp::float3& page) const {
         constexpr float kHalfWidth = 118.0f, kHalfDepth = 60.0f;    // 高さの倍率 1 で、手帳に隠れずに見える範囲の半分
         constexpr float kMaxHeight = 4.2f;                          // これより高いと、遠くが描かれなくなる
-        const u32       current    = m_match->Current().node;
-        const auto&     here       = m_nodePositions[current];
+        const auto&     here       = m_nodePositions[m_match->Current().node];
         float           left = float(here.x), right = left, front = float(here.z), behind = front;
         bool            outside = false;
-        for(const auto& link : m_data.board.GetGraph().Links(current)) {
-            const float x = float(m_nodePositions[link.to].x), z = float(m_nodePositions[link.to].z);
+        for(const u32 node : Targets()) {
+            const float x = float(m_nodePositions[node].x), z = float(m_nodePositions[node].z);
             left    = std::min(left, x);
             right   = std::max(right, x);
             front   = std::min(front, z);
@@ -1463,7 +1532,7 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
-    //! 明るいマスを、引いて見ても狙える大きさにします。
+    //! 明るいマスと旗を、引いて見ても狙える大きさにし、選んでいる道を光らせます。
     //----------------------------------------------------------------------------
     void BoardScene::AnimateReachable() {
         constexpr float kSmallest = 11.0f;    // 引いても保つ、マスの半径（高さ720の画面での画素）
@@ -1473,13 +1542,18 @@ namespace LostHeritage {
             tile.scale = hlslpp::float3(scale, scale, scale);
             tile.dirty = true;
         };
-        for(const u32 node : m_enlarged) resize(node, 1.0f);
+        for(const u32 node : m_enlarged) {
+            resize(node, 1.0f);
+            if(node != m_shownTorch)
+                UpdateNodeColor(node);
+        }
         m_enlarged.clear();
-        if(m_paused || m_sequencer.IsBusy())
+        for(const Entity flag : m_flags) registry.GetComponent<ModelComponent>(flag).visible = false;
+        if(m_paused || m_sequencer.IsBusy() || !IsChoosingWay())
             return;
         const auto&          lens    = registry.GetComponent<CameraComponent>(m_camera);
         const hlslpp::float3 eye     = registry.GetComponent<TransformComponent>(m_camera).position;
-        const i32            hovered = IsChoosingWay() ? PickNeighbor() : -1;
+        const i32            hovered = PickTarget();
         const float          pixel   = std::tan(lens.fov * 3.14159f / 360.0f) / 360.0f;    // 距離 1 での、1画素の大きさ
         for(const auto& link : m_data.board.GetGraph().Links(m_match->Current().node)) {
             if(!IsReachable(link.to))
@@ -1488,6 +1562,42 @@ namespace LostHeritage {
             const float wanted = kSmallest * pixel * float(hlslpp::length(m_nodePositions[link.to] - eye));
             resize(link.to, std::max(1.0f, wanted / radius) * (static_cast<i32>(link.to) == hovered ? 1.35f : 1.0f));
             m_enlarged.push_back(link.to);
+        }
+
+        // 止まれるマスに、旗を立てる。真上から見ても旗と分かるように、奥へ傾けて正面を向ける
+        const hlslpp::float3     toEye = eye - lens.lookAtTarget;
+        const hlslpp::quaternion lean  = hlslpp::quaternion::rotation_x(0.8f * std::atan2(float(toEye.y), -float(toEye.z)));
+        for(std::size_t i = 0; i < m_ways.size(); ++i) {
+            constexpr float kFlagHeight = 1.76f;
+            constexpr float kShortest   = 36.0f;    // 引いても保つ、旗の高さ（高さ720の画面での画素）
+            if(i == m_flags.size()) {
+                m_flags.push_back(CreateModel(m_scene, m_flagModel, hlslpp::float3(0, 0, 0)));
+                SetColor(m_flags.back(), FromSrgb8(238, 232, 218), 0.5f);
+            }
+            const u32   node  = m_ways[i].back();
+            const float scale = std::max(1.0f, kShortest * pixel * float(hlslpp::length(m_nodePositions[node] - eye)) / kFlagHeight) * (static_cast<i32>(node) == hovered ? 1.35f : 1.0f);
+            auto&       flag  = registry.GetComponent<TransformComponent>(m_flags[i]);
+            flag.position     = m_nodePositions[node] + hlslpp::float3(0, kTileHeight, 0);
+            flag.scale        = hlslpp::float3(scale, scale, scale);
+            flag.rotation     = lean;
+            flag.dirty        = true;
+            registry.GetComponent<ModelComponent>(m_flags[i]).visible = true;
+        }
+
+        // 選んでいる旗までの道を光らせる
+        const auto* way = hovered >= 0 && !IsReachable(static_cast<u32>(hovered)) ? WayTo(static_cast<u32>(hovered)) : nullptr;
+        if(!way)
+            return;
+        for(std::size_t i = 1; i < way->size(); ++i) {
+            const u32   node   = (*way)[i];
+            const float radius = m_data.board.Node(node).heritage >= 0 ? 0.95f : 0.55f;
+            const float wanted = kSmallest * 0.6f * pixel * float(hlslpp::length(m_nodePositions[node] - eye));
+            registry.GetComponent<ModelComponent>(m_nodes[node]).visible = true;
+            if(node != m_shownTorch)
+                UpdateNodeColor(node, true);
+            if(!IsReachable(node))
+                resize(node, std::max(1.15f, wanted / radius));
+            m_enlarged.push_back(node);
         }
     }
 
@@ -1550,12 +1660,13 @@ namespace LostHeritage {
 
         // 灯と進む先を先頭に、あとは番号順に場所を取る
         std::vector<u32> order = {m_shownTorch};
+        const auto       isTarget = [&](u32 node) { return IsReachable(node) || WayTo(node); };
         for(u32 i = 0; i < m_labelWidths.size(); ++i) {
-            if(i != m_shownTorch && IsReachable(i))
+            if(i != m_shownTorch && isTarget(i))
                 order.push_back(i);
         }
         for(u32 i = 0; i < m_labelWidths.size(); ++i) {
-            if(i != m_shownTorch && !IsReachable(i))
+            if(i != m_shownTorch && !isTarget(i))
                 order.push_back(i);
         }
 
@@ -1631,7 +1742,7 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     //! マスの色を決めます。
     //----------------------------------------------------------------------------
-    void BoardScene::UpdateNodeColor(u32 node) {
+    void BoardScene::UpdateNodeColor(u32 node, bool lit) {
         hlslpp::float4 color;
         switch(m_data.board.Node(node).type) {
             case SpaceType::Income: color = FromSrgb8(58, 96, 132); break;
@@ -1647,7 +1758,7 @@ namespace LostHeritage {
                     FromSrgb8(128, 124, 118), kGold, hlslpp::float1(static_cast<float>(m_match->RestorationPercent(m_data.board.Node(node).heritage)) / 100.0f));
                 break;
         }
-        SetColor(m_nodes[node], color, IsReachable(node) ? 1.5f : 0.0f);
+        SetColor(m_nodes[node], color, lit || IsReachable(node) ? 1.5f : 0.0f);
     }
 
     //----------------------------------------------------------------------------

@@ -37,6 +37,10 @@ namespace LostHeritage::Landmarks {
     //! @return 形（足元が原点）
     Tsukino::GraphicsCommon::MeshData BuildPawn();
 
+    //! 行き先の目印の旗の形を作ります。
+    //! @return 形（足元が原点）
+    Tsukino::GraphicsCommon::MeshData BuildFlag();
+
     //! 忘却の影の形を作ります。
     //! @return 形（足元が原点）
     Tsukino::GraphicsCommon::MeshData BuildShadow();

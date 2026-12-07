@@ -176,7 +176,7 @@ namespace LostHeritage {
         }
         m_notebook.Update(scene, deltaTime);
 
-        const bool canceled = m_canceled || input.IsKeyPressed(KeyCode::Escape) || input.IsKeyPressed(KeyCode::Backspace);
+        const bool canceled = m_canceled || input.IsKeyPressed(KeyCode::Escape) || Keys::IsBackPressed(input);
         const bool decided  = !canceled && (m_done || input.IsKeyPressed(KeyCode::Enter) || input.IsKeyPressed(KeyCode::Space));
         if(!canceled && !decided)
             return false;
