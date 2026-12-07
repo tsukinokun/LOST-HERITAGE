@@ -1,0 +1,191 @@
+//----------------------------------------------------------------------------
+//! @file   SaveData.cpp
+//! @brief  試合の記録の実装
+//----------------------------------------------------------------------------
+#include "Rules/SaveData.hpp"
+
+#include <cereal/archives/json.hpp>
+#include <cereal/types/string.hpp>
+#include <cereal/types/vector.hpp>
+
+#include <algorithm>
+#include <sstream>
+#include <stdexcept>
+
+// 名前空間 : LostHeritage
+namespace LostHeritage {
+    using cereal::make_nvp;
+
+    namespace {
+        constexpr i32 kVersion = 1;    // 記録の形式の番号。読めなくなる変更をしたら上げる
+
+        //! 記録するプレイヤー1人です。
+        struct SavedPlayer {
+            std::string              name;
+            bool                     isCpu = false;
+            i32                      style = 0;
+            i64                      cash  = 0;
+            std::string              node;
+            std::vector<std::string> cards;
+            bool                     slowed = false;
+
+            template <class Archive>
+            void serialize(Archive& archive) {
+                archive(make_nvp("name", name), make_nvp("isCpu", isCpu), make_nvp("style", style), make_nvp("cash", cash), make_nvp("node", node),
+                        make_nvp("cards", cards), make_nvp("slowed", slowed));
+            }
+        };
+
+        //! 記録する事業1件です。
+        struct SavedProject {
+            std::string heritage;
+            std::string project;
+            i32         owner = 0;
+
+            template <class Archive>
+            void serialize(Archive& archive) {
+                archive(make_nvp("heritage", heritage), make_nvp("project", project), make_nvp("owner", owner));
+            }
+        };
+
+        //! 記録する試合です。
+        struct SavedMatch {
+            i32                         version = kVersion;
+            i32                         year = 1, month = 1, totalYears = 1;
+            u32                         currentPlayer = 0;
+            i32                         shadowPlayer  = -1;
+            std::string                 torch;
+            Tsukino::Core::Math::Random random;
+            std::vector<SavedPlayer>    players;
+            std::vector<SavedProject>   projects;
+
+            template <class Archive>
+            void serialize(Archive& archive) {
+                archive(make_nvp("version", version));
+                if(version != kVersion)
+                    throw std::runtime_error("the version is not supported");
+                archive(make_nvp("year", year), make_nvp("month", month), make_nvp("totalYears", totalYears), make_nvp("currentPlayer", currentPlayer),
+                        make_nvp("shadowPlayer", shadowPlayer), make_nvp("torch", torch), make_nvp("random", random), make_nvp("players", players),
+                        make_nvp("projects", projects));
+            }
+        };
+
+        //----------------------------------------------------------------------------
+        //! 条件を満たさなければ例外を投げます。
+        //! @param  [in] ok     条件
+        //! @param  [in] reason 理由
+        //----------------------------------------------------------------------------
+        void Require(bool ok, const std::string& reason) {
+            if(!ok)
+                throw std::runtime_error(reason);
+        }
+
+        //----------------------------------------------------------------------------
+        //! 記録から状態を作ります。おかしな値があれば例外を投げます。
+        //! @param  [in] data  マスターデータ
+        //! @param  [in] saved 記録
+        //! @return 状態
+        //----------------------------------------------------------------------------
+        MatchState Restore(const GameData& data, const SavedMatch& saved) {
+            const auto findNode = [&](const std::string& id) {
+                for(u32 i = 0; i < data.board.NodeCount(); ++i) {
+                    if(data.board.Node(i).id == id)
+                        return i;
+                }
+                throw std::runtime_error("the space '" + id + "' does not exist");
+            };
+            const i32 count = static_cast<i32>(saved.players.size());
+            Require(count >= 1 && count <= 4, "the number of players is out of range");
+            Require(saved.currentPlayer < saved.players.size() && saved.shadowPlayer >= -1 && saved.shadowPlayer < count, "a player number is out of range");
+            Require(saved.year >= 1 && saved.year <= saved.totalYears && saved.month >= 1 && saved.month <= 12, "the date is out of range");
+
+            MatchState state;
+            state.phase         = Phase::AwaitAction;
+            state.random        = saved.random;
+            state.currentPlayer = saved.currentPlayer;
+            state.shadowPlayer  = saved.shadowPlayer;
+            state.year          = saved.year;
+            state.month         = saved.month;
+            state.totalYears    = saved.totalYears;
+            state.torchNode     = findNode(saved.torch);
+            Require(data.board.Node(state.torchNode).heritage >= 0, "the torch is not on a heritage");
+            for(const SavedPlayer& player : saved.players) {
+                Require(player.style >= 0 && player.style <= static_cast<i32>(CpuStyle::Trickster), "a CPU style is out of range");
+                PlayerState restored;
+                restored.name   = player.name;
+                restored.isCpu  = player.isCpu;
+                restored.style  = static_cast<CpuStyle>(player.style);
+                restored.cash   = player.cash;
+                restored.node   = findNode(player.node);
+                restored.slowed = player.slowed;
+                for(const std::string& id : player.cards) {
+                    const auto card = data.cards.IndexOf(id);
+                    Require(card.has_value(), "the card '" + id + "' does not exist");
+                    restored.cards.push_back(*card);
+                }
+                state.players.push_back(std::move(restored));
+            }
+            for(const HeritageData& heritage : data.heritages.Rows()) state.owners.emplace_back(heritage.projects.size(), -1);
+            for(const SavedProject& project : saved.projects) {
+                const auto heritage = data.heritages.IndexOf(project.heritage);
+                Require(heritage.has_value(), "the heritage '" + project.heritage + "' does not exist");
+                const auto& rows  = data.heritages.Rows()[*heritage].projects;
+                const auto  found = std::find_if(rows.begin(), rows.end(), [&](const ProjectData& row) { return row.id == project.project; });
+                Require(found != rows.end() && project.owner >= 0 && project.owner < count, "the project '" + project.project + "' is broken");
+                state.owners[*heritage][static_cast<std::size_t>(found - rows.begin())] = project.owner;
+            }
+            return state;
+        }
+    }    // namespace
+
+    //----------------------------------------------------------------------------
+    //! 試合の状態を、記録する文字列にします。
+    //----------------------------------------------------------------------------
+    std::string WriteSave(const GameData& data, const MatchState& state) {
+        SavedMatch saved;
+        saved.year          = state.year;
+        saved.month         = state.month;
+        saved.totalYears    = state.totalYears;
+        saved.currentPlayer = state.currentPlayer;
+        saved.shadowPlayer  = state.shadowPlayer;
+        saved.torch         = data.board.Node(state.torchNode).id;
+        saved.random        = state.random;
+        for(const PlayerState& player : state.players) {
+            SavedPlayer row{player.name, player.isCpu, static_cast<i32>(player.style), player.cash, data.board.Node(player.node).id, {}, player.slowed};
+            for(const u32 card : player.cards) row.cards.push_back(data.cards.Rows()[card].id);
+            saved.players.push_back(std::move(row));
+        }
+        for(u32 h = 0; h < state.owners.size(); ++h) {
+            const HeritageData& heritage = data.heritages.Rows()[h];
+            for(u32 p = 0; p < state.owners[h].size(); ++p) {
+                if(state.owners[h][p] >= 0)
+                    saved.projects.push_back({heritage.id, heritage.projects[p].id, state.owners[h][p]});
+            }
+        }
+
+        std::ostringstream stream;
+        {
+            // アーカイブは壊すときに閉じ括弧を書く
+            cereal::JSONOutputArchive archive(stream);
+            archive(make_nvp("match", saved));
+        }
+        return stream.str();
+    }
+
+    //----------------------------------------------------------------------------
+    //! 記録した文字列から、試合の状態を作ります。
+    //----------------------------------------------------------------------------
+    std::optional<MatchState> ReadSave(const GameData& data, const std::string& text, std::string& error) {
+        try {
+            SavedMatch               saved;
+            std::istringstream       stream(text);
+            cereal::JSONInputArchive archive(stream);
+            archive(make_nvp("match", saved));
+            return Restore(data, saved);
+        } catch(const std::exception& e) {
+            error = e.what();
+            return std::nullopt;
+        }
+    }
+
+}    // namespace LostHeritage

@@ -40,5 +40,14 @@
   { "id": "grand_canyon-statue_of_liberty", "from": "grand_canyon", "to": "statue_of_liberty", "kind": "land", "spaces": ["income", "loss", "income"] },
   { "id": "kyoto-grand_canyon", "from": "kyoto", "to": "grand_canyon", "kind": "air", "spaces": ["income", "card", "loss", "income", "loss", "income"] },
   { "id": "statue_of_liberty-stonehenge", "from": "statue_of_liberty", "to": "stonehenge", "kind": "air", "spaces": ["income", "loss", "card", "income"] },
-  { "id": "machu_picchu-timbuktu", "from": "machu_picchu", "to": "timbuktu", "kind": "sea", "spaces": ["income", "loss", "card", "income", "loss"] }
+  { "id": "machu_picchu-timbuktu", "from": "machu_picchu", "to": "timbuktu", "kind": "sea", "spaces": ["income", "loss", "card", "income", "loss"] },
+
+  { "id": "machu_picchu-galapagos", "from": "machu_picchu", "to": "galapagos", "kind": "sea", "spaces": ["income", "card"] },
+  { "id": "galapagos-chichen_itza", "from": "galapagos", "to": "chichen_itza", "kind": "sea", "spaces": ["loss", "income"] },
+  { "id": "rapa_nui-galapagos", "from": "rapa_nui", "to": "galapagos", "kind": "sea", "spaces": ["card", "income", "loss"] },
+  { "id": "machu_picchu-iguazu", "from": "machu_picchu", "to": "iguazu", "kind": "land", "spaces": ["income", "loss"] },
+  { "id": "iguazu-victoria_falls", "from": "iguazu", "to": "victoria_falls", "kind": "air", "spaces": ["income", "card", "loss", "income"] },
+  { "id": "victoria_falls-great_zimbabwe", "from": "victoria_falls", "to": "great_zimbabwe", "kind": "land", "spaces": ["income"] },
+  { "id": "stonehenge-thingvellir", "from": "stonehenge", "to": "thingvellir", "kind": "sea", "spaces": ["card", "income"] },
+  { "id": "thingvellir-statue_of_liberty", "from": "thingvellir", "to": "statue_of_liberty", "kind": "sea", "spaces": ["income", "loss", "card"] }
 ] }

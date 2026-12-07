@@ -2,8 +2,10 @@
 //! @file   Main.cpp
 //! @brief  ゲームのエントリポイント
 //! @detail 起動引数: --humans=人数(0〜4) --years=年数 --seed=種 --frames=N（N フレームで終わる）
+//!         人数・年数・種のどれかを書くと、タイトルを飛ばして試合を始めます（記録は残しません）。
 //----------------------------------------------------------------------------
 #include "App/BoardScene.hpp"
+#include "App/TitleScene.hpp"
 
 #include <Tsukino/Core/Log.hpp>
 #include <Tsukino/EngineIntegration/EngineAPI.hpp>
@@ -51,13 +53,19 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     Tsukino::EngineIntegration::EngineAPI api(engine.GetContext());
 
+    const bool skipTitle = std::any_of(argv + 1, argv + argc, [](const char* argument) {
+        const std::string text = argument;
+        return text.rfind("--humans=", 0) == 0 || text.rfind("--years=", 0) == 0 || text.rfind("--seed=", 0) == 0;
+    });
     LostHeritage::MatchOptions options;
     options.humans = static_cast<int>(std::clamp(ReadOption(argc, argv, "--humans=", 1), 0LL, 4LL));
     options.years  = static_cast<int>(std::clamp(ReadOption(argc, argv, "--years=", 3), 1LL, 100LL));
     // 種を指定しなければ、起動のたびに違う試合にする
     options.seed = static_cast<Tsukino::u64>(ReadOption(argc, argv, "--seed=", std::chrono::system_clock::now().time_since_epoch().count()));
-    Tsukino::Core::Log::Info("Match seed: " + std::to_string(options.seed));
-    api.ChangeScene(std::make_unique<LostHeritage::BoardScene>(options));
+    if(skipTitle)
+        api.ChangeScene(std::make_unique<LostHeritage::BoardScene>(options));
+    else
+        api.ChangeScene(std::make_unique<LostHeritage::TitleScene>());
 
     const long long maxFrames = ReadOption(argc, argv, "--frames=", -1);
     auto            last      = std::chrono::steady_clock::now();

@@ -3,6 +3,7 @@
 //! @brief  ルールの単体テストと自動対戦
 //----------------------------------------------------------------------------
 #include "Rules/CpuAgent.hpp"
+#include "Rules/SaveData.hpp"
 
 #include <Tsukino/Core/Testing/UnitTest.hpp>
 
@@ -115,11 +116,11 @@ namespace {
 
 TEST(RealDataIsValid) {
     const GameData& data = RealData();
-    CHECK(data.heritages.Rows().size() == 24);
+    CHECK(data.heritages.Rows().size() == 28);
     CHECK(data.board.NodeCount() > 100);
     std::set<std::string> ids;
     for(u32 i = 0; i < data.board.NodeCount(); ++i) CHECK(ids.insert(data.board.Node(i).id).second);
-    for(u32 i = 0; i < 24; ++i) CHECK(data.board.Node(i).heritage == static_cast<i32>(i));
+    for(u32 i = 0; i < 28; ++i) CHECK(data.board.Node(i).heritage == static_cast<i32>(i));
     u32 farthest = 0;
     for(u32 i = 0; i < data.board.NodeCount(); ++i) farthest = std::max(farthest, data.board.Distance(0, i));
     std::printf("  board: %u spaces, farthest from giza: %u\n", data.board.NodeCount(), farthest);
@@ -345,6 +346,42 @@ TEST(StateCanBeResumed) {
     CHECK(Summary(original) == Summary(resumed));
 }
 
+TEST(SaveAndLoadContinuesTheSameMatch) {
+    CpuAgent cpu;
+    Match    original(RealData(), CpuPlayers(4), 3, 8);
+    for(int i = 0; i < 400 || original.State().phase != Phase::AwaitAction || original.State().cardUsed; ++i) original.Submit(cpu.Decide(original));
+    std::string error;
+    const auto  state = ReadSave(RealData(), WriteSave(RealData(), original.State()), error);
+    CHECK(state.has_value());
+    if(!state) {
+        std::printf("  %s\n", error.c_str());
+        return;
+    }
+    Match loaded(RealData(), *state);
+    CHECK(Summary(original) == Summary(loaded));
+    CHECK(PlayToEnd(original) > 0 && PlayToEnd(loaded) > 0);
+    CHECK(Summary(original) == Summary(loaded));
+}
+
+TEST(BrokenSaveIsRejected) {
+    const std::string text   = WriteSave(RealData(), Match(RealData(), kTwoPlayers, 3, 1).State());
+    const auto        broken = [&](const std::string& from, const std::string& to) {
+        std::string copy = text;
+        const auto  at   = copy.find(from);
+        CHECK(at != std::string::npos);
+        copy.replace(at, from.size(), to);
+        std::string error;
+        CHECK(!ReadSave(RealData(), copy, error) && !error.empty());
+    };
+    broken("\"kyoto\"", "\"atlantis\"");
+    broken("\"month\": 1", "\"month\": 13");
+    broken("\"currentPlayer\": 0", "\"currentPlayer\": 2");
+    broken("\"version\": 1", "\"version\": 99");
+    broken("{", "");
+    std::string error;
+    CHECK(!ReadSave(RealData(), "", error));
+}
+
 TEST(OnePlayerCanFinish) {
     Match match(RealData(), CpuPlayers(1), 1, 3);
     CHECK(PlayToEnd(match) > 0);
@@ -536,7 +573,7 @@ TEST(CpuMatchesAlwaysFinish) {
             ++styles[static_cast<int>(match.State().players[best].style)];
             winner += static_cast<double>(match.TotalAssets(best));
             loser += static_cast<double>(match.TotalAssets(worst));
-            for(u32 h = 0; h < 24; ++h) restored += match.RestorationPercent(h) / 24.0;
+            for(u32 h = 0; h < 28; ++h) restored += match.RestorationPercent(h) / 28.0;
         }
         const auto each = [&](EventType type) { return static_cast<double>(counts[static_cast<int>(type)]) / kMatches; };
         std::printf("  %2d years x %d: 1st %.0f, 4th %.0f, restored %.1f%%, commands %.0f, in debt %d, wins by seat %d/%d/%d/%d\n", years, kMatches,

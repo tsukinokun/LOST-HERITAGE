@@ -40,7 +40,7 @@
 | 1（済） | 仮の見た目で、人と CPU が最後まで遊べる | 乱数・グラフ・状態機械・データ表・テスト |
 | 2 見た目（済） | 世界地図、色が戻る表現、コマとカメラの演出 | 表面の色を褪せさせて球の中だけ戻す色補正、コードで作るメッシュ（帯を含む） |
 | 3 遊びの厚み（済） | カード、忘却の影、強制売却、世界の出来事、CPU の性格 | 重み付き抽選 |
-| 4 仕上げ | セーブ、タイトル、決算演出、音、遺産の追加 | 演出の時系列再生、会話表示 |
+| 4 仕上げ（済） | セーブ、タイトル、決算と結果発表の演出、音、遺産28件 | アプリから窓を閉じる、音を鳴らすときのバスの指定 |
 
 ## 4. 作りの要点
 
@@ -62,12 +62,28 @@ TurnStart → [AwaitAction] → [AwaitMove] → Landing ┬→ Arrival（灯に�
 ### 見た目
 
 - **色が戻る仕組み**：エンジンの `SurfaceGradeComponent` が世界全体を褪せさせ、遺産とコマに付けた球の中だけ元の色へ戻す。
-  球は最大32個で、今は28個（遺産24＋コマ4）。**遺産を増やすときは残り4件まで**（超えるならエンジンの上限を上げる）
+  球は最大32個で、今ちょうど使い切っている（遺産28＋コマ4）。**遺産をさらに増やすなら、先にエンジンの上限を上げる**
 - 褪せるのは PBR の物だけ。マスとコマは Toon、航路は Unlit にして、いつでも見分けられるようにしている
 - **地図**：`src/App/WorldMap` が `Assets/World` の高さと絵から地形を作る。込み合うマスは間隔を広げるので、緯度経度と少しずれる
 - **遺産の形**：`src/App/Landmarks.cpp` に id ごとに書く。書かなければ石碑になる
 - `Assets/World` は生成物。直すときは `Tools/make_world.py` を変えて、`python -I Tools/make_world.py <ne_110m_land.geojson>` で作り直す
   （Python と Pillow が要る。入力は Natural Earth の陸地データ 1:110m、パブリックドメイン）
+
+### 操作
+
+- Space サイコロ、隣のマスをクリックで移動、Backspace で1歩戻る、Enter で確定
+- Esc で一休み、F を押している間は早送り、結果発表で Tab を押している間は成績表をどけて世界を見渡す
+
+### セーブ
+
+- `%APPDATA%\LostHeritage\LostHeritage` に、試合の `match.json` と音量の `volume.txt` を書く。試合の記録は1つだけ
+- 遺産やマスは id で書く（`src/Rules/SaveData`）。形式を変えたら version を上げる
+- 起動の引数で人数・年数・種を指定した試合は記録しない
+
+### 音
+
+- `Assets/Sound` は生成物。直すときは `Tools/make_sounds.py` を変えて、`python -I Tools/make_sounds.py` で作り直す（標準ライブラリだけで動く）
+- 音楽は同じ長さの4本（風・ピアノ・弦・鐘）を同時に鳴らし、世界の修復度で音量を変える
 
 ## 5. データの書き方（`Assets/Data`）
 
@@ -75,5 +91,5 @@ TurnStart → [AwaitAction] → [AwaitMove] → Landing ┬→ Arrival（灯に�
 - `Board.json`：航路。途中のマスは `spaces` の数だけ自動で作られる。遺産には2本以上の航路が要る（行き止まりは起動時に誤りになる）
 - `Cards.json`：カード。`effect` は dice / choose / warp / swap / cash / discount / banish / slow。`weight` が大きいほど引きやすい
 - `Events.json`：世界の出来事。`effect` は cash_all / cash_last / region_bonus / region_loss / torch_moves / card_all。文の `{region}` は地域の名前になる
-- `Rules.json`：調整値。金額の単位は万。`economy` は試合の年数ごとの倍率で、初期資金・マスの増減・賞金に掛かる（CPU 対戦での平均修復度の目安：3年 55%・5年 73%・10年 93%）
+- `Rules.json`：調整値。金額の単位は万。`economy` は試合の年数ごとの倍率で、初期資金・マスの増減・賞金に掛かる（CPU 対戦での平均修復度の目安：3年 51%・5年 69%・10年 91%）
 - 書き間違いは、起動時の画面と `Logs/LostHeritage.log` に、どの行かを添えて出る

@@ -256,6 +256,38 @@ namespace LostHeritage::Landmarks {
                     sail(-0.4f, 0.35f, 0.85f);
                     sail(0.2f, 0.35f, 0.65f);
                 }}},
+                {"galapagos", {FromSrgb8(96, 104, 84), [](MeshBuilder& m) {
+                    // 火口のある島と、ゾウガメ
+                    m.AddLathe(float3(0.35f, 0, 0.3f), {float2(0.95f, 0), float2(0.55f, 0.5f), float2(0.3f, 0.95f), float2(0.2f, 0.95f), float2(0, 0.75f)}, 11);
+                    Dome(m, -0.65f, 0.1f, -0.5f, 0.42f, 0.4f);
+                    Block(m, -1.1f, 0.16f, -0.5f, 0.2f, 0.16f, 0.18f);
+                    for(int i = 0; i < 4; ++i) Block(m, -0.9f + (i & 1) * 0.5f, 0, -0.75f + (i >> 1) * 0.5f, 0.16f, 0.16f, 0.16f);
+                }}},
+                {"iguazu", {FromSrgb8(150, 196, 206), [](MeshBuilder& m) {
+                    // 馬蹄形に並ぶ水の幕
+                    for(int i = 0; i < 11; ++i) {
+                        const float a = kPi * static_cast<float>(i) / 10.0f, h = 0.75f + 0.18f * std::abs(std::sin(i * 2.7f));
+                        Block(m, std::cos(a) * 1.0f, 0, std::sin(a) * 0.9f - 0.3f, 0.27f, h, 0.27f);
+                    }
+                    Dome(m, 0, 0, -0.1f, 0.55f, 0.14f);
+                }}},
+                {"victoria_falls", {FromSrgb8(170, 206, 216), [](MeshBuilder& m) {
+                    // 一直線の長い滝と、立ちのぼる水けむり
+                    Block(m, 0, 0, 0.45f, 2.3f, 0.75f, 0.7f);
+                    for(int i = 0; i < 9; ++i) Block(m, -1.0f + i * 0.25f, 0, 0.05f, 0.17f, 0.72f, 0.16f);
+                    for(int i = 0; i < 5; ++i) Dome(m, -0.8f + i * 0.4f, 0.3f + 0.1f * (i % 2), -0.3f, 0.26f, 0.8f + 0.2f * ((i * 2) % 3));
+                }}},
+                {"thingvellir", {FromSrgb8(112, 124, 92), [](MeshBuilder& m) {
+                    // 裂け目をはさむ2枚の岩壁と、小さな教会
+                    for(int i = 0; i < 7; ++i) {
+                        const float z = -0.9f + i * 0.3f;
+                        Block(m, -0.75f, 0, z, 0.5f, 0.75f + 0.2f * std::sin(i * 2.1f), 0.28f);
+                        Block(m, -0.05f, 0, z, 0.35f, 0.45f + 0.15f * std::sin(i * 1.7f), 0.28f);
+                    }
+                    Block(m, 0.75f, 0, 0, 0.5f, 0.35f, 0.75f);
+                    Cone(m, 0.75f, 0.35f, 0, 0.27f, 0, 0.35f, 4);
+                    Cone(m, 0.75f, 0.35f, -0.3f, 0.13f, 0, 0.75f, 4);
+                }}},
                 {"great_barrier_reef", {FromSrgb8(236, 112, 124), [](MeshBuilder& m) {
                     for(int i = 0; i < 11; ++i) {
                         const float r = 0.28f * std::sqrt(static_cast<float>(i)), x = std::cos(i * 2.4f) * r, z = std::sin(i * 2.4f) * r;

@@ -1,0 +1,201 @@
+//----------------------------------------------------------------------------
+//! @file   TitleScene.cpp
+//! @brief  タイトルのシーンの実装
+//----------------------------------------------------------------------------
+#include "App/TitleScene.hpp"
+
+#include "App/BoardScene.hpp"
+#include "App/Landmarks.hpp"
+#include "App/SaveFile.hpp"
+#include "App/Style.hpp"
+#include "Rules/SaveData.hpp"
+
+#include <Tsukino/Audio/AudioManager.hpp>
+#include <Tsukino/BuiltIn/ECS/Component/CameraComponent.hpp>
+#include <Tsukino/BuiltIn/ECS/Component/DirectionalLightComponent.hpp>
+#include <Tsukino/BuiltIn/ECS/Component/SkyAtmosphereComponent.hpp>
+#include <Tsukino/BuiltIn/ECS/Component/SurfaceGradeComponent.hpp>
+#include <Tsukino/BuiltIn/ECS/Component/TransformComponent.hpp>
+#include <Tsukino/Core/Log.hpp>
+#include <Tsukino/Core/Window.hpp>
+#include <Tsukino/EngineIntegration/ECS/System/SkyAtmosphereSystem.hpp>
+#include <Tsukino/EngineIntegration/EngineAPI.hpp>
+#include <Tsukino/EngineIntegration/EngineContext.hpp>
+#include <Tsukino/EngineIntegration/Scene/SceneHelpers.hpp>
+#include <Tsukino/GraphicsCommon/Material/MaterialData.hpp>
+#include <Tsukino/GraphicsCommon/Mesh/MeshBuilder.hpp>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <memory>
+
+// 名前空間 : LostHeritage
+namespace LostHeritage {
+    using namespace Tsukino::EngineIntegration;
+    using namespace Tsukino::BuiltIn::ECS;
+    using Tsukino::Core::Math::Color::FromSrgb8;
+    using Tsukino::ECS::Entity;
+    using Tsukino::GraphicsCommon::MaterialData;
+    using Tsukino::GraphicsCommon::MeshBuilder;
+
+    namespace {
+        const hlslpp::float2 kMenuPosition(752, 150);    // メニューの位置
+    }    // namespace
+
+    //----------------------------------------------------------------------------
+    //! シーンを作ります。
+    //----------------------------------------------------------------------------
+    void TitleScene::OnInitialize(EngineAPI&) {
+        AddDefaultSystems(m_scene);
+        AddDefaultUISystems(m_scene);
+        m_scene.AddSystem(std::make_shared<SkyAtmosphereSystem>(), 5);
+        AddUICamera(m_scene, hlslpp::float2(1280, 720));
+        auto& registry = m_scene.GetRegistry();
+
+        const Entity light = AddDirectionalLight(m_scene, hlslpp::float3(0.5f, -1.0f, 0.4f), 6.0f);
+        auto&        sun   = registry.GetComponent<DirectionalLightComponent>(light);
+        sun.color             = hlslpp::float3(1.0f, 0.93f, 0.82f);
+        sun.shadow.distance   = 260.0f;
+        sun.shadow.splitStart = 25.0f;
+        registry.AddComponent<SkyAtmosphereComponent>(light);
+        auto& grade      = registry.AddComponent<SurfaceGradeComponent>(light);
+        grade.saturation = 0.06f;
+        grade.tint       = hlslpp::float3(0.80f, 0.72f, 0.60f);
+        m_camera         = AddCamera(m_scene, hlslpp::float3(0, 12, -20), hlslpp::float3(0, 0, 0));
+
+        m_volume = SaveFile::ReadVolume();
+        GetEngineContext(m_scene).audioManager->SetMasterVolume(static_cast<float>(m_volume) / 100.0f);
+        m_sound.Load(m_scene);
+
+        if(!m_data.Load("Assets/Data")) {
+            CreateUIText(m_scene, "データを読み込めませんでした\n" + m_data.error, hlslpp::float2(40, 40), kPaper);
+            return;
+        }
+        std::string error;
+        if(const std::string text = SaveFile::ReadMatch(); !text.empty()) {
+            if(const auto state = ReadSave(m_data, text, error))
+                m_saveNote = std::to_string(state->year) + "年目 " + std::to_string(state->month) + "月　全" + std::to_string(state->totalYears) + "年";
+            else
+                Tsukino::Core::Log::Warn("The saved match cannot be loaded: " + error);
+        }
+
+        // 背景の世界。遺産の周りだけ、ゆっくり色が戻ったり褪せたりする
+        m_world.Load("Assets/World/Height.raw");
+        const auto   positions = m_world.LayOut(m_data.board);
+        MaterialData ground;
+        ground.roughness = 0.95f;
+        ground.specular  = 0.1f;
+        ground.albedoMap = "Assets/World/WorldMap.png";
+        CreateModel(m_scene, CreateModelAsset(m_scene, "world", m_world.BuildMesh(), ground), hlslpp::float3(0, 0, 0));
+        MeshBuilder ocean;
+        ocean.AddQuad(hlslpp::float3(-400, 0, -300), hlslpp::float3(-400, 0, 300), hlslpp::float3(400, 0, 300), hlslpp::float3(400, 0, -300));
+        ground.albedoMap.clear();
+        ground.baseColor = FromSrgb8(28, 66, 104);
+        CreateModel(m_scene, CreateModelAsset(m_scene, "ocean", ocean.Build(), ground), hlslpp::float3(0, -0.06f, 0));
+        for(u32 i = 0; i < m_data.heritages.Rows().size(); ++i) {
+            const Landmarks::Landmark landmark = Landmarks::Build(m_data.heritages.Rows()[i].id);
+            MaterialData              stone;
+            stone.baseColor = landmark.color;
+            stone.roughness = 1.0f;
+            stone.specular  = 0.05f;
+            hlslpp::float3 position = positions[i];
+            position.y              = m_world.Height(float(position.x), float(position.z));
+            CreateModel(m_scene, CreateModelAsset(m_scene, "landmark_" + m_data.heritages.Rows()[i].id, landmark.mesh, stone), position);
+            m_lights.push_back(m_scene.CreateEntity());
+            registry.AddComponent<TransformComponent>(m_lights.back()).position = position;
+            registry.AddComponent<SurfaceGradeVolumeComponent>(m_lights.back());
+        }
+
+        CreateUIPanel(m_scene, hlslpp::float2(0, 0), hlslpp::float2(1280, 720), FromSrgb8(14, 14, 18, 0.35f), entt::null, 0);
+        CreateUIText(m_scene, "LOST HERITAGE", hlslpp::float2(76, 220), kPaper, entt::null, 2, hlslpp::float2(0, 0), 2.2f);
+        CreateUIPanel(m_scene, hlslpp::float2(80, 322), hlslpp::float2(560, 1), kGold, entt::null, 2);
+        CreateUIText(m_scene, "忘れられた世界に、もう一度、色を。", hlslpp::float2(80, 338), kPaper, entt::null, 2, hlslpp::float2(0, 0), 0.7f);
+        CreateUIText(m_scene, "地図：Natural Earth", hlslpp::float2(80, 684), kDim, entt::null, 2, hlslpp::float2(0, 0), 0.4f);
+        ShowMenu();
+    }
+
+    //----------------------------------------------------------------------------
+    //! メニューを作り直します。
+    //----------------------------------------------------------------------------
+    void TitleScene::ShowMenu() {
+        const auto select = [this](std::function<void()> change) {
+            return [this, change = std::move(change)] {
+                change();
+                m_sound.Play(m_scene, Se::Select);
+                ShowMenu();
+            };
+        };
+        std::vector<Choice> choices;
+        choices.push_back({"つづきから", m_saveNote.empty() ? "旅の記録はありません" : m_saveNote, !m_saveNote.empty(), !m_saveNote.empty(), [this] { m_next = Next::Continue; }});
+        choices.push_back({"旅をする人　" + std::to_string(m_humans) + "人",
+                           m_humans == 0 ? "CPU の旅を眺める" : (m_humans == 4 ? "4人で交代して遊ぶ" : "残りは CPU（合わせて4人）"),
+                           true,
+                           false,
+                           select([this] { m_humans = (m_humans + 1) % 5; })});
+        choices.push_back({"旅の長さ　" + std::to_string(m_years) + "年", m_years == 3 ? "短い旅" : (m_years == 5 ? "ふつうの旅" : "長い旅"), true, false, select([this] {
+                               m_years = m_years == 3 ? 5 : (m_years == 5 ? 10 : 3);
+                           })});
+        choices.push_back({"音量　" + std::to_string(m_volume) + "%", "", true, false, select([this] {
+                               m_volume = m_volume >= 100 ? 0 : m_volume + 20;
+                               GetEngineContext(m_scene).audioManager->SetMasterVolume(static_cast<float>(m_volume) / 100.0f);
+                               SaveFile::WriteVolume(m_volume);
+                           })});
+        choices.push_back({"終わる", "", true, false, [this] { GetEngineContext(m_scene).window->RequestClose(); }});
+        m_menu.Show(m_scene, kMenuPosition, "旅のしたく", "", "数字キーかクリックで選びます", std::move(choices), {"新しい旅に出る", "", true, false, [this] {
+                        if(m_saveNote.empty())
+                            m_next = Next::NewMatch;
+                        else
+                            ShowConfirm();
+                    }});
+    }
+
+    //----------------------------------------------------------------------------
+    //! 前の旅の記録を消してよいか確かめます。
+    //----------------------------------------------------------------------------
+    void TitleScene::ShowConfirm() {
+        std::vector<Choice> choices;
+        choices.push_back({"新しい旅に出る", "前の旅の記録は消えます", true, false, [this] { m_next = Next::NewMatch; }});
+        m_menu.Show(m_scene, kMenuPosition, "前の旅の記録があります", m_saveNote, "", std::move(choices), {"やめる", "", true, false, [this] { ShowMenu(); }});
+    }
+
+    //----------------------------------------------------------------------------
+    //! 毎フレームの更新をします。
+    //----------------------------------------------------------------------------
+    void TitleScene::OnUpdate(EngineAPI& api, float deltaTime) {
+        m_time += deltaTime;
+        auto& registry = m_scene.GetRegistry();
+        m_menu.Update(m_scene);
+        m_sound.Update(m_scene, 0.15f, deltaTime);
+
+        // 世界の上をゆっくり行き来する
+        const hlslpp::float3 focus(std::sin(m_time * 0.03f - 0.9f) * 62.0f, 0.0f, 16.0f + std::sin(m_time * 0.05f) * 6.0f);
+        auto&                eye  = registry.GetComponent<TransformComponent>(m_camera);
+        auto&                lens = registry.GetComponent<CameraComponent>(m_camera);
+        eye.position      = focus + hlslpp::float3(0, 17, -22);
+        eye.dirty         = true;
+        lens.lookAtTarget = focus;
+        lens.dirty        = true;
+        for(std::size_t i = 0; i < m_lights.size(); ++i) {
+            const float p    = std::max(0.0f, std::sin(m_time * 0.25f + static_cast<float>(i) * 1.9f));
+            auto&       volume = registry.GetComponent<SurfaceGradeVolumeComponent>(m_lights[i]);
+            volume.radius   = p > 0.01f ? 4.0f + 8.0f * p : 0.0f;
+            volume.softness = volume.radius * 0.7f;
+            volume.strength = p;
+        }
+
+        if(m_next != Next::None) {
+            m_sound.Play(m_scene, Se::Select);
+            MatchOptions options;
+            options.humans   = m_humans;
+            options.years    = m_years;
+            options.seed     = static_cast<Tsukino::u64>(std::chrono::system_clock::now().time_since_epoch().count());
+            options.autosave = true;
+            options.resume   = m_next == Next::Continue;
+            m_next           = Next::None;
+            api.ChangeScene(std::make_unique<BoardScene>(options));
+        }
+        m_scene.Update(deltaTime);
+    }
+
+}    // namespace LostHeritage

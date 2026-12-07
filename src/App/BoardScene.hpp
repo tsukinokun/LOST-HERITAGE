@@ -4,6 +4,8 @@
 //! @detail 試合（Match）に操作を渡し、返ってきた出来事を順に演出として見せます。
 //----------------------------------------------------------------------------
 #pragma once
+#include "App/ChoicePanel.hpp"
+#include "App/Sound.hpp"
 #include "App/WorldMap.hpp"
 #include "Rules/CpuAgent.hpp"
 
@@ -14,7 +16,6 @@
 
 #include <hlsl++.h>
 
-#include <functional>
 #include <memory>
 #include <random>
 #include <string>
@@ -28,6 +29,9 @@ namespace LostHeritage {
         int          humans = 1;    // 人の数（残りは CPU で、合わせて4人）
         int          years  = 3;    // 年数
         Tsukino::u64 seed   = 1;    // 乱数の種
+
+        bool autosave = false;    // 手番のたびに記録するか
+        bool resume   = false;    // 記録の続きから始めるか（ほかの項目は使わない）
     };
 
     //! 盤面のシーンです。
@@ -90,6 +94,9 @@ namespace LostHeritage {
         //! @param  [in] command 操作
         void Submit(const Command& command);
 
+        //! 手番の初めなら記録し、試合が終わっていれば記録を消します。
+        void Autosave();
+
         //! 起きたことの演出を予約します。
         //! @param  [in] events 起きたこと
         void Play(const std::vector<GameEvent>& events);
@@ -108,25 +115,8 @@ namespace LostHeritage {
         //! 表示を試合の状態に合わせます。
         void RefreshView();
 
-        //! 選ぶ画面の1行です。
-        struct Choice {
-            std::string           label;             // 見出し
-            std::string           detail;            // 説明
-            bool                  enabled = true;    // 選べるか
-            bool                  gold    = false;   // 説明を金色にするか
-            std::function<void()> action;            // 選んだときの処理
-        };
-
         //! 段階に合わせて、選ぶ画面（投資・カード・売却）を作り直します。
         void RebuildPanel();
-
-        //! 選ぶ画面を出します。
-        //! @param  [in] title   題
-        //! @param  [in] value   題の下の金色の文
-        //! @param  [in] note    説明
-        //! @param  [in] choices 選べる物
-        //! @param  [in] last    いちばん下のボタン
-        void ShowPanel(const std::string& title, const std::string& value, const std::string& note, std::vector<Choice> choices, Choice last);
 
         //! 投資の画面を出します。
         void ShowInvestPanel();
@@ -140,9 +130,41 @@ namespace LostHeritage {
         //! 事業を手放す画面を出します。
         void ShowSellPanel();
 
-        //! 選ぶ画面の操作を受け取ります。
-        //! @return 何か選ばれたら true。
-        bool HandlePanel();
+        //! 一休みの画面を出します。
+        void ShowPausePanel();
+
+        //! 成績表の1行です。
+        struct LedgerRow {
+            Entity bar{};             // 棒
+            Entity text{};            // 金額
+            float  target = 0.0f;     // 棒の長さ
+            float  shown  = 0.0f;     // 今見せている棒の長さ
+        };
+
+        //! 成績表を出します。
+        //! @param  [in] title   題
+        //! @param  [in] players 上から並べるプレイヤーの番号
+        //! @param  [in] ranked  順位を付けるか
+        void OpenLedger(const std::string& title, const std::vector<u32>& players, bool ranked);
+
+        //! 成績表の1行を書き換えます。
+        //! @param  [in] row   何行目か
+        //! @param  [in] text  金額の文
+        //! @param  [in] ratio 棒の長さ（0〜1）
+        //! @param  [in] jump  棒をすぐ伸ばすか
+        void SetLedgerRow(std::size_t row, const std::string& text, float ratio, bool jump);
+
+        //! 成績表を消します。
+        void CloseLedger();
+
+        //! 決算の演出を予約します。
+        //! @param  [in]     events 起きたこと
+        //! @param  [in,out] delay  演出を始める時間。演出の終わりまで進む
+        void PlaySettlement(const std::vector<GameEvent>& events, float& delay);
+
+        //! 結果発表の演出を予約します。
+        //! @param  [in,out] delay 演出を始める時間。演出の終わりまで進む
+        void PlayResult(float& delay);
 
         //! コマ・カメラ・遺産の名前を動かします。
         //! @param  [in] deltaTime 経過時間（秒）
@@ -215,9 +237,13 @@ namespace LostHeritage {
         Entity              m_worldBar{};        // 世界の修復度の棒
         Entity              m_diceText{};        // サイコロの目
         std::vector<Entity> m_labels;            // 遺産の名前
-        std::vector<Entity> m_panel;             // 選ぶ画面の部品
-        std::vector<Entity> m_panelButtons;      // 選ぶ画面のボタン（最後は、いちばん下のボタン）
-        std::vector<Choice> m_choices;           // ボタンごとの中身
+        ChoicePanel            m_panel;               // 選ぶ画面
+        Sound                  m_sound;               // 音
+        std::vector<Entity>    m_ledger;              // 成績表の部品
+        std::vector<LedgerRow> m_ledgerRows;          // 成績表の行
+        bool                   m_paused  = false;     // 一休みしているか
+        bool                   m_toTitle = false;     // タイトルへ戻るか
+        float                  m_worldRatio = 0.0f;   // 見せている世界の修復度（0〜1）
         i32                 m_pendingCard = -1;  // 対象を選んでいる手札（-1 なら選んでいない）
         u32                 m_sellPage    = 0;   // 手放す事業の一覧のページ
         bool                m_viewDirty = true;  // 表示を合わせ直す必要があるか

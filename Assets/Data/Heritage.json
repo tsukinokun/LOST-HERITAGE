@@ -148,5 +148,30 @@
     "projects": [
       { "id": "greenstone", "name": "翡翠の川", "cost": 1500, "yieldPercent": 32 },
       { "id": "beech", "name": "ブナの森", "cost": 7000, "yieldPercent": 15 },
-      { "id": "glacier", "name": "氷河と峡湾", "cost": 30000, "yieldPercent": 10 } ] }
+      { "id": "glacier", "name": "氷河と峡湾", "cost": 30000, "yieldPercent": 10 } ] },
+
+  { "id": "galapagos", "name": "ガラパゴス諸島", "region": "americas", "category": "natural", "lat": -0.7, "lon": -90.5,
+    "ruinText": "島は、誰の足あとも覚えていない。", "restoredText": "百年の甲羅が、ゆっくりと浜を横切る。",
+    "projects": [
+      { "id": "iguana", "name": "海イグアナの岩場", "cost": 1800, "yieldPercent": 30 },
+      { "id": "finch", "name": "フィンチの森", "cost": 8000, "yieldPercent": 14 },
+      { "id": "tortoise", "name": "ゾウガメの丘", "cost": 26000, "yieldPercent": 10 } ] },
+  { "id": "iguazu", "name": "イグアス国立公園", "region": "americas", "category": "natural", "lat": -25.686, "lon": -54.444,
+    "ruinText": "滝は落ち続け、音だけが失われた。", "restoredText": "虹の数だけ、蝶が舞いあがる。",
+    "projects": [
+      { "id": "butterfly", "name": "蝶の小径", "cost": 1500, "yieldPercent": 32 },
+      { "id": "toucan", "name": "オオハシの密林", "cost": 7000, "yieldPercent": 15 },
+      { "id": "falls", "name": "悪魔の喉笛", "cost": 36000, "yieldPercent": 9 } ] },
+  { "id": "victoria_falls", "name": "ヴィクトリアの滝", "region": "africa", "category": "natural", "lat": -17.924, "lon": 25.856,
+    "ruinText": "雷鳴の煙が、どこにも届かない。", "restoredText": "水けむりが、遠い村の空にも見える。",
+    "projects": [
+      { "id": "baobab", "name": "バオバブの並木", "cost": 2000, "yieldPercent": 28 },
+      { "id": "islet", "name": "川の中洲", "cost": 9000, "yieldPercent": 13 },
+      { "id": "curtain", "name": "雷鳴の水幕", "cost": 32000, "yieldPercent": 9 } ] },
+  { "id": "thingvellir", "name": "シンクヴェトリル国立公園", "region": "europe", "category": "cultural", "lat": 64.258, "lon": -21.125,
+    "ruinText": "大地の裂け目に、言葉が落ちていった。", "restoredText": "法を語る声が、岩の壁にこだまする。",
+    "projects": [
+      { "id": "moss", "name": "苔むす溶岩原", "cost": 1200, "yieldPercent": 36 },
+      { "id": "rift", "name": "大地の裂け目の道", "cost": 6000, "yieldPercent": 16 },
+      { "id": "althing", "name": "民会の岩", "cost": 22000, "yieldPercent": 10 } ] }
 ] }
