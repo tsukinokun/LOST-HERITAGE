@@ -38,6 +38,51 @@ namespace LostHeritage {
         [[nodiscard]] Tsukino::i64 TotalCost() const;
     };
 
+    //! カードの効果です。
+    enum class CardEffect {
+        Dice,        // サイコロを amount 個振る
+        Choose,      // 出目を選ぶ（対象: 出目）
+        Warp,        // どこかの遺産へ飛び、そこに止まる
+        Swap,        // 場所を入れ替える（対象: 相手）
+        Cash,        // amount を受け取る
+        Discount,    // この手番の修復を amount % 引きにする
+        Banish,      // 自分に憑いた影を押し付ける（対象: 相手）
+        Slow,        // 次のサイコロの目を半分までにする（対象: 相手）
+    };
+
+    //! カード1種類です。
+    struct CardData {
+        std::string id;                           // 一度決めたら変えない id
+        std::string name;                         // 表示名
+        std::string text;                         // 説明
+        CardEffect  effect = CardEffect::Cash;    // 効果
+        i64         amount = 0;                   // 効果の量
+        i32         weight = 0;                   // 引きやすさ
+
+        //! 相手を選ぶカードかを返します。
+        //! @return 相手を選ぶなら true。
+        [[nodiscard]] bool TargetsPlayer() const { return effect == CardEffect::Swap || effect == CardEffect::Banish || effect == CardEffect::Slow; }
+    };
+
+    //! 世界の出来事の効果です。
+    enum class WorldEffect {
+        CashAll,        // 全員が amount を受け取る
+        CashLast,       // 総資産が最も少ない人が amount を受け取る
+        RegionBonus,    // ある地域への投資額の amount % を受け取る
+        RegionLoss,     // ある地域への投資額の amount % を失う
+        TorchMoves,     // 灯が別の遺産へ移る
+        CardAll,        // 全員がカードを1枚引く
+    };
+
+    //! 世界の出来事1種類です。
+    struct WorldEventData {
+        std::string id;                                // id
+        std::string text;                              // 表示する文（{region} は地域の名前になる）
+        WorldEffect effect = WorldEffect::CashAll;     // 効果
+        i64         amount = 0;                        // 効果の量
+        i32         weight = 0;                        // 起きやすさ
+    };
+
     //! 試合の長さごとの、お金の動きの大きさです。
     struct EconomyScale {
         i32 years   = 0;      // この年数以上の試合に使う
@@ -57,6 +102,15 @@ namespace LostHeritage {
         Tsukino::i32 soleRestorerMultiplier = 1;    // 単独復興のときの収益の倍率
         Tsukino::i32 diceSides              = 6;    // サイコロの面の数
 
+        i32 handLimit           = 5;     // 持てるカードの枚数
+        i32 eventPercent        = 0;     // 月の初めに世界の出来事が起きる確率
+        i32 sellPercent         = 50;    // 事業を手放したときに戻る金額（費用に対する百分率）
+        i64 shadowTaxMin        = 0;     // 忘却の影が奪う金額の下限（1年目。年数を掛ける）
+        i64 shadowTaxMax        = 0;     // 忘却の影が奪う金額の上限
+        i32 shadowTaxWeight     = 1;     // 影が金を奪う起きやすさ
+        i32 shadowWeatherWeight = 0;     // 影が事業を風化させる起きやすさ
+        i32 shadowIdleWeight    = 0;     // 影が何もしない起きやすさ
+
         std::vector<EconomyScale> economy;    // 試合の長さごとの倍率（年数の小さい順。短い試合でも世界に色が戻るようにする）
 
         //! お金の動きに掛ける百分率を返します。
@@ -67,10 +121,13 @@ namespace LostHeritage {
 
     //! 読み込んだマスターデータ一式です。
     struct GameData {
-        Tsukino::IO::DataTable<HeritageData> heritages;    // 世界遺産
-        Board                                board;        // 盤面
-        RuleSettings                         rules;        // 調整値
-        std::string                          error;        // 読み込みに失敗した理由
+        Tsukino::IO::DataTable<HeritageData>   heritages;    // 世界遺産
+        Tsukino::IO::DataTable<CardData>       cards;        // カード
+        Tsukino::IO::DataTable<WorldEventData> events;       // 世界の出来事
+        std::vector<std::string>               regions;      // 地域（遺産の表に出てくる順）
+        Board                                  board;        // 盤面
+        RuleSettings                           rules;        // 調整値
+        std::string                            error;        // 読み込みに失敗した理由
 
         //! フォルダの中の JSON をすべて読みます。
         //! @param  [in] folder フォルダのパス（例 "Assets/Data"）

@@ -4,7 +4,10 @@
 //----------------------------------------------------------------------------
 #include "Rules/GameData.hpp"
 
+#include <algorithm>
 #include <set>
+#include <stdexcept>
+#include <utility>
 
 // 名前空間 : LostHeritage
 namespace LostHeritage {
@@ -33,6 +36,51 @@ namespace LostHeritage {
         archive(make_nvp("from", r.from), make_nvp("to", r.to), make_nvp("kind", r.kind), make_nvp("spaces", r.spaces));
     }
 
+    namespace {
+        //----------------------------------------------------------------------------
+        //! JSON の文字列を効果にします。知らない文字列なら例外を投げます（表が行の id を添えて誤りにする）。
+        //! @param  [in] text  文字列
+        //! @param  [in] names 文字列と効果の対応
+        //! @return 効果
+        //----------------------------------------------------------------------------
+        template <class TEffect>
+        TEffect ParseEffect(const std::string& text, const std::vector<std::pair<std::string, TEffect>>& names) {
+            for(const auto& [name, effect] : names) {
+                if(name == text)
+                    return effect;
+            }
+            throw std::runtime_error("unknown effect '" + text + "'");
+        }
+    }    // namespace
+
+    template <class Archive>
+    void load(Archive& archive, CardData& c) {
+        std::string effect;
+        archive(make_nvp("name", c.name), make_nvp("text", c.text), make_nvp("effect", effect), make_nvp("amount", c.amount), make_nvp("weight", c.weight));
+        c.effect = ParseEffect<CardEffect>(effect,
+                                           {{"dice", CardEffect::Dice},
+                                            {"choose", CardEffect::Choose},
+                                            {"warp", CardEffect::Warp},
+                                            {"swap", CardEffect::Swap},
+                                            {"cash", CardEffect::Cash},
+                                            {"discount", CardEffect::Discount},
+                                            {"banish", CardEffect::Banish},
+                                            {"slow", CardEffect::Slow}});
+    }
+
+    template <class Archive>
+    void load(Archive& archive, WorldEventData& e) {
+        std::string effect;
+        archive(make_nvp("text", e.text), make_nvp("effect", effect), make_nvp("amount", e.amount), make_nvp("weight", e.weight));
+        e.effect = ParseEffect<WorldEffect>(effect,
+                                            {{"cash_all", WorldEffect::CashAll},
+                                             {"cash_last", WorldEffect::CashLast},
+                                             {"region_bonus", WorldEffect::RegionBonus},
+                                             {"region_loss", WorldEffect::RegionLoss},
+                                             {"torch_moves", WorldEffect::TorchMoves},
+                                             {"card_all", WorldEffect::CardAll}});
+    }
+
     template <class Archive>
     void load(Archive& archive, EconomyScale& e) {
         archive(make_nvp("years", e.years), make_nvp("percent", e.percent));
@@ -50,6 +98,14 @@ namespace LostHeritage {
                 make_nvp("torchRewardPerYear", r.torchRewardPerYear),
                 make_nvp("soleRestorerMultiplier", r.soleRestorerMultiplier),
                 make_nvp("diceSides", r.diceSides),
+                make_nvp("handLimit", r.handLimit),
+                make_nvp("eventPercent", r.eventPercent),
+                make_nvp("sellPercent", r.sellPercent),
+                make_nvp("shadowTaxMin", r.shadowTaxMin),
+                make_nvp("shadowTaxMax", r.shadowTaxMax),
+                make_nvp("shadowTaxWeight", r.shadowTaxWeight),
+                make_nvp("shadowWeatherWeight", r.shadowWeatherWeight),
+                make_nvp("shadowIdleWeight", r.shadowIdleWeight),
                 make_nvp("economy", r.economy));
     }
 
@@ -114,6 +170,24 @@ namespace LostHeritage {
                 return fail(reason);
         }
 
+        regions.clear();
+        for(const HeritageData& heritage : heritages.Rows()) {
+            if(std::find(regions.begin(), regions.end(), heritage.region) == regions.end())
+                regions.push_back(heritage.region);
+        }
+
+        if(!cards.Load(folder + "/Cards.json", "cards"))
+            return fail(cards.Error());
+        if(!events.Load(folder + "/Events.json", "events"))
+            return fail(events.Error());
+        if(cards.Rows().empty() || events.Rows().empty())
+            return fail("Cards.json and Events.json need at least one row");
+        for(const CardData& card : cards.Rows()) {
+            if(card.weight < 0 || (card.effect == CardEffect::Dice && card.amount < 1)
+               || (card.effect == CardEffect::Discount && (card.amount < 1 || card.amount > 99)))
+                return fail("card '" + card.id + "': the amount or weight is out of range");
+        }
+
         Tsukino::IO::DataTable<RouteData> routes;
         if(!routes.Load(folder + "/Board.json", "routes"))
             return fail(routes.Error());
@@ -132,8 +206,11 @@ namespace LostHeritage {
         }
         if(!heritages.Find(rules.startHeritage))
             return fail("Rules.json: startHeritage '" + rules.startHeritage + "' does not exist");
-        if(rules.diceSides < 1 || rules.incomeMax < rules.incomeMin || rules.lossMax < rules.lossMin)
+        if(rules.diceSides < 1 || rules.incomeMax < rules.incomeMin || rules.lossMax < rules.lossMin || rules.shadowTaxMax < rules.shadowTaxMin)
             return fail("Rules.json: diceSides must be 1 or more, and each max must not be below its min");
+
+        if(rules.sellPercent < 1 || rules.sellPercent > 100)
+            return fail("Rules.json: sellPercent must be between 1 and 100");
 
         for(std::size_t i = 0; i < rules.economy.size(); ++i) {
             if(rules.economy[i].percent <= 0 || (i > 0 && rules.economy[i].years <= rules.economy[i - 1].years))

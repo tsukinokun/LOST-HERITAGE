@@ -1,0 +1,8 @@
+{ "events": [
+  { "id": "good_harvest", "text": "実りの季節。どの財団にも支援が集まった。", "effect": "cash_all", "amount": 1200, "weight": 20 },
+  { "id": "kind_hand", "text": "小さな財団に、名もない人々の寄付が届いた。", "effect": "cash_last", "amount": 5000, "weight": 20 },
+  { "id": "pilgrims", "text": "{region}を旅する人が増えている。", "effect": "region_bonus", "amount": 10, "weight": 20 },
+  { "id": "long_rain", "text": "{region}に長い雨。手入れに費用がかかった。", "effect": "region_loss", "amount": 5, "weight": 12 },
+  { "id": "wandering_light", "text": "灯が、ふと揺らいだ。", "effect": "torch_moves", "amount": 0, "weight": 8 },
+  { "id": "caravan", "text": "隊商が通り、みなに品を分けていった。", "effect": "card_all", "amount": 0, "weight": 14 }
+] }

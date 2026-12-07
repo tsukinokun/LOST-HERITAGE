@@ -2,7 +2,7 @@
 //! @file   RulesTests.cpp
 //! @brief  ルールの単体テストと自動対戦
 //----------------------------------------------------------------------------
-#include "Rules/Match.hpp"
+#include "Rules/CpuAgent.hpp"
 
 #include <Tsukino/Core/Testing/UnitTest.hpp>
 
@@ -75,12 +75,14 @@ namespace {
         return text;
     }
 
-    std::vector<PlayerSetup> CpuPlayers(u32 count) {
-        return std::vector<PlayerSetup>(count, PlayerSetup{"CPU", true});
+    std::vector<PlayerSetup> CpuPlayers(u32 count, u32 shift = 0) {
+        std::vector<PlayerSetup> players;
+        for(u32 i = 0; i < count; ++i) players.push_back({"CPU", true, static_cast<CpuStyle>((i + shift) % 4)});
+        return players;
     }
 
     // CPU だけで最後まで進める。終わらなければ -1 を返す
-    int PlayToEnd(Match& match, int* torches = nullptr) {
+    int PlayToEnd(Match& match, int* counts = nullptr) {
         CpuAgent cpu;
         for(int commands = 0; commands < 100000; ++commands) {
             if(match.State().phase == Phase::MatchEnd)
@@ -90,8 +92,10 @@ namespace {
                 std::printf("  CPU command rejected: %s\n", result.reason.c_str());
                 return -1;
             }
-            if(torches && HasEvent(result, EventType::TorchReached))
-                ++*torches;
+            for(const GameEvent& event : result.events) {
+                if(counts)
+                    ++counts[static_cast<int>(event.type)];
+            }
         }
         return -1;
     }
@@ -216,6 +220,8 @@ TEST(InvalidCommandsChangeNothing) {
     rejected(ConfirmMove{});
     rejected(BuyProject{0});
     rejected(EndInvest{});
+    rejected(UseCard{0});
+    rejected(SellProject{0, 0});
 
     CHECK(match.Submit(RollDice{}).accepted);
     rejected(RollDice{});
@@ -344,6 +350,164 @@ TEST(OnePlayerCanFinish) {
     CHECK(PlayToEnd(match) > 0);
 }
 
+namespace {
+    // 手番の人にカードを1枚だけ持たせて、サイコロの前から始める
+    Match WithCard(const char* id, i32 shadow = -1) {
+        MatchState state       = Match(RealData(), kTwoPlayers, 3, 1).State();
+        state.players[0].cards = {*RealData().cards.IndexOf(id)};
+        state.players[1].node  = 0;
+        state.shadowPlayer     = shadow;
+        return Match(RealData(), state);
+    }
+}    // namespace
+
+TEST(CardSpaceGivesCard) {
+    const u32         node   = FindSpace(SpaceType::Card);
+    MatchState        state  = Match(RealData(), kTwoPlayers, 3, 1).State();
+    CHECK(HasEvent(LandOn(node, state), EventType::CardDrawn));
+    state.players[0].cards.assign(static_cast<std::size_t>(RealData().rules.handLimit), 0);
+    const CommandResult full = LandOn(node, state);
+    CHECK(HasEvent(full, EventType::HandFull) && !HasEvent(full, EventType::CardDrawn));
+}
+
+TEST(CardsWork) {
+    Match match = WithCard("compass");
+    CHECK(!match.Submit(UseCard{0, 0}).accepted && !match.Submit(UseCard{0, 7}).accepted && !match.Submit(UseCard{1, 3}).accepted);
+    CHECK(match.Current().cards.size() == 1);
+    CHECK(match.CanUse(0));
+    CHECK(match.Submit(UseCard{0, 4}).accepted);
+    CHECK(match.Current().cards.empty() && match.State().cardUsed);
+    CHECK(match.Submit(RollDice{}).accepted && match.State().dice == 4);
+
+    match = WithCard("great_tailwind");
+    CHECK(match.Submit(UseCard{0}).accepted && match.Submit(RollDice{}).accepted);
+    CHECK(match.State().dice >= 3 && match.State().dice <= 18);
+
+    match          = WithCard("letter");
+    const u32 from = match.Current().node;
+    CHECK(match.Submit(UseCard{0}).accepted);
+    CHECK(match.State().players[0].node != from && RealData().board.Node(match.State().players[0].node).heritage >= 0);
+
+    match = WithCard("mirror");
+    CHECK(!match.Submit(UseCard{0, 0}).accepted && !match.Submit(UseCard{0, 2}).accepted);    // 自分、いない人
+    CHECK(match.Submit(UseCard{0, 1}).accepted);
+    CHECK(match.State().players[0].node == 0 && match.State().players[1].node == from);
+
+    match          = WithCard("donation");
+    const i64 cash = match.Current().cash;
+    CHECK(match.Submit(UseCard{0}).accepted && match.Current().cash > cash);
+
+    match = WithCard("craftsman");
+    CHECK(match.Submit(UseCard{0}).accepted);
+    CHECK(match.Price(0, 0) == RealData().heritages.Rows()[0].projects[0].cost * 70 / 100);
+
+    match = WithCard("bell");
+    CHECK(!match.CanUse(0));    // 影が憑いていない
+    match = WithCard("bell", 0);
+    CHECK(match.Submit(UseCard{0, 1}).accepted && match.State().shadowPlayer == 1);
+
+    match = WithCard("fog");
+    CHECK(match.Submit(UseCard{0, 1}).accepted && match.State().players[1].slowed);
+    for(Tsukino::u64 seed = 0; seed < 30; ++seed) {
+        MatchState state    = match.State();
+        state.random        = Tsukino::Core::Math::Random(seed);
+        state.currentPlayer = 1;
+        Match slow(RealData(), state);
+        CHECK(slow.Submit(RollDice{}).accepted && slow.State().dice <= 3 && !slow.Current().slowed);
+    }
+}
+
+TEST(OnlyOneCardPerTurn) {
+    MatchState state       = Match(RealData(), kTwoPlayers, 3, 1).State();
+    state.players[0].cards = {*RealData().cards.IndexOf("donation"), *RealData().cards.IndexOf("donation")};
+    Match match(RealData(), state);
+    CHECK(match.Submit(UseCard{0}).accepted && !match.Submit(UseCard{0}).accepted);
+}
+
+TEST(ShadowFollowsTheFarthest) {
+    const std::vector<PlayerSetup> three = {{"A"}, {"B"}, {"C"}};
+    MatchState                     state = Match(RealData(), three, 3, 1).State();
+    const Board&                   board = RealData().board;
+    u32                            far   = 0;
+    for(u32 i = 0; i < board.NodeCount(); ++i) {
+        if(board.Distance(i, state.torchNode) > board.Distance(far, state.torchNode))
+            far = i;
+    }
+    state.players[1].node       = state.torchNode;
+    state.players[2].node       = far;
+    const CommandResult result  = LandOn(state.torchNode, state);
+    const auto          moved   = std::find_if(result.events.begin(), result.events.end(), [](const GameEvent& e) { return e.type == EventType::ShadowMoved; });
+    CHECK(moved != result.events.end() && moved->player == 2);
+}
+
+TEST(ShadowPassesToPeopleOnTheWay) {
+    MatchState   state    = Match(RealData(), kTwoPlayers, 3, 1).State();
+    const u32    node     = FindSpace(SpaceType::Income);
+    state.shadowPlayer    = 0;
+    state.players[1].node = node;
+    const CommandResult result = LandOn(node, state);
+    CHECK(HasEvent(result, EventType::ShadowMoved));
+    CHECK(!HasEvent(result, EventType::ShadowTook) && !HasEvent(result, EventType::ShadowWeathered) && !HasEvent(result, EventType::ShadowIdled));
+}
+
+TEST(ShadowMakesMischief) {
+    MatchState state      = Match(RealData(), kTwoPlayers, 3, 1).State();
+    const u32  node       = FindSpace(SpaceType::Income);
+    state.shadowPlayer    = 0;
+    state.players[1].node = 0;
+    state.owners[0][0]    = 0;
+    int took = 0, weathered = 0, idled = 0;
+    for(Tsukino::u64 seed = 0; seed < 100; ++seed) {
+        state.random               = Tsukino::Core::Math::Random(seed);
+        const CommandResult result = LandOn(node, state);
+        took += HasEvent(result, EventType::ShadowTook);
+        weathered += HasEvent(result, EventType::ShadowWeathered);
+        idled += HasEvent(result, EventType::ShadowIdled);
+    }
+    CHECK(took > 0 && weathered > 0 && idled > 0);
+    CHECK(took + weathered + idled == 100);
+}
+
+TEST(DebtForcesSale) {
+    Match      start = StartAt(Phase::AwaitInvest, 0, 0);
+    MatchState state = start.State();
+    state.players[0].cash = -1;
+    state.owners[0][0]    = 0;
+    state.owners[0][1]    = 1;
+    Match match(RealData(), state);
+    CHECK(match.Submit(EndInvest{}).accepted);
+    CHECK(match.State().phase == Phase::AwaitSell);
+    CHECK(!match.Submit(SellProject{0, 1}).accepted);    // 人の物
+    CHECK(!match.Submit(SellProject{0, 2}).accepted && !match.Submit(SellProject{99, 0}).accepted && !match.Submit(RollDice{}).accepted);
+    CHECK(match.Submit(SellProject{0, 0}).accepted);
+    CHECK(match.State().currentPlayer == 1);
+    CHECK(match.State().players[0].cash == RealData().heritages.Rows()[0].projects[0].cost * RealData().rules.sellPercent / 100 - 1);
+    CHECK(match.State().owners[0][0] == -1);
+
+    // 手放す物が無ければ、負債のまま次へ進む
+    state.owners[0][0] = -1;
+    Match poor(RealData(), state);
+    CHECK(poor.Submit(EndInvest{}).accepted && poor.State().currentPlayer == 1);
+}
+
+TEST(WorldEventsHappen) {
+    std::set<u32> seen;
+    for(Tsukino::u64 seed = 0; seed < 60; ++seed) {
+        Match    match(RealData(), CpuPlayers(4), 1, seed);
+        CpuAgent cpu;
+        while(match.State().phase != Phase::MatchEnd) {
+            const CommandResult result = match.Submit(cpu.Decide(match));
+            if(!result.accepted)
+                break;
+            for(const GameEvent& event : result.events) {
+                if(event.type == EventType::WorldEvent)
+                    seen.insert(event.index);
+            }
+        }
+    }
+    CHECK(seen.size() == RealData().events.Rows().size());
+}
+
 // 全試合が最後まで進むこと。あわせてバランス調整の材料を出す
 TEST(CpuMatchesAlwaysFinish) {
 #ifdef NDEBUG
@@ -353,10 +517,11 @@ TEST(CpuMatchesAlwaysFinish) {
 #endif
     for(const i32 years : {3, 5, 10}) {
         double winner = 0, loser = 0, restored = 0, commands = 0;
-        int    torches = 0, wins[4] = {}, debts = 0;
+        int    wins[4] = {}, styles[4] = {}, debts = 0, counts[static_cast<int>(EventType::MatchEnded) + 1] = {};
         for(int seed = 0; seed < kMatches; ++seed) {
-            Match     match(RealData(), CpuPlayers(4), years, static_cast<Tsukino::u64>(seed));
-            const int count = PlayToEnd(match, &torches);
+            // 性格と席の有利不利が混ざらないように、試合ごとにずらす
+            Match    match(RealData(), CpuPlayers(4, static_cast<u32>(seed)), years, static_cast<Tsukino::u64>(seed) * 7919);
+            const int count = PlayToEnd(match, counts);
             CHECK(count > 0);
             commands += count;
             u32 best = 0, worst = 0;
@@ -368,13 +533,18 @@ TEST(CpuMatchesAlwaysFinish) {
                 debts += match.State().players[i].cash < 0 ? 1 : 0;
             }
             ++wins[best];
+            ++styles[static_cast<int>(match.State().players[best].style)];
             winner += static_cast<double>(match.TotalAssets(best));
             loser += static_cast<double>(match.TotalAssets(worst));
             for(u32 h = 0; h < 24; ++h) restored += match.RestorationPercent(h) / 24.0;
         }
-        std::printf("  %2d years x %d: 1st %.0f, 4th %.0f, restored %.1f%%, torches %.1f, commands %.0f, in debt %d, wins by seat %d/%d/%d/%d\n",
-                    years, kMatches, winner / kMatches, loser / kMatches, restored / kMatches, static_cast<double>(torches) / kMatches,
-                    commands / kMatches, debts, wins[0], wins[1], wins[2], wins[3]);
+        const auto each = [&](EventType type) { return static_cast<double>(counts[static_cast<int>(type)]) / kMatches; };
+        std::printf("  %2d years x %d: 1st %.0f, 4th %.0f, restored %.1f%%, commands %.0f, in debt %d, wins by seat %d/%d/%d/%d\n", years, kMatches,
+                    winner / kMatches, loser / kMatches, restored / kMatches, commands / kMatches, debts, wins[0], wins[1], wins[2], wins[3]);
+        std::printf("     per match: torches %.1f, cards %.1f, sold %.1f, shadow moved %.1f took %.1f weathered %.1f, events %.1f\n", each(EventType::TorchReached),
+                    each(EventType::CardUsed), each(EventType::ProjectSold), each(EventType::ShadowMoved), each(EventType::ShadowTook),
+                    each(EventType::ShadowWeathered), each(EventType::WorldEvent));
+        std::printf("     wins: balanced %d, explorer %d, investor %d, trickster %d\n", styles[0], styles[1], styles[2], styles[3]);
     }
 }
 

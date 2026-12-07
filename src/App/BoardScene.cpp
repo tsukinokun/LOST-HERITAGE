@@ -83,6 +83,39 @@ namespace LostHeritage {
             }
         }
 
+        //----------------------------------------------------------------------------
+        //! CPU の性格の名前を返します。
+        //! @param  [in] style 性格
+        //! @return 名前
+        //----------------------------------------------------------------------------
+        const char* StyleName(CpuStyle style) {
+            switch(style) {
+                case CpuStyle::Explorer: return "探検家";
+                case CpuStyle::Investor: return "篤志家";
+                case CpuStyle::Trickster: return "策士";
+                default: return "旅人";
+            }
+        }
+
+        //----------------------------------------------------------------------------
+        //! 地域の名前を返します。
+        //! @param  [in] region 地域の id
+        //! @return 名前（知らない id なら、そのまま）
+        //----------------------------------------------------------------------------
+        std::string RegionName(const std::string& region) {
+            if(region == "africa")
+                return "アフリカ";
+            if(region == "americas")
+                return "アメリカ";
+            if(region == "asia")
+                return "アジア";
+            if(region == "europe")
+                return "ヨーロッパ";
+            if(region == "oceania")
+                return "オセアニア";
+            return region;
+        }
+
         const hlslpp::float4 kGold  = FromSrgb8(226, 182, 92);      // 金は「灯と修復」だけに使う
         const hlslpp::float4 kInk   = FromSrgb8(24, 24, 28, 0.82f);
         const hlslpp::float4 kPaper = FromSrgb8(226, 220, 206);
@@ -126,7 +159,8 @@ namespace LostHeritage {
         std::vector<PlayerSetup> players;
         for(int i = 0; i < 4; ++i) {
             const bool cpu = i >= m_options.humans;
-            players.push_back({cpu ? "CPU " + std::to_string(i + 1) : "プレイヤー " + std::to_string(i + 1), cpu});
+            const CpuStyle style = static_cast<CpuStyle>(i);    // 4人とも違う性格にする
+            players.push_back({cpu ? std::string("CPU ") + StyleName(style) : "プレイヤー " + std::to_string(i + 1), cpu, style});
         }
         m_match       = std::make_unique<Match>(m_data, players, m_options.years, m_options.seed);
         m_shownTorch  = m_match->State().torchNode;
@@ -180,6 +214,9 @@ namespace LostHeritage {
             volume.strength = 0.3f;
             SetColor(m_pawns.back(), PlayerColor(i) * hlslpp::float4(0.6f, 0.6f, 0.6f, 1.0f));
         }
+        m_shadow = CreateModel(m_scene, CreateModelAsset(m_scene, "shadow", Landmarks::BuildShadow(), toon), hlslpp::float3(0, 0, 0));
+        m_scene.GetRegistry().GetComponent<ModelComponent>(m_shadow).visible = false;
+        SetColor(m_shadow, FromSrgb8(20, 17, 30));
         m_focus = m_nodePositions[m_shownNodes.front()];
     }
 
@@ -297,7 +334,7 @@ namespace LostHeritage {
     //! 画面の UI を置きます。
     //----------------------------------------------------------------------------
     void BoardScene::CreateHud() {
-        const Entity status = m_statusPanel = CreateUIPanel(m_scene, hlslpp::float2(16, 16), hlslpp::float2(420, 190), kInk, entt::null, 0);
+        const Entity status = m_statusPanel = CreateUIPanel(m_scene, hlslpp::float2(16, 16), hlslpp::float2(500, 190), kInk, entt::null, 0);
         m_calendarText      = CreateUIText(m_scene, "", hlslpp::float2(16, 10), kPaper, status, 2, hlslpp::float2(0, 0), 0.7f);
         for(u32 i = 0; i < m_match->State().players.size(); ++i) {
             const float y = 48.0f + 34.0f * static_cast<float>(i);
@@ -313,7 +350,7 @@ namespace LostHeritage {
         m_worldText        = CreateUIText(m_scene, "", hlslpp::float2(16, 8), kPaper, world, 2, hlslpp::float2(0, 0), 0.5f);
         CreateUIPanel(m_scene, hlslpp::float2(16, 42), hlslpp::float2(kWorldBarWidth, 5), FromSrgb8(70, 68, 64), world, 1);
         m_worldBar = CreateUIPanel(m_scene, hlslpp::float2(16, 42), hlslpp::float2(0, 5), kGold, world, 2);
-        for(const auto& [panel, width] : {std::pair{status, 420.0f}, std::pair{bottom, 1248.0f}, std::pair{world, 264.0f}})
+        for(const auto& [panel, width] : {std::pair{status, 500.0f}, std::pair{bottom, 1248.0f}, std::pair{world, 264.0f}})
             CreateUIPanel(m_scene, hlslpp::float2(0, 0), hlslpp::float2(width, 1), kGold, panel, 1);
 
         m_diceText           = CreateUIText(m_scene, "", hlslpp::float2(640, 90), kPaper, entt::null, 5, hlslpp::float2(0, 0), 2.6f);
@@ -375,6 +412,17 @@ namespace LostHeritage {
             m_sequencer.Schedule(delay, [this, text] { SetText(m_messageText, text); });
             delay += wait;
         };
+        const auto projectName = [this](const GameEvent& event) {
+            return m_data.heritages.Rows()[m_data.board.Node(event.node).heritage].projects[event.index].name;
+        };
+        // 修復度が下がった遺産を見に行く
+        const auto lookAtHeritage = [&](const GameEvent& event) {
+            m_sequencer.Schedule(delay, [this, event] {
+                const u32 heritage           = static_cast<u32>(m_data.board.Node(event.node).heritage);
+                m_landmarks[heritage].target = static_cast<float>(m_match->RestorationPercent(heritage)) / 100.0f;
+                m_lookNode                   = static_cast<i32>(event.node);
+            });
+        };
         const auto& players = m_match->State().players;
         for(const GameEvent& event : events) {
             const std::string name = players[event.player].name;
@@ -418,12 +466,62 @@ namespace LostHeritage {
                         m_landmarks[heritage].target = static_cast<float>(m_match->RestorationPercent(heritage)) / 100.0f;
                         Sparkle(m_nodePositions[event.node] + kBuildingOffset, 28);
                     });
-                    say(name + " は「" + m_data.heritages.Rows()[m_data.board.Node(event.node).heritage].projects[event.index].name + "」を修復した", 1.0f);
+                    say(name + " は「" + projectName(event) + "」を修復した", 1.0f);
                     break;
                 case EventType::SoleRestored:
                     m_sequencer.Schedule(delay, [this, event] { Sparkle(m_nodePositions[event.node] + kBuildingOffset, 90); });
                     say("単独復興！　" + m_data.heritages.Rows()[m_data.board.Node(event.node).heritage].restoredText, 2.2f);
                     break;
+                case EventType::CardDrawn:
+                    say(name + " は「" + m_data.cards.Rows()[event.index].name + "」を手に入れた", 1.0f);
+                    break;
+                case EventType::HandFull:
+                    say(name + " は、もうカードを持てない", 0.8f);
+                    break;
+                case EventType::CardUsed: {
+                    const CardData& card = m_data.cards.Rows()[event.index];
+                    say(name + " は「" + card.name + "」を使った" + (card.TargetsPlayer() ? "　→ " + players[event.amount].name : ""), 1.2f);
+                    break;
+                }
+                case EventType::CashGiven:
+                    say(name + "　" + (event.amount >= 0 ? "+" : "") + Money(event.amount), 0.8f);
+                    break;
+                case EventType::Teleported:
+                    m_sequencer.Schedule(delay, [this, event] { m_shownNodes[event.player] = event.node; });
+                    delay += 0.7f;
+                    break;
+                case EventType::ShadowMoved:
+                    m_sequencer.Schedule(delay, [this, event] {
+                        m_shownShadow = static_cast<i32>(event.player);
+                        m_lookNode    = static_cast<i32>(m_shownNodes[event.player]);
+                    });
+                    say("忘却の影が " + name + " に憑いた", 1.6f);
+                    m_sequencer.Schedule(delay, [this] { m_lookNode = -1; });
+                    break;
+                case EventType::ShadowTook:
+                    say("影が " + name + " の資金を呑みこんだ　" + Money(event.amount), 1.2f);
+                    break;
+                case EventType::ShadowWeathered:
+                    lookAtHeritage(event);
+                    say("影が触れ、「" + projectName(event) + "」は忘れられてしまった", 1.8f);
+                    m_sequencer.Schedule(delay, [this] { m_lookNode = -1; });
+                    break;
+                case EventType::ShadowIdled:
+                    say("影は " + name + " を静かに見つめている", 0.8f);
+                    break;
+                case EventType::ProjectSold:
+                    lookAtHeritage(event);
+                    say(name + " は「" + projectName(event) + "」を手放した　+" + Money(event.amount), 1.4f);
+                    m_sequencer.Schedule(delay, [this] { m_lookNode = -1; });
+                    break;
+                case EventType::WorldEvent: {
+                    std::string       text = m_data.events.Rows()[event.index].text;
+                    const std::string mark = "{region}";
+                    if(const auto at = text.find(mark); at != std::string::npos && event.amount >= 0)
+                        text.replace(at, mark.size(), RegionName(m_data.regions[static_cast<std::size_t>(event.amount)]));
+                    say(text, 2.0f);
+                    break;
+                }
                 case EventType::MonthStarted:
                     break;
                 case EventType::YearSettled:
@@ -449,13 +547,14 @@ namespace LostHeritage {
     //! 人の操作を受け取ります。
     //----------------------------------------------------------------------------
     void BoardScene::HandleInput() {
-        auto&       registry = m_scene.GetRegistry();
-        const auto& input    = *GetEngineContext(m_scene).inputSystem;
-        const bool  decide   = input.IsKeyPressed(KeyCode::Space) || input.IsKeyPressed(KeyCode::Enter);
+        if(HandlePanel())
+            return;
+        const auto& input  = *GetEngineContext(m_scene).inputSystem;
+        const bool  decide = input.IsKeyPressed(KeyCode::Space) || input.IsKeyPressed(KeyCode::Enter);
 
         switch(m_match->State().phase) {
             case Phase::AwaitAction:
-                if(decide)
+                if(decide && m_choices.empty())
                     Submit(RollDice{});
                 break;
             case Phase::AwaitMove:
@@ -471,22 +570,6 @@ namespace LostHeritage {
                         Submit(StepTo{static_cast<u32>(node)});
                 }
                 break;
-            case Phase::AwaitInvest: {
-                const auto clicked = [&](Entity button) {
-                    return registry.IsValid(button) && registry.HasComponent<PointerTargetComponent>(button)
-                           && registry.GetComponent<PointerTargetComponent>(button).clicked;
-                };
-                for(u32 i = 0; i < m_investButtons.size(); ++i) {
-                    const KeyCode key = static_cast<KeyCode>(static_cast<u32>(KeyCode::D1) + i);
-                    if(clicked(m_investButtons[i]) || input.IsKeyPressed(key)) {
-                        Submit(BuyProject{i});
-                        return;
-                    }
-                }
-                if(decide || clicked(m_investEnd))
-                    Submit(EndInvest{});
-                break;
-            }
             default:
                 break;
         }
@@ -557,7 +640,8 @@ namespace LostHeritage {
         for(u32 i = 0; i < m_playerTexts.size(); ++i) {
             SetText(m_playerTexts[i],
                     std::string(i == state.currentPlayer ? "▶ " : "　 ") + state.players[i].name + "　" + Money(state.players[i].cash) + "　総資産 "
-                        + Money(m_match->TotalAssets(i)));
+                        + Money(m_match->TotalAssets(i)) + (state.players[i].cards.empty() ? "" : "　札" + std::to_string(state.players[i].cards.size()))
+                        + (state.shadowPlayer == static_cast<i32>(i) ? "　影" : ""));
         }
         for(u32 i = 0; i < m_nodes.size(); ++i) UpdateNodeColor(i);
         for(u32 i = 0; i < m_landmarks.size(); ++i) m_landmarks[i].target = static_cast<float>(m_match->RestorationPercent(i)) / 100.0f;
@@ -565,66 +649,221 @@ namespace LostHeritage {
         // 進んでいる間は、残りの歩数を大きく見せる
         SetText(m_diceText, state.phase == Phase::AwaitMove && state.StepsLeft() > 0 ? std::to_string(state.StepsLeft()) : "");
 
+        RebuildPanel();
         std::string guide;
         if(state.phase != Phase::MatchEnd && m_match->Current().isCpu) {
             guide = "CPU が考えています";
+        } else if(m_pendingCard >= 0) {
+            guide = "数字キー／クリック：選ぶ　Space：やめる";
         } else if(state.phase == Phase::AwaitAction) {
-            guide = "Space：サイコロを振る　Tab：世界を見渡す　｜　灯（" + NodeName(state.torchNode) + "）まで "
+            guide = std::string(m_choices.empty() ? "" : "数字キー：カードを使う　") + "Space：サイコロを振る　Tab：世界を見渡す　｜　灯（" + NodeName(state.torchNode) + "）まで "
                     + std::to_string(m_data.board.Distance(m_match->Current().node, state.torchNode)) + " マス";
         } else if(state.phase == Phase::AwaitMove) {
             guide = state.StepsLeft() > 0 ? "あと " + std::to_string(state.StepsLeft()) + " 歩　明るいマスをクリック／矢印：進む　Backspace：戻る"
                                           : "Enter：ここに止まる　Backspace：戻る";
         } else if(state.phase == Phase::AwaitInvest) {
             guide = "数字キー／クリック：修復に投資する　Enter：終わる";
+        } else if(state.phase == Phase::AwaitSell) {
+            guide = "数字キー／クリック：事業を手放す　Enter：ほかの事業を見る";
         }
         SetText(m_guideText, guide);
-        RebuildInvestPanel();
     }
 
     //----------------------------------------------------------------------------
-    //! 投資の画面を作り直します。
+    //! 段階に合わせて、選ぶ画面を作り直します。
     //----------------------------------------------------------------------------
-    void BoardScene::RebuildInvestPanel() {
-        for(const Entity entity : m_investPanel) m_scene.DestroyEntity(entity);
-        m_investPanel.clear();
-        m_investButtons.clear();
-        if(m_match->State().phase != Phase::AwaitInvest || m_match->Current().isCpu)
-            return;
+    void BoardScene::RebuildPanel() {
+        for(const Entity entity : m_panel) m_scene.DestroyEntity(entity);
+        m_panel.clear();
+        m_panelButtons.clear();
+        m_choices.clear();
 
-        const u32           index    = static_cast<u32>(m_match->CurrentHeritage());
-        const HeritageData& heritage = m_data.heritages.Rows()[index];
-        const float         height   = 180.0f + 64.0f * static_cast<float>(heritage.projects.size());
-        const Entity        panel    = CreateUIPanel(m_scene, hlslpp::float2(800, 88), hlslpp::float2(464, height), kInk, entt::null, 10);
-        m_investPanel.push_back(panel);
-        const auto text = [&](const std::string& value, float x, float y, const hlslpp::float4& color, float scale) {
-            m_investPanel.push_back(CreateUIText(m_scene, value, hlslpp::float2(x, y), color, panel, 12, hlslpp::float2(0, 0), scale));
+        const MatchState& state = m_match->State();
+        if(state.phase != Phase::AwaitAction)
+            m_pendingCard = -1;
+        if(state.phase != Phase::AwaitSell)
+            m_sellPage = 0;
+        if(m_match->Current().isCpu)
+            return;
+        if(state.phase == Phase::AwaitInvest)
+            ShowInvestPanel();
+        else if(state.phase == Phase::AwaitSell)
+            ShowSellPanel();
+        else if(state.phase == Phase::AwaitAction && m_pendingCard >= 0)
+            ShowTargetPanel();
+        else if(state.phase == Phase::AwaitAction && !state.cardUsed && !m_match->Current().cards.empty())
+            ShowCardPanel();
+    }
+
+    //----------------------------------------------------------------------------
+    //! 選ぶ画面を出します。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowPanel(const std::string& title, const std::string& value, const std::string& note, std::vector<Choice> choices, Choice last) {
+        constexpr float kRow   = 60.0f;
+        const float     height = 176.0f + kRow * static_cast<float>(choices.size());
+        const Entity    panel  = CreateUIPanel(m_scene, hlslpp::float2(800, 88), hlslpp::float2(464, height), kInk, entt::null, 10);
+        m_panel.push_back(panel);
+        const auto text = [&](const std::string& words, float x, float y, const hlslpp::float4& color, float scale) {
+            m_panel.push_back(CreateUIText(m_scene, words, hlslpp::float2(x, y), color, panel, 12, hlslpp::float2(0, 0), scale));
+            return m_panel.back();
+        };
+        const auto button = [&](float y, float size, bool enabled) {
+            m_panelButtons.push_back(CreateUIPanel(m_scene,
+                                                   hlslpp::float2(16, y),
+                                                   hlslpp::float2(432, size),
+                                                   enabled ? FromSrgb8(64, 62, 58, 0.95f) : FromSrgb8(38, 38, 40, 0.95f),
+                                                   panel,
+                                                   11,
+                                                   enabled));
+            m_panel.push_back(m_panelButtons.back());
         };
 
-        const i32 percent = m_match->RestorationPercent(index);
-        text(heritage.name, 24, 16, kPaper, 0.8f);
-        text("修復度 " + std::to_string(percent) + "%", 24, 52, kGold, 0.55f);
-        text(percent == 100 ? heritage.restoredText : heritage.ruinText, 24, 82, kDim, 0.5f);
+        text(title, 24, 14, kPaper, 0.8f);
+        text(value, 24, 50, kGold, 0.55f);
+        text(note, 24, 80, kDim, 0.5f);
+        for(std::size_t i = 0; i < choices.size(); ++i) {
+            const Choice& choice = choices[i];
+            const float   y      = 112.0f + kRow * static_cast<float>(i);
+            button(y, 54, choice.enabled);
+            text(std::to_string(i + 1) + ". " + choice.label, 28, y + 4, choice.enabled ? kPaper : kDim, 0.55f);
+            text(choice.detail, 44, y + 30, choice.gold ? kGold : kDim, 0.45f);
+        }
+        button(height - 52, 40, last.enabled);
+        const Entity end = text(last.label, 232, height - 46, kPaper, 0.55f);
+        m_scene.GetRegistry().GetComponent<FontComponent>(end).horizontalAlign = HorizontalAlign::Center;
+
+        m_choices = std::move(choices);
+        m_choices.push_back(std::move(last));
+    }
+
+    //----------------------------------------------------------------------------
+    //! 投資の画面を出します。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowInvestPanel() {
+        const u32           index    = static_cast<u32>(m_match->CurrentHeritage());
+        const HeritageData& heritage = m_data.heritages.Rows()[index];
+        const i32           percent  = m_match->RestorationPercent(index);
+        std::vector<Choice> choices;
         for(u32 i = 0; i < heritage.projects.size(); ++i) {
             const ProjectData& project = heritage.projects[i];
             const i32          owner   = m_match->State().owners[index][i];
-            const bool         canBuy  = m_match->CanBuy(index, i);
-            const float        y       = 116.0f + 64.0f * static_cast<float>(i);
-            m_investButtons.push_back(CreateUIPanel(m_scene,
-                                                    hlslpp::float2(16, y),
-                                                    hlslpp::float2(432, 56),
-                                                    canBuy ? FromSrgb8(64, 62, 58, 0.95f) : FromSrgb8(38, 38, 40, 0.95f),
-                                                    panel,
-                                                    11,
-                                                    canBuy));
-            m_investPanel.push_back(m_investButtons.back());
-            text(std::to_string(i + 1) + ". " + project.name, 28, y + 5, canBuy ? kPaper : kDim, 0.55f);
-            const std::string detail = owner >= 0 ? m_match->State().players[owner].name + " が修復済み"
-                                                  : Money(project.cost) + "　年 " + std::to_string(project.yieldPercent) + "%";
-            text(detail, 44, y + 31, owner >= 0 ? kGold : kDim, 0.45f);
+            const std::string  detail  = owner >= 0 ? m_match->State().players[owner].name + " が修復済み"
+                                                    : Money(m_match->Price(index, i)) + "　年 " + std::to_string(project.yieldPercent) + "%";
+            choices.push_back({project.name, detail, m_match->CanBuy(index, i), owner >= 0, [this, i] { Submit(BuyProject{i}); }});
         }
-        m_investEnd = CreateUIPanel(m_scene, hlslpp::float2(16, height - 52), hlslpp::float2(432, 40), FromSrgb8(64, 62, 58, 0.95f), panel, 11, true);
-        m_investPanel.push_back(m_investEnd);
-        text("旅を続ける", 178, height - 46, kPaper, 0.55f);
+        const std::string discount = m_match->State().discount > 0 ? "　" + std::to_string(m_match->State().discount) + "% 引き" : "";
+        ShowPanel(heritage.name,
+                  "修復度 " + std::to_string(percent) + "%" + discount,
+                  percent == 100 ? heritage.restoredText : heritage.ruinText,
+                  std::move(choices),
+                  {"旅を続ける", "", true, false, [this] { Submit(EndInvest{}); }});
+    }
+
+    //----------------------------------------------------------------------------
+    //! 手札の画面を出します。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowCardPanel() {
+        std::vector<Choice> choices;
+        for(u32 i = 0; i < m_match->Current().cards.size(); ++i) {
+            const CardData& card = m_data.cards.Rows()[m_match->Current().cards[i]];
+            choices.push_back({card.name, card.text, m_match->CanUse(i), false, [this, i] {
+                                   const CardData& used = m_data.cards.Rows()[m_match->Current().cards[i]];
+                                   if(!used.TargetsPlayer() && used.effect != CardEffect::Choose) {
+                                       Submit(UseCard{i});
+                                       return;
+                                   }
+                                   m_pendingCard = static_cast<i32>(i);
+                                   m_viewDirty   = true;
+                               }});
+        }
+        ShowPanel("手札", "", "1つの番に1枚だけ使えます", std::move(choices), {"サイコロを振る", "", true, false, [this] { Submit(RollDice{}); }});
+    }
+
+    //----------------------------------------------------------------------------
+    //! カードの対象を選ぶ画面を出します。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowTargetPanel() {
+        const u32           slot   = static_cast<u32>(m_pendingCard);
+        const CardData&     card   = m_data.cards.Rows()[m_match->Current().cards[slot]];
+        const MatchState&   state  = m_match->State();
+        const auto          choose = [this, slot](u32 target) {
+            return [this, slot, target] {
+                m_pendingCard = -1;
+                Submit(UseCard{slot, target});
+            };
+        };
+        std::vector<Choice> choices;
+        if(card.TargetsPlayer()) {
+            for(u32 i = 0; i < state.players.size(); ++i) {
+                if(i != state.currentPlayer)
+                    choices.push_back({state.players[i].name,
+                                       "総資産 " + Money(m_match->TotalAssets(i)) + "　灯まで " + std::to_string(m_data.board.Distance(state.players[i].node, state.torchNode))
+                                           + " マス",
+                                       true,
+                                       false,
+                                       choose(i)});
+            }
+        } else {
+            for(u32 i = 1; i <= static_cast<u32>(m_data.rules.diceSides); ++i) choices.push_back({std::to_string(i) + " 歩進む", "", true, false, choose(i)});
+        }
+        ShowPanel(card.name, "", card.text, std::move(choices), {"やめる", "", true, false, [this] {
+                                                                     m_pendingCard = -1;
+                                                                     m_viewDirty   = true;
+                                                                 }});
+    }
+
+    //----------------------------------------------------------------------------
+    //! 事業を手放す画面を出します。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowSellPanel() {
+        constexpr u32       kPerPage = 5;
+        const auto          owned    = m_match->OwnedProjects(m_match->State().currentPlayer);
+        const u32           pages    = (static_cast<u32>(owned.size()) + kPerPage - 1) / kPerPage;
+        const u32           page     = m_sellPage % pages;
+        std::vector<Choice> choices;
+        for(u32 i = page * kPerPage; i < owned.size() && i < (page + 1) * kPerPage; ++i) {
+            const SellProject   sell     = owned[i];
+            const HeritageData& heritage = m_data.heritages.Rows()[sell.heritage];
+            const ProjectData&  project  = heritage.projects[sell.project];
+            choices.push_back({project.name,
+                               heritage.name + "　+" + Money(m_match->Refund(sell.heritage, sell.project)) + "　年 " + std::to_string(project.yieldPercent) + "%",
+                               true,
+                               false,
+                               [this, sell] { Submit(sell); }});
+        }
+        ShowPanel("資金が尽きた",
+                  "所持金 " + Money(m_match->Current().cash),
+                  "負債が無くなるまで、事業を手放してください",
+                  std::move(choices),
+                  {"ほかの事業を見る（" + std::to_string(page + 1) + "/" + std::to_string(pages) + "）", "", pages > 1, false, [this] {
+                       ++m_sellPage;
+                       m_viewDirty = true;
+                   }});
+    }
+
+    //----------------------------------------------------------------------------
+    //! 選ぶ画面の操作を受け取ります。
+    //----------------------------------------------------------------------------
+    bool BoardScene::HandlePanel() {
+        auto&       registry = m_scene.GetRegistry();
+        const auto& input    = *GetEngineContext(m_scene).inputSystem;
+        for(std::size_t i = 0; i < m_choices.size(); ++i) {
+            const bool   last   = i + 1 == m_choices.size();
+            const Entity button = m_panelButtons[i];
+            bool         chosen = registry.IsValid(button) && registry.HasComponent<PointerTargetComponent>(button)
+                          && registry.GetComponent<PointerTargetComponent>(button).clicked;
+            if(last)
+                chosen = chosen || input.IsKeyPressed(KeyCode::Space) || input.IsKeyPressed(KeyCode::Enter);
+            else
+                chosen = chosen || input.IsKeyPressed(static_cast<KeyCode>(static_cast<u32>(KeyCode::D1) + static_cast<u32>(i)));
+            if(chosen && m_choices[i].enabled) {
+                // 処理の中で m_choices が作り直されてもよいように、取り出してから呼ぶ
+                const auto action = m_choices[i].action;
+                action();
+                return true;
+            }
+        }
+        return false;
     }
 
     //----------------------------------------------------------------------------
@@ -655,6 +894,23 @@ namespace LostHeritage {
                                                       Damp(float(transform.position.y), float(target.y), 18.0f, deltaTime),
                                                       Damp(float(transform.position.z), float(target.z), 11.0f, deltaTime));
             transform.dirty    = true;
+        }
+
+        // 忘却の影は、憑いた人の後ろに揺れながら付いていく
+        registry.GetComponent<ModelComponent>(m_shadow).visible = m_shownShadow >= 0;
+        if(m_shownShadow >= 0) {
+            const hlslpp::float3 pawn   = registry.GetComponent<TransformComponent>(m_pawns[m_shownShadow]).position;
+            auto&                shadow = registry.GetComponent<TransformComponent>(m_shadow);
+            const float          sway   = std::sin(m_time * 2.2f);
+            const float          x      = float(pawn.x) + 0.75f + sway * 0.12f;
+            const float          z      = float(pawn.z) + 0.2f;
+            // 遠くの人へ移るときは、世界を横切らせない
+            const bool  far = std::abs(x - float(shadow.position.x)) + std::abs(z - float(shadow.position.z)) > 12.0f;
+            const float y   = float(pawn.y) + 0.35f + std::sin(m_time * 3.1f) * 0.1f;
+            shadow.position = far ? hlslpp::float3(x, y, z)
+                                  : hlslpp::float3(Damp(float(shadow.position.x), x, 4.0f, deltaTime), y, Damp(float(shadow.position.z), z, 4.0f, deltaTime));
+            shadow.scale    = hlslpp::float3(1.0f + sway * 0.06f, 1.0f - sway * 0.06f, 1.0f + sway * 0.06f);
+            shadow.dirty    = true;
         }
 
         // サイコロ。止まるまで目を変え続ける
@@ -722,7 +978,7 @@ namespace LostHeritage {
         const bool ended    = !m_sequencer.IsBusy() && m_match->State().phase == Phase::MatchEnd;
         const bool overview = ended || context.inputSystem->IsKeyDown(KeyCode::Tab);
         m_zoom              = Damp(m_zoom, overview ? 1.0f : 0.0f, ended ? 1.2f : 6.0f, deltaTime);
-        m_close             = Damp(m_close, m_investPanel.empty() ? 0.0f : 1.0f, 4.0f, deltaTime);
+        m_close             = Damp(m_close, !m_panel.empty() && m_match->State().phase == Phase::AwaitInvest ? 1.0f : 0.0f, 4.0f, deltaTime);
 
         // コマが端をまたいだときは、世界を横切らずに移す
         const hlslpp::float3 target = m_nodePositions[m_lookNode >= 0 ? static_cast<u32>(m_lookNode) : m_shownNodes[m_shownPlayer]];
@@ -743,7 +999,7 @@ namespace LostHeritage {
 
         // 見渡す間は、地図に重なる一覧を画面の外へ逃がす
         auto& panel    = registry.GetComponent<TransformComponent>(m_statusPanel);
-        panel.position = hlslpp::float3(16.0f - 460.0f * m_zoom, 16.0f, 0.0f);
+        panel.position = hlslpp::float3(16.0f - 540.0f * m_zoom, 16.0f, 0.0f);
         panel.dirty    = true;
     }
 

@@ -1,0 +1,11 @@
+{ "cards": [
+  { "id": "tailwind", "name": "追い風の帆", "text": "サイコロを2個振る", "effect": "dice", "amount": 2, "weight": 20 },
+  { "id": "great_tailwind", "name": "渡り鳥の地図", "text": "サイコロを3個振る", "effect": "dice", "amount": 3, "weight": 9 },
+  { "id": "compass", "name": "導きの羅針盤", "text": "好きな目だけ進む", "effect": "choose", "amount": 0, "weight": 12 },
+  { "id": "letter", "name": "風のたより", "text": "どこかの遺産へ飛び、そこに止まる", "effect": "warp", "amount": 0, "weight": 10 },
+  { "id": "mirror", "name": "旅人の鏡", "text": "誰かと場所を入れ替える", "effect": "swap", "amount": 0, "weight": 7 },
+  { "id": "donation", "name": "寄付の小箱", "text": "支援金を受け取る", "effect": "cash", "amount": 2500, "weight": 14 },
+  { "id": "craftsman", "name": "職人の約束", "text": "この番の修復が3割引きになる", "effect": "discount", "amount": 30, "weight": 10 },
+  { "id": "bell", "name": "目覚めの鈴", "text": "憑いた影を誰かに移す", "effect": "banish", "amount": 0, "weight": 10 },
+  { "id": "fog", "name": "朝霧の小瓶", "text": "誰かの次のサイコロを3までにする", "effect": "slow", "amount": 0, "weight": 8 }
+] }

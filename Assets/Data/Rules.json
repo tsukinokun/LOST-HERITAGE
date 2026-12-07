@@ -9,9 +9,17 @@
   "torchRewardPerYear": 6000,
   "soleRestorerMultiplier": 2,
   "diceSides": 6,
+  "handLimit": 5,
+  "eventPercent": 25,
+  "sellPercent": 50,
+  "shadowTaxMin": 800,
+  "shadowTaxMax": 3500,
+  "shadowTaxWeight": 5,
+  "shadowWeatherWeight": 2,
+  "shadowIdleWeight": 3,
   "economy": [
-    { "years": 1, "percent": 400 },
-    { "years": 5, "percent": 250 },
-    { "years": 10, "percent": 100 }
+    { "years": 1, "percent": 320 },
+    { "years": 5, "percent": 190 },
+    { "years": 10, "percent": 80 }
   ]
 } }

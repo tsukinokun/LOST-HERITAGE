@@ -34,7 +34,7 @@ namespace LostHeritage {
     enum class SpaceType {
         Income,      // 収入
         Loss,        // 損失
-        Card,        // カード（まだ効果なし）
+        Card,        // カード
         Heritage,    // 遺産
     };
 

@@ -5,7 +5,7 @@
 //----------------------------------------------------------------------------
 #pragma once
 #include "App/WorldMap.hpp"
-#include "Rules/Match.hpp"
+#include "Rules/CpuAgent.hpp"
 
 #include <Tsukino/Core/ECS/Entity/Entity.hpp>
 #include <Tsukino/Core/Time/Sequencer.hpp>
@@ -14,6 +14,7 @@
 
 #include <hlsl++.h>
 
+#include <functional>
 #include <memory>
 #include <random>
 #include <string>
@@ -107,8 +108,41 @@ namespace LostHeritage {
         //! 表示を試合の状態に合わせます。
         void RefreshView();
 
-        //! 投資の画面を作り直します。
-        void RebuildInvestPanel();
+        //! 選ぶ画面の1行です。
+        struct Choice {
+            std::string           label;             // 見出し
+            std::string           detail;            // 説明
+            bool                  enabled = true;    // 選べるか
+            bool                  gold    = false;   // 説明を金色にするか
+            std::function<void()> action;            // 選んだときの処理
+        };
+
+        //! 段階に合わせて、選ぶ画面（投資・カード・売却）を作り直します。
+        void RebuildPanel();
+
+        //! 選ぶ画面を出します。
+        //! @param  [in] title   題
+        //! @param  [in] value   題の下の金色の文
+        //! @param  [in] note    説明
+        //! @param  [in] choices 選べる物
+        //! @param  [in] last    いちばん下のボタン
+        void ShowPanel(const std::string& title, const std::string& value, const std::string& note, std::vector<Choice> choices, Choice last);
+
+        //! 投資の画面を出します。
+        void ShowInvestPanel();
+
+        //! 手札の画面を出します。
+        void ShowCardPanel();
+
+        //! カードの対象を選ぶ画面を出します。
+        void ShowTargetPanel();
+
+        //! 事業を手放す画面を出します。
+        void ShowSellPanel();
+
+        //! 選ぶ画面の操作を受け取ります。
+        //! @return 何か選ばれたら true。
+        bool HandlePanel();
 
         //! コマ・カメラ・遺産の名前を動かします。
         //! @param  [in] deltaTime 経過時間（秒）
@@ -160,6 +194,8 @@ namespace LostHeritage {
         std::vector<u32>            m_shownNodes;       // 演出の上で、コマがいるマス
         u32                         m_shownTorch  = 0;  // 演出の上で、灯があるマス
         u32                         m_shownPlayer = 0;  // 演出の上で、手番のプレイヤー
+        i32                         m_shownShadow = -1; // 演出の上で、影に憑かれたプレイヤー（いなければ -1）
+        Entity                      m_shadow{};         // 忘却の影
 
         Entity                      m_camera{};                 // カメラ
         hlslpp::float3              m_focus{0.0f, 0.0f, 0.0f};  // カメラが見ている位置
@@ -179,9 +215,11 @@ namespace LostHeritage {
         Entity              m_worldBar{};        // 世界の修復度の棒
         Entity              m_diceText{};        // サイコロの目
         std::vector<Entity> m_labels;            // 遺産の名前
-        std::vector<Entity> m_investPanel;       // 投資の画面の部品
-        std::vector<Entity> m_investButtons;     // 事業ごとのボタン
-        Entity              m_investEnd{};       // 投資を終えるボタン
+        std::vector<Entity> m_panel;             // 選ぶ画面の部品
+        std::vector<Entity> m_panelButtons;      // 選ぶ画面のボタン（最後は、いちばん下のボタン）
+        std::vector<Choice> m_choices;           // ボタンごとの中身
+        i32                 m_pendingCard = -1;  // 対象を選んでいる手札（-1 なら選んでいない）
+        u32                 m_sellPage    = 0;   // 手放す事業の一覧のページ
         bool                m_viewDirty = true;  // 表示を合わせ直す必要があるか
     };
 

@@ -22,7 +22,7 @@ namespace LostHeritage {
 
         // 遺産の番号とマスの番号は同じ（Board::Build が遺産を先に並べる）
         const u32 start = data.heritages.IndexOf(data.rules.startHeritage).value_or(0);
-        for(const PlayerSetup& player : players) m_state.players.push_back({player.name, player.isCpu, Scale(data.rules.initialCash), start});
+        for(const PlayerSetup& player : players) m_state.players.push_back({player.name, player.isCpu, Scale(data.rules.initialCash), start, player.style, {}});
 
         m_state.torchNode = start;
         MoveTorch();
@@ -50,13 +50,18 @@ namespace LostHeritage {
         const auto onEnter = [this](Phase phase, void (*function)(Match&)) { m_machine.Configure(phase, {function, {}, {}}); };
 
         onEnter(Phase::TurnStart, [](Match& m) {
-            m.m_state.dice = 0;
+            m.m_state.dice      = 0;
+            m.m_state.cardUsed  = false;
+            m.m_state.diceCount = 1;
+            m.m_state.fixedDice = 0;
+            m.m_state.discount  = 0;
             m.m_state.path.clear();
             m.Emit({EventType::TurnStarted, m.m_state.currentPlayer, m.Player().node});
             m.Go(Phase::AwaitAction);
         });
 
         onEnter(Phase::Landing, [](Match& m) {
+            m.PassShadow();
             if(m.Player().node == m.m_state.torchNode)
                 m.Go(Phase::Arrival);
             else if(m.CurrentHeritage() >= 0)
@@ -70,18 +75,19 @@ namespace LostHeritage {
             const i64           reward = m.Scale(rules.torchReward + rules.torchRewardPerYear * (m.m_state.year - 1));
             m.Player().cash += reward;
             m.Emit({EventType::TorchReached, m.m_state.currentPlayer, m.m_state.torchNode, 0, reward});
+            m.AttachShadow();
             m.MoveTorch();
             m.Go(Phase::AwaitInvest);
         });
 
         onEnter(Phase::AwaitInvest, [](Match& m) {
-            // 買える物が1つも無ければ、待たずに手番を終える
+            // 買える物が1つも無ければ、待たずに次へ進む
             const u32 heritage = static_cast<u32>(m.CurrentHeritage());
             for(u32 i = 0; i < m.m_state.owners[heritage].size(); ++i) {
                 if(m.CanBuy(heritage, i))
                     return;
             }
-            m.Go(Phase::TurnEnd);
+            m.Go(Phase::ShadowTurn);
         });
 
         onEnter(Phase::SpaceEffect, [](Match& m) {
@@ -92,10 +98,23 @@ namespace LostHeritage {
                 const i64  base   = m.m_state.random.NextInt(static_cast<i32>(income ? rules.incomeMin : rules.lossMin),
                                                           static_cast<i32>(income ? rules.incomeMax : rules.lossMax));
                 const i64  amount = m.Scale((income ? base : -base) * m.m_state.year);
-                m.Player().cash += amount;
-                m.Emit({EventType::CashChanged, m.m_state.currentPlayer, m.Player().node, 0, amount});
+                m.ChangeCash(EventType::CashChanged, m.m_state.currentPlayer, amount);
+            } else if(type == SpaceType::Card) {
+                m.DrawCard(m.m_state.currentPlayer);
             }
-            m.Go(Phase::TurnEnd);
+            m.Go(Phase::ShadowTurn);
+        });
+
+        onEnter(Phase::ShadowTurn, [](Match& m) {
+            if(m.m_state.shadowPlayer == static_cast<i32>(m.m_state.currentPlayer))
+                m.ShadowMischief();
+            m.Go(Phase::AwaitSell);
+        });
+
+        onEnter(Phase::AwaitSell, [](Match& m) {
+            // 負債が無いか、手放せる物が無ければ、待たずに手番を終える
+            if(m.Player().cash >= 0 || m.OwnedProjects(m.m_state.currentPlayer).empty())
+                m.Go(Phase::TurnEnd);
         });
 
         onEnter(Phase::TurnEnd, [](Match& m) {
@@ -116,6 +135,8 @@ namespace LostHeritage {
             ++m.m_state.month;
             m.m_state.currentPlayer = 0;
             m.Emit({EventType::MonthStarted});
+            if(m.m_state.random.NextInt(1, 100) <= m.m_data->rules.eventPercent)
+                m.StartWorldEvent();
             m.Go(Phase::TurnStart);
         });
 
@@ -168,7 +189,12 @@ namespace LostHeritage {
     std::string Match::Handle(const RollDice&) {
         if(m_state.phase != Phase::AwaitAction)
             return "the dice cannot be rolled now";
-        m_state.dice = m_state.random.NextInt(1, m_data->rules.diceSides);
+        const i32 sides = Player().slowed ? (m_data->rules.diceSides + 1) / 2 : m_data->rules.diceSides;
+        m_state.dice    = m_state.fixedDice;
+        if(m_state.fixedDice == 0) {
+            for(i32 i = 0; i < m_state.diceCount; ++i) m_state.dice += m_state.random.NextInt(1, sides);
+        }
+        Player().slowed = false;
         m_state.path = {Player().node};
         Emit({EventType::DiceRolled, m_state.currentPlayer, Player().node, 0, m_state.dice});
         Go(Phase::AwaitMove);
@@ -231,7 +257,7 @@ namespace LostHeritage {
             return "the project is sold, too expensive, or does not exist";
 
         const u32 node = Player().node;
-        const i64 cost = m_data->heritages.Rows()[heritage].projects[command.project].cost;
+        const i64 cost = Price(heritage, command.project);
         Player().cash -= cost;
         m_state.owners[heritage][command.project] = static_cast<i32>(m_state.currentPlayer);
         Emit({EventType::ProjectBought, m_state.currentPlayer, node, command.project, cost});
@@ -248,7 +274,7 @@ namespace LostHeritage {
     std::string Match::Handle(const EndInvest&) {
         if(m_state.phase != Phase::AwaitInvest)
             return "the player is not investing now";
-        Go(Phase::TurnEnd);
+        Go(Phase::ShadowTurn);
         return {};
     }
 
@@ -323,51 +349,270 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     bool Match::CanBuy(u32 heritage, u32 project) const {
         const auto& projects = m_data->heritages.Rows()[heritage].projects;
-        return project < projects.size() && m_state.owners[heritage][project] < 0 && Current().cash >= projects[project].cost;
+        return project < projects.size() && m_state.owners[heritage][project] < 0 && Current().cash >= Price(heritage, project);
     }
 
     //----------------------------------------------------------------------------
-    //! 次の操作を決めます。
+    //! 手番のプレイヤーがその事業を買うときの値段を返します。
     //----------------------------------------------------------------------------
-    Command CpuAgent::Decide(const Match& match) {
-        const MatchState& state = match.State();
-        const Board&      board = match.Data().board;
+    i64 Match::Price(u32 heritage, u32 project) const {
+        return m_data->heritages.Rows()[heritage].projects[project].cost * (100 - m_state.discount) / 100;
+    }
 
-        if(state.phase == Phase::AwaitMove) {
-            if(state.StepsLeft() == 0)
-                return ConfirmMove{};
-            // 灯に最も近付ける道を選ぶ。同じ近さなら、遺産に止まれる方を取る
-            std::vector<u32> best;
-            u32              bestScore = Board::GraphType::kUnreachable;
-            for(auto& path : board.PathsExactly(state.path.front(), static_cast<u32>(state.dice))) {
-                const u32 end   = path.back();
-                const u32 score = board.Distance(end, state.torchNode) * 2 + (board.Node(end).heritage >= 0 ? 0 : 1);
-                if(score < bestScore) {
-                    bestScore = score;
-                    best      = std::move(path);
+    //----------------------------------------------------------------------------
+    //! 事業を手放したときに戻る金額を返します。
+    //----------------------------------------------------------------------------
+    i64 Match::Refund(u32 heritage, u32 project) const {
+        return m_data->heritages.Rows()[heritage].projects[project].cost * m_data->rules.sellPercent / 100;
+    }
+
+    //----------------------------------------------------------------------------
+    //! プレイヤーが持つ事業を返します。
+    //----------------------------------------------------------------------------
+    std::vector<SellProject> Match::OwnedProjects(u32 player) const {
+        std::vector<SellProject> owned;
+        for(u32 h = 0; h < m_state.owners.size(); ++h) {
+            for(u32 p = 0; p < m_state.owners[h].size(); ++p) {
+                if(m_state.owners[h][p] == static_cast<i32>(player))
+                    owned.push_back({h, p});
+            }
+        }
+        const auto& rows = m_data->heritages.Rows();
+        std::stable_sort(owned.begin(), owned.end(), [&](const SellProject& a, const SellProject& b) {
+            return rows[a.heritage].projects[a.project].cost < rows[b.heritage].projects[b.project].cost;
+        });
+        return owned;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 手番のプレイヤーがそのカードを今使えない理由を返します。
+    //----------------------------------------------------------------------------
+    std::string Match::WhyNotUse(const UseCard& command) const {
+        if(m_state.phase != Phase::AwaitAction)
+            return "cards cannot be used now";
+        if(m_state.cardUsed)
+            return "a card has already been used this turn";
+        if(command.slot >= Current().cards.size())
+            return "the card does not exist";
+        const CardData& card = m_data->cards.Rows()[Current().cards[command.slot]];
+        if(card.effect == CardEffect::Banish && m_state.shadowPlayer != static_cast<i32>(m_state.currentPlayer))
+            return "the shadow is not on the player";
+        if(card.TargetsPlayer() && (command.target >= m_state.players.size() || command.target == m_state.currentPlayer))
+            return "the target must be another player";
+        if(card.effect == CardEffect::Choose && (command.target < 1 || command.target > static_cast<u32>(m_data->rules.diceSides)))
+            return "the number is not on the dice";
+        return {};
+    }
+
+    //----------------------------------------------------------------------------
+    //! 手番のプレイヤーが、対象を選べばそのカードを今使えるかを返します。
+    //----------------------------------------------------------------------------
+    bool Match::CanUse(u32 slot) const {
+        // 自分以外の誰か、または出目の 1。どの対象でも、使えるかどうかは同じ
+        const bool choose = slot < Current().cards.size() && m_data->cards.Rows()[Current().cards[slot]].effect == CardEffect::Choose;
+        return WhyNotUse({slot, choose ? 1u : (m_state.currentPlayer == 0 ? 1u : 0u)}).empty();
+    }
+
+    //----------------------------------------------------------------------------
+    //! 手札のカードを使います。
+    //----------------------------------------------------------------------------
+    std::string Match::Handle(const UseCard& command) {
+        if(std::string reason = WhyNotUse(command); !reason.empty())
+            return reason;
+        const u32       index = Player().cards[command.slot];
+        const CardData& card  = m_data->cards.Rows()[index];
+        Player().cards.erase(Player().cards.begin() + command.slot);
+        m_state.cardUsed = true;
+        Emit({EventType::CardUsed, m_state.currentPlayer, Player().node, index, command.target});
+
+        switch(card.effect) {
+            case CardEffect::Dice: m_state.diceCount = static_cast<i32>(card.amount); break;
+            case CardEffect::Choose: m_state.fixedDice = static_cast<i32>(command.target); break;
+            case CardEffect::Warp: {
+                // 今いる遺産は除く
+                const u32 count = static_cast<u32>(m_state.owners.size());
+                const u32 here  = Player().node;
+                u32       next  = m_state.random.NextIndex(here < count ? count - 1 : count);
+                if(next >= here)
+                    ++next;
+                Player().node = next;
+                Emit({EventType::Teleported, m_state.currentPlayer, next});
+                Go(Phase::Landing);
+                break;
+            }
+            case CardEffect::Swap: {
+                PlayerState& other = m_state.players[command.target];
+                std::swap(Player().node, other.node);
+                Emit({EventType::Teleported, m_state.currentPlayer, Player().node});
+                Emit({EventType::Teleported, command.target, other.node});
+                break;
+            }
+            case CardEffect::Cash: ChangeCash(EventType::CashGiven, m_state.currentPlayer, Scale(card.amount * m_state.year)); break;
+            case CardEffect::Discount: m_state.discount = static_cast<i32>(card.amount); break;
+            case CardEffect::Banish:
+                m_state.shadowPlayer = static_cast<i32>(command.target);
+                Emit({EventType::ShadowMoved, command.target});
+                break;
+            case CardEffect::Slow: m_state.players[command.target].slowed = true; break;
+        }
+        return {};
+    }
+
+    //----------------------------------------------------------------------------
+    //! 事業を手放します。
+    //----------------------------------------------------------------------------
+    std::string Match::Handle(const SellProject& command) {
+        if(m_state.phase != Phase::AwaitSell)
+            return "projects cannot be sold now";
+        if(command.heritage >= m_state.owners.size() || command.project >= m_state.owners[command.heritage].size()
+           || m_state.owners[command.heritage][command.project] != static_cast<i32>(m_state.currentPlayer))
+            return "the player does not own the project";
+        m_state.owners[command.heritage][command.project] = -1;
+        const i64 refund = Refund(command.heritage, command.project);
+        Player().cash += refund;
+        Emit({EventType::ProjectSold, m_state.currentPlayer, command.heritage, command.project, refund});
+        // 入り直すと、負債が無くなったときに手番が終わる
+        Go(Phase::AwaitSell);
+        return {};
+    }
+
+    //----------------------------------------------------------------------------
+    //! 所持金を変え、起きたこととして記録します。
+    //----------------------------------------------------------------------------
+    void Match::ChangeCash(EventType type, u32 player, i64 amount) {
+        m_state.players[player].cash += amount;
+        Emit({type, player, m_state.players[player].node, 0, amount});
+    }
+
+    //----------------------------------------------------------------------------
+    //! カードを1枚引きます。
+    //----------------------------------------------------------------------------
+    void Match::DrawCard(u32 player) {
+        auto& hand = m_state.players[player].cards;
+        if(hand.size() >= static_cast<std::size_t>(std::max(m_data->rules.handLimit, 0))) {
+            Emit({EventType::HandFull, player});
+            return;
+        }
+        std::vector<i32> weights;
+        for(const CardData& card : m_data->cards.Rows()) weights.push_back(card.weight);
+        hand.push_back(m_state.random.NextWeighted(weights));
+        Emit({EventType::CardDrawn, player, m_state.players[player].node, hand.back()});
+    }
+
+    //----------------------------------------------------------------------------
+    //! 影が灯から最も遠い人に憑きます。
+    //----------------------------------------------------------------------------
+    void Match::AttachShadow() {
+        // 同じ遠さなら、次に手番が来る人
+        const u32 count    = static_cast<u32>(m_state.players.size());
+        u32       farthest = m_state.currentPlayer;
+        for(u32 i = 1; i < count; ++i) {
+            const u32 player = (m_state.currentPlayer + i) % count;
+            if(farthest == m_state.currentPlayer
+               || m_data->board.Distance(m_state.players[player].node, m_state.torchNode)
+                      > m_data->board.Distance(m_state.players[farthest].node, m_state.torchNode))
+                farthest = player;
+        }
+        if(farthest == m_state.currentPlayer || m_state.shadowPlayer == static_cast<i32>(farthest))
+            return;
+        m_state.shadowPlayer = static_cast<i32>(farthest);
+        Emit({EventType::ShadowMoved, farthest});
+    }
+
+    //----------------------------------------------------------------------------
+    //! 影が通り道の人に移ります。
+    //----------------------------------------------------------------------------
+    void Match::PassShadow() {
+        if(m_state.shadowPlayer != static_cast<i32>(m_state.currentPlayer))
+            return;
+        for(std::size_t step = m_state.path.size(); step-- > 1;) {
+            for(u32 i = 0; i < m_state.players.size(); ++i) {
+                if(i == m_state.currentPlayer || m_state.players[i].node != m_state.path[step])
+                    continue;
+                m_state.shadowPlayer = static_cast<i32>(i);
+                Emit({EventType::ShadowMoved, i});
+                return;
+            }
+        }
+    }
+
+    //----------------------------------------------------------------------------
+    //! 影がいたずらをします。
+    //----------------------------------------------------------------------------
+    void Match::ShadowMischief() {
+        const RuleSettings& rules = m_data->rules;
+        const u32           player = m_state.currentPlayer;
+        const auto          owned = OwnedProjects(player);
+        const u32           kind  = m_state.random.NextWeighted(
+            std::vector<i32>{rules.shadowTaxWeight, owned.empty() ? 0 : rules.shadowWeatherWeight, rules.shadowIdleWeight});
+        if(kind == 0) {
+            const i64 tax = m_state.random.NextInt(static_cast<i32>(rules.shadowTaxMin), static_cast<i32>(rules.shadowTaxMax));
+            ChangeCash(EventType::ShadowTook, player, -Scale(tax * m_state.year));
+        } else if(kind == 1) {
+            // 風化するのは、いちばん小さな事業
+            m_state.owners[owned.front().heritage][owned.front().project] = -1;
+            Emit({EventType::ShadowWeathered, player, owned.front().heritage, owned.front().project});
+        } else {
+            Emit({EventType::ShadowIdled, player});
+        }
+    }
+
+    //----------------------------------------------------------------------------
+    //! 世界の出来事を起こします。
+    //----------------------------------------------------------------------------
+    void Match::StartWorldEvent() {
+        std::vector<i32> weights;
+        for(const WorldEventData& event : m_data->events.Rows()) weights.push_back(event.weight);
+        const u32             index = m_state.random.NextWeighted(weights);
+        const WorldEventData& event = m_data->events.Rows()[index];
+        const u32             count = static_cast<u32>(m_state.players.size());
+
+        // 地域の出来事は、誰かが投資している地域から選ぶ
+        std::vector<i64> invested;
+        i64              region = -1;
+        if(event.effect == WorldEffect::RegionBonus || event.effect == WorldEffect::RegionLoss) {
+            std::vector<std::vector<i64>> byRegion(m_data->regions.size(), std::vector<i64>(count, 0));
+            std::vector<i32>              chances(m_data->regions.size(), 0);
+            for(u32 player = 0; player < count; ++player) {
+                for(const SellProject& owned : OwnedProjects(player)) {
+                    const HeritageData& heritage = m_data->heritages.Rows()[owned.heritage];
+                    const auto          r = std::find(m_data->regions.begin(), m_data->regions.end(), heritage.region) - m_data->regions.begin();
+                    byRegion[r][player] += heritage.projects[owned.project].cost;
+                    chances[r] = 1;
                 }
             }
-            // 同じ計算を毎歩やり直すので、ここまでの道は必ず best の前半と一致する（人から引き継いだ場合だけずれる）
-            if(!std::equal(state.path.begin(), state.path.end(), best.begin()))
-                return StepBack{};
-            return StepTo{best[state.path.size()]};
+            if(std::find(chances.begin(), chances.end(), 1) == chances.end())
+                return;
+            region   = m_state.random.NextWeighted(chances);
+            invested = byRegion[static_cast<std::size_t>(region)];
         }
 
-        if(state.phase == Phase::AwaitInvest) {
-            const u32   heritage = static_cast<u32>(match.CurrentHeritage());
-            const auto& projects = match.Data().heritages.Rows()[heritage].projects;
-            i32         best     = -1;
-            for(u32 i = 0; i < projects.size(); ++i) {
-                const bool affordable = match.CanBuy(heritage, i) && projects[i].cost <= match.Current().cash / 2;
-                if(affordable && (best < 0 || projects[i].yieldPercent > projects[best].yieldPercent))
-                    best = static_cast<i32>(i);
+        Emit({EventType::WorldEvent, 0, 0, index, region});
+        switch(event.effect) {
+            case WorldEffect::CashAll:
+                for(u32 i = 0; i < count; ++i) ChangeCash(EventType::CashGiven, i, Scale(event.amount * m_state.year));
+                break;
+            case WorldEffect::CashLast: {
+                u32 last = 0;
+                for(u32 i = 1; i < count; ++i) {
+                    if(TotalAssets(i) < TotalAssets(last))
+                        last = i;
+                }
+                ChangeCash(EventType::CashGiven, last, Scale(event.amount * m_state.year));
+                break;
             }
-            if(best >= 0)
-                return BuyProject{static_cast<u32>(best)};
-            return EndInvest{};
+            case WorldEffect::RegionBonus:
+            case WorldEffect::RegionLoss:
+                for(u32 i = 0; i < count; ++i) {
+                    if(const i64 amount = invested[i] * event.amount / 100; amount > 0)
+                        ChangeCash(EventType::CashGiven, i, event.effect == WorldEffect::RegionBonus ? amount : -amount);
+                }
+                break;
+            case WorldEffect::TorchMoves: MoveTorch(); break;
+            case WorldEffect::CardAll:
+                for(u32 i = 0; i < count; ++i) DrawCard(i);
+                break;
         }
-
-        return RollDice{};
     }
 
 }    // namespace LostHeritage

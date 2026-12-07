@@ -27,6 +27,8 @@ namespace LostHeritage {
         Arrival,           // 灯に着いた
         AwaitInvest,       // 【待ち】修復に投資する
         SpaceEffect,       // マスの効果
+        ShadowTurn,        // 忘却の影のいたずら
+        AwaitSell,         // 【待ち】負債を返すために事業を手放す
         TurnEnd,           // 手番の終わり
         MonthEnd,          // 全員の手番が済んだ
         YearSettlement,    // 年末決算
@@ -50,8 +52,19 @@ namespace LostHeritage {
     //! 投資を終える操作です。
     struct EndInvest {};
 
+    //! 手札のカードを使う操作です（サイコロを振る前に、1つの手番で1枚まで）。
+    struct UseCard {
+        u32 slot;          // 手札の何枚目か
+        u32 target = 0;    // 対象（相手を選ぶカードならプレイヤーの番号、出目を選ぶカードなら出目）
+    };
+    //! 事業を手放す操作です。
+    struct SellProject {
+        u32 heritage;    // 遺産の番号
+        u32 project;     // 事業の番号
+    };
+
     //! プレイヤーの操作です。
-    using Command = std::variant<RollDice, StepTo, StepBack, ConfirmMove, BuyProject, EndInvest>;
+    using Command = std::variant<RollDice, StepTo, StepBack, ConfirmMove, BuyProject, EndInvest, UseCard, SellProject>;
 
     //! 起きたことの種類です。
     enum class EventType {
@@ -63,6 +76,17 @@ namespace LostHeritage {
         TorchMoved,        // 灯が移った（node: 新しい灯のマス）
         ProjectBought,     // 事業を買った（node: 遺産のマス、index: 事業の番号、amount: 費用）
         SoleRestored,      // 1人で全事業をそろえた（node: 遺産のマス）
+        CardDrawn,         // カードを引いた（index: カードの番号）
+        HandFull,          // 手札がいっぱいで引けなかった
+        CardUsed,          // カードを使った（index: カードの番号、amount: 対象）
+        CashGiven,         // カードや出来事で所持金が変わった（amount: 増減）
+        Teleported,        // マスをたどらずに移った（node: 今のマス）
+        ShadowMoved,       // 忘却の影が憑いた（player: 憑かれた人）
+        ShadowTook,        // 影が金を奪った（amount: 増減）
+        ShadowWeathered,   // 影が事業を風化させた（node: 遺産のマス、index: 事業の番号）
+        ShadowIdled,       // 影は何もしなかった
+        ProjectSold,       // 事業を手放した（node: 遺産のマス、index: 事業の番号、amount: 戻った金額）
+        WorldEvent,        // 世界の出来事（index: 出来事の番号、amount: 地域の番号。地域が関わらなければ -1）
         MonthStarted,      // 月が変わった
         YearSettled,       // 年末決算（amount: 収益。プレイヤーごとに1つ）
         MatchEnded,        // 試合が終わった
@@ -77,12 +101,24 @@ namespace LostHeritage {
         i64       amount = 0;    // 種類ごとの量
     };
 
+    //! CPU の性格です。
+    enum class CpuStyle {
+        Balanced,     // 旅人。ほどほどに何でもする
+        Explorer,     // 探検家。ひたすら灯を追う
+        Investor,     // 篤志家。修復に惜しみなく使う
+        Trickster,    // 策士。カードを集めて邪魔をする
+    };
+
     //! プレイヤー1人の状態です。
     struct PlayerState {
         std::string name;             // 名前
         bool        isCpu = false;    // CPU か
         i64         cash  = 0;        // 所持金（万。負にもなる）
         u32         node  = 0;        // 止まっているマス
+        CpuStyle    style = CpuStyle::Balanced;    // CPU の性格
+
+        std::vector<u32> cards;             // 手札（カードの番号）
+        bool             slowed = false;    // 次のサイコロの目が半分までになるか
     };
 
     //! 試合の状態です。ここにある値だけで、試合の続きを再現できます。
@@ -97,6 +133,11 @@ namespace LostHeritage {
         i32                           totalYears    = 3;           // 試合の年数
         i32                           month         = 1;           // 今の月（1〜12）
         i32                           dice          = 0;           // サイコロの出目
+        i32                           shadowPlayer  = -1;          // 忘却の影に憑かれた人（いなければ -1）
+        bool                          cardUsed      = false;       // この手番でカードを使ったか
+        i32                           diceCount     = 1;           // この手番で振るサイコロの数
+        i32                           fixedDice     = 0;           // カードで選んだ出目（0 なら選んでいない）
+        i32                           discount      = 0;           // この手番の修復の割引（百分率）
         std::vector<u32>              path;                        // この手番で通ったマス（先頭は出発したマス）
 
         //! 残りの歩数を返します。
@@ -115,6 +156,7 @@ namespace LostHeritage {
     struct PlayerSetup {
         std::string name;             // 名前
         bool        isCpu = false;    // CPU か
+        CpuStyle    style = CpuStyle::Balanced;    // CPU の性格
     };
 
     //! 1試合を進めます。
@@ -177,6 +219,33 @@ namespace LostHeritage {
         //! @return 収益（万）
         [[nodiscard]] i64 YearlyIncome(u32 player) const;
 
+        //! 手番のプレイヤーがその事業を買うときの値段を返します。
+        //! @param  [in] heritage 遺産の番号
+        //! @param  [in] project  事業の番号
+        //! @return 値段（万）
+        [[nodiscard]] i64 Price(u32 heritage, u32 project) const;
+
+        //! 事業を手放したときに戻る金額を返します。
+        //! @param  [in] heritage 遺産の番号
+        //! @param  [in] project  事業の番号
+        //! @return 金額（万）
+        [[nodiscard]] i64 Refund(u32 heritage, u32 project) const;
+
+        //! プレイヤーが持つ事業を返します。
+        //! @param  [in] player プレイヤーの番号
+        //! @return 事業の並び（費用の小さい順）
+        [[nodiscard]] std::vector<SellProject> OwnedProjects(u32 player) const;
+
+        //! 手番のプレイヤーがそのカードを今使えない理由を返します。
+        //! @param  [in] command 使い方
+        //! @return 理由（使えるなら空）
+        [[nodiscard]] std::string WhyNotUse(const UseCard& command) const;
+
+        //! 手番のプレイヤーが、対象を選べばそのカードを今使えるかを返します。
+        //! @param  [in] slot 手札の何枚目か
+        //! @return 使えるなら true。
+        [[nodiscard]] bool CanUse(u32 slot) const;
+
         //! 手番のプレイヤーが今その事業を買えるかを返します。
         //! @param  [in] heritage 遺産の番号
         //! @param  [in] project  事業の番号
@@ -198,6 +267,8 @@ namespace LostHeritage {
         std::string Handle(const ConfirmMove& command);
         std::string Handle(const BuyProject& command);
         std::string Handle(const EndInvest& command);
+        std::string Handle(const UseCard& command);
+        std::string Handle(const SellProject& command);
 
         //! 次の段階を予約します。
         //! @param  [in] phase 段階
@@ -218,6 +289,28 @@ namespace LostHeritage {
         //! 灯を別の遺産へ移します。
         void MoveTorch();
 
+        //! 所持金を変え、起きたこととして記録します。
+        //! @param  [in] type   起きたことの種類
+        //! @param  [in] player プレイヤーの番号
+        //! @param  [in] amount 増減（万）
+        void ChangeCash(EventType type, u32 player, i64 amount);
+
+        //! カードを1枚引きます。
+        //! @param  [in] player プレイヤーの番号
+        void DrawCard(u32 player);
+
+        //! 影が灯から最も遠い人に憑きます。
+        void AttachShadow();
+
+        //! 影が通り道の人に移ります。
+        void PassShadow();
+
+        //! 影がいたずらをします。
+        void ShadowMischief();
+
+        //! 世界の出来事を起こします。
+        void StartWorldEvent();
+
         //! 手番のプレイヤーを返します。
         //! @return プレイヤー
         PlayerState& Player() { return m_state.players[m_state.currentPlayer]; }
@@ -227,26 +320,6 @@ namespace LostHeritage {
         Machine                m_machine;          // 段階の切り替え
         std::vector<GameEvent> m_events;           // 今の操作で起きたこと
         std::vector<GameEvent> m_openingEvents;    // 試合の始まりに起きたこと
-    };
-
-    //! 操作を決める人です。
-    class IPlayerAgent {
-    public:
-        virtual ~IPlayerAgent() = default;
-
-        //! 次の操作を決めます。
-        //! @param  [in] match 試合（入力待ちの段階で呼ぶ）
-        //! @return 操作
-        virtual Command Decide(const Match& match) = 0;
-    };
-
-    //! 灯を目指し、資金の半分までで収益率の高い事業を買う CPU です。
-    class CpuAgent final : public IPlayerAgent {
-    public:
-        //! 次の操作を決めます。
-        //! @param  [in] match 試合（入力待ちの段階で呼ぶ）
-        //! @return 操作
-        Command Decide(const Match& match) override;
     };
 
 }    // namespace LostHeritage

@@ -27,6 +27,10 @@ namespace LostHeritage::Landmarks {
     //! @return 形（足元が原点）
     Tsukino::GraphicsCommon::MeshData BuildPawn();
 
+    //! 忘却の影の形を作ります。
+    //! @return 形（足元が原点）
+    Tsukino::GraphicsCommon::MeshData BuildShadow();
+
     //! マスの形を作ります。
     //! @param  [in] radius 半径
     //! @return 形（足元が原点）
