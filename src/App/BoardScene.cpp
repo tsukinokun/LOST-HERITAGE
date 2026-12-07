@@ -1770,6 +1770,9 @@ namespace LostHeritage {
         const auto&          lens     = registry.GetComponent<CameraComponent>(m_camera);
         const hlslpp::float2 screen(static_cast<float>(context.window->GetWidth()), static_cast<float>(context.window->GetHeight()));
 
+        // 成績の本を読んでいる間は、地名を出さない
+        const bool ledger = m_ledger.IsOpen() && !context.inputSystem->IsKeyDown(KeyCode::Tab);
+
         // 灯と進む先を先頭に、あとは番号順に場所を取る
         std::vector<u32> order = {m_shownTorch};
         const auto       isTarget = [&](u32 node) { return IsReachable(node) || WayTo(node); };
@@ -1800,7 +1803,10 @@ namespace LostHeritage {
             const float edge   = float(corner.x);
             const bool  inside = float(position.x) > edge && float(position.x) < 1280.0f - edge;
             const Box   box{inside ? std::clamp(float(position.x), edge + margin, std::max(edge + margin, 1280.0f - edge - margin)) : float(position.x), float(position.y), m_labelWidths[i]};
-            if(!visible || !inside || box.y < float(corner.y) || box.y > 720.0f - float(corner.y) || std::any_of(placed.begin(), placed.end(), [&](const Box& other) {
+            // 紙の隙間から、切れた名前を覗かせない
+            const float fromLeft = box.x - edge - box.halfWidth, fromTop = box.y - float(corner.y);
+            const bool  covered  = ledger || (m_zoom < 0.4f && fromTop < 480.0f && fromLeft < (fromTop < 190.0f ? 320.0f : 235.0f));
+            if(!visible || !inside || covered || box.y < float(corner.y) || box.y > 720.0f - float(corner.y) || std::any_of(placed.begin(), placed.end(), [&](const Box& other) {
                    return std::abs(box.x - other.x) < box.halfWidth + other.halfWidth && std::abs(box.y - other.y) < 18.0f;
                }))
                 continue;

@@ -50,6 +50,10 @@ namespace LostHeritage {
         //! @param  [in] deltaTime 経過時間（秒）
         void Update(Tsukino::ECS::Scene& scene, bool hidden, float deltaTime);
 
+        //! 開いているかを返します。
+        //! @return 開いていれば true
+        [[nodiscard]] bool IsOpen() const noexcept { return !m_parts.empty(); }
+
     private:
         using Entity = Tsukino::ECS::Entity;
 
