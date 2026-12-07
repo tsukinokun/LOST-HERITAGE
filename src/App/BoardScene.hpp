@@ -1,18 +1,21 @@
 //----------------------------------------------------------------------------
 //! @file   BoardScene.hpp
-//! @brief  盤面のシーン（仮の見た目）
+//! @brief  盤面のシーン
 //! @detail 試合（Match）に操作を渡し、返ってきた出来事を順に演出として見せます。
 //----------------------------------------------------------------------------
 #pragma once
+#include "App/WorldMap.hpp"
 #include "Rules/Match.hpp"
 
 #include <Tsukino/Core/ECS/Entity/Entity.hpp>
 #include <Tsukino/Core/Time/Sequencer.hpp>
+#include <Tsukino/Engine/Asset/AssetHandle.hpp>
 #include <Tsukino/EngineIntegration/Scene/GameSceneBase.hpp>
 
 #include <hlsl++.h>
 
 #include <memory>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -56,11 +59,31 @@ namespace LostHeritage {
         //! 画面の UI を置きます。
         void CreateHud();
 
-        //! 2点を結ぶ航路の線を置きます。地図の端をまたぐときは、両端に分けて置きます。
-        //! @param  [in] a    始点
-        //! @param  [in] b    終点
-        //! @param  [in] kind 航路の種類
-        void CreateRouteLine(const hlslpp::float3& a, const hlslpp::float3& b, RouteKind kind);
+        //! 遺産の建物・木立・明かりを置きます。
+        void CreateLandmarks();
+
+        //! 航路の線を置きます。地図の端をまたぐ線は、両端に分けて置きます。
+        void CreateRoutes();
+
+        //! 遺産の見た目を、修復度に近づけます。
+        //! @param  [in] deltaTime 経過時間（秒）
+        void AnimateRestoration(float deltaTime);
+
+        //! カメラを動かします。
+        //! @param  [in] deltaTime 経過時間（秒）
+        void AnimateCamera(float deltaTime);
+
+        //! 遺産の名前を置きます。重なる名前は、大事な方だけを見せます。
+        void PlaceLabels();
+
+        //! 光の粒を撒きます。
+        //! @param  [in] position 位置
+        //! @param  [in] count    粒の数
+        void Sparkle(const hlslpp::float3& position, int count);
+
+        //! 世界全体の修復度を返します。
+        //! @return 修復度（0〜100）
+        [[nodiscard]] i32 WorldRestoration() const;
 
         //! 操作を試合に渡し、起きたことの演出を予約します。
         //! @param  [in] command 操作
@@ -117,6 +140,20 @@ namespace LostHeritage {
         CpuAgent                 m_cpu;          // CPU
         Tsukino::Core::Sequencer m_sequencer;    // 演出の段取り
 
+        //! 遺産1つの見た目です。
+        struct LandmarkView {
+            Entity building{};       // 建物
+            Entity grove{};          // 木立
+            Entity light{};          // 色を戻す範囲と、明かり
+            float  target = 0.0f;    // 修復度（0〜1）
+            float  shown  = 0.0f;    // 今見せている修復度（0〜1）
+        };
+
+        WorldMap                    m_world;            // 地図
+        std::vector<LandmarkView>   m_landmarks;        // 遺産の見た目（遺産の番号順）
+        Entity                      m_beam{};           // 灯の光の柱
+        Tsukino::Asset::AssetHandle m_glow{};           // 光の粒の絵
+        std::mt19937                m_sparkleRandom;    // 光の粒のばらつき（試合の結果には関わらない）
         std::vector<hlslpp::float3> m_nodePositions;    // マスの位置
         std::vector<Entity>         m_nodes;            // マス
         std::vector<Entity>         m_pawns;            // コマ
@@ -127,12 +164,20 @@ namespace LostHeritage {
         Entity                      m_camera{};                 // カメラ
         hlslpp::float3              m_focus{0.0f, 0.0f, 0.0f};  // カメラが見ている位置
         float                       m_zoom = 0.0f;              // 0 で手番のコマ、1 で世界全体
+        float                       m_close = 0.0f;             // 1 で遺産に寄る
+        i32                         m_lookNode = -1;            // カメラが見に行くマス（-1 なら手番のコマ）
         float                       m_time = 0.0f;              // 経過時間
+        float                       m_diceTime = -1.0f;         // サイコロが転がる残り時間（負なら転がっていない）
+        i64                         m_diceValue = 0;            // サイコロの出目
 
+        Entity              m_statusPanel{};     // プレイヤーの一覧
         Entity              m_calendarText{};    // 年月
         std::vector<Entity> m_playerTexts;       // プレイヤーの所持金
         Entity              m_messageText{};     // 起きたこと
         Entity              m_guideText{};       // 操作の案内
+        Entity              m_worldText{};       // 世界の修復度
+        Entity              m_worldBar{};        // 世界の修復度の棒
+        Entity              m_diceText{};        // サイコロの目
         std::vector<Entity> m_labels;            // 遺産の名前
         std::vector<Entity> m_investPanel;       // 投資の画面の部品
         std::vector<Entity> m_investButtons;     // 事業ごとのボタン
