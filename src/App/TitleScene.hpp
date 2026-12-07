@@ -4,9 +4,11 @@
 //----------------------------------------------------------------------------
 #pragma once
 #include "App/ChoicePanel.hpp"
+#include "App/JournalView.hpp"
+#include "App/JourneyView.hpp"
 #include "App/PageTurn.hpp"
 #include "App/Sound.hpp"
-#include "App/WorldMap.hpp"
+#include "App/Atlas.hpp"
 #include "Rules/GameData.hpp"
 
 #include <Tsukino/EngineIntegration/Scene/GameSceneBase.hpp>
@@ -44,7 +46,10 @@ namespace LostHeritage {
         void ShowConfirm();
 
         GameData                          m_data;                       // マスターデータ（記録が読めるかの確認と、地図の飾りに使う）
-        WorldMap                          m_world;                      // 地図
+        Atlas                             m_world;                      // 地図
+        Journal                           m_journal;                    // 旅の記録帳
+        JournalView                       m_journalView;                // 記録帳の画面
+        JourneyView                       m_journeyView;                // 旅先と旅の長さを選ぶ画面
         ChoicePanel                       m_menu;                       // メニュー
         Sound                             m_sound;                      // 音
         PageTurn                          m_turn;                       // 場面の切り替え
@@ -57,6 +62,7 @@ namespace LostHeritage {
         int                               m_humans = 1;                 // 人の数
         int                               m_years  = 3;                 // 年数
         std::string                       m_map    = "east_asia";       // 旅先の地図の id
+        std::string                       m_mapName = "東アジア";       // 旅先の地図の名前
         int                               m_volume = 80;                // 音量
         float                             m_time   = 0.0f;              // 経過時間
     };

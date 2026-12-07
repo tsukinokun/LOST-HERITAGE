@@ -7,6 +7,7 @@
 #include <Tsukino/Core/Math/Color.hpp>
 #include <Tsukino/GraphicsCommon/Mesh/MeshBuilder.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <unordered_map>
@@ -598,18 +599,231 @@ namespace LostHeritage::Landmarks {
                     Cone(m, -0.8f, 0, 0, 0.65f, 0, 1.2f, 5);
                     Cone(m, 0.8f, 0, -0.1f, 0.7f, 0, 1.4f, 7);
                 }}},
+                {"town", {FromSrgb8(206, 150, 112), [](MeshBuilder& m) {
+                    for(int i = 0; i < 9; ++i) Hall(m, -0.85f + (i % 3) * 0.8f + (i / 3) * 0.1f, 0, 0.75f - (i / 3) * 0.62f, 0.55f, 0.35f + (i * 5 % 4) * 0.12f, 0.42f);
+                    Block(m, -0.05f, 0, 0.2f, 0.34f, 1.3f, 0.34f);
+                    Cone(m, -0.05f, 1.3f, 0.2f, 0.24f, 0, 0.6f, 4);
+                }}},
+                {"cathedral", {FromSrgb8(214, 206, 190), [](MeshBuilder& m) {
+                    Block(m, 0, 0, 0.45f, 0.75f, 0.85f, 1.5f);
+                    Gable(m, 0.85f, 0.85f, 0.45f, 1.5f);
+                    Block(m, 0, 0, 0.6f, 1.7f, 0.7f, 0.45f);
+                    for(float x : {-0.45f, 0.45f}) {
+                        Block(m, x, 0, -0.35f, 0.42f, 1.2f, 0.42f);
+                        Cone(m, x, 1.2f, -0.35f, 0.24f, 0, 0.9f, 8);
+                        for(int i = 0; i < 4; ++i) Block(m, x * 1.35f, 0, 0.0f + i * 0.35f, 0.1f, 0.6f, 0.1f);
+                    }
+                    Cone(m, 0, 0.9f, 0.6f, 0.12f, 0, 1.0f, 8);
+                }}},
+                {"abbey", {FromSrgb8(196, 176, 148), [](MeshBuilder& m) {
+                    for(float z : {-0.6f, 0.75f}) Block(m, 0, 0, z, 1.9f, 0.42f, 0.35f);
+                    for(float x : {-0.8f, 0.8f}) Block(m, x, 0, 0.1f, 0.35f, 0.42f, 1.5f);
+                    Roof(m, 0, 0.42f, -0.6f, 2.0f, 0.5f, 0.2f, 1.6f);
+                    Hall(m, 0, 0, 0.75f, 1.7f, 0.65f, 0.5f);
+                    Block(m, 0.7f, 0, 0.75f, 0.4f, 1.35f, 0.4f);
+                    Cone(m, 0.7f, 1.35f, 0.75f, 0.26f, 0, 0.45f, 4);
+                }}},
+                {"fortress", {FromSrgb8(170, 154, 130), [](MeshBuilder& m) {
+                    Cone(m, 0, 0, 0.1f, 1.15f, 1.0f, 0.25f, 7);
+                    for(int i = 0; i < 5; ++i) {
+                        const float a = i / 5.0f * 2 * kPi + 0.3f;
+                        Cone(m, std::cos(a) * 0.9f, 0.1f, 0.1f + std::sin(a) * 0.75f, 0.22f, 0.2f, 0.9f, 10);
+                        Cone(m, std::cos(a) * 0.9f, 1.0f, 0.1f + std::sin(a) * 0.75f, 0.27f, 0.27f, 0.14f, 10);
+                    }
+                    m.AddLathe(float3(0, 0.2f, 0.1f), {float2(0.88f, 0), float2(0.85f, 0.5f), float2(0.74f, 0.5f), float2(0.74f, 0)}, 10);
+                    Block(m, 0.1f, 0.2f, 0.2f, 0.5f, 1.3f, 0.5f);
+                    for(int i = 0; i < 4; ++i) Block(m, 0.1f + ((i & 1) ? 0.2f : -0.2f), 1.5f, 0.2f + ((i & 2) ? 0.2f : -0.2f), 0.12f, 0.15f, 0.12f);
+                }}},
+                {"chateau", {FromSrgb8(230, 214, 188), [](MeshBuilder& m) {
+                    Hall(m, 0, 0, 0.4f, 1.6f, 0.6f, 0.5f);
+                    Hall(m, 0, 0.1f, 0.35f, 0.6f, 0.75f, 0.6f);
+                    for(float x : {-0.9f, 0.9f}) {
+                        Cone(m, x, 0, 0.35f, 0.26f, 0.26f, 0.8f, 10);
+                        Cone(m, x, 0.8f, 0.35f, 0.32f, 0, 0.6f, 10);
+                        for(int i = 0; i < 3; ++i) Dome(m, x * 0.75f, 0, -0.9f + i * 0.35f, 0.13f, 0.24f);
+                    }
+                    m.AddLathe(float3(0, 0, -0.55f), {float2(0.4f, 0), float2(0.4f, 0.1f), float2(0.33f, 0.06f), float2(0.05f, 0.06f), float2(0.03f, 0.4f), float2(0, 0.4f)}, 14);
+                }}},
+                {"medina", {FromSrgb8(210, 168, 120), [](MeshBuilder& m) {
+                    for(int i = 0; i < 12; ++i) {
+                        const float h = 0.3f + (i * 7 % 5) * 0.12f;
+                        Block(m, -0.9f + (i % 4) * 0.6f, 0, 0.7f - (i / 4) * 0.6f, 0.52f, h, 0.5f);
+                        if(i % 3 == 1) Dome(m, -0.9f + (i % 4) * 0.6f, h, 0.7f - (i / 4) * 0.6f, 0.2f, 0.18f);
+                    }
+                    Block(m, 0.35f, 0, 0.3f, 0.3f, 1.5f, 0.3f);
+                    Block(m, 0.35f, 1.5f, 0.3f, 0.18f, 0.25f, 0.18f);
+                }}},
+                {"mosque", {FromSrgb8(92, 152, 168), [](MeshBuilder& m) {
+                    Block(m, 0, 0, 0.3f, 1.3f, 0.6f, 1.1f);
+                    Block(m, 0, 0, -0.3f, 0.6f, 0.85f, 0.15f);
+                    Cone(m, 0, 0.6f, 0.35f, 0.45f, 0.45f, 0.2f, 16);
+                    Dome(m, 0, 0.8f, 0.35f, 0.5f, 0.55f);
+                    for(float x : {-0.5f, 0.5f}) Dome(m, x, 0.6f, 0.0f, 0.17f, 0.2f);
+                    for(float x : {-0.95f, 0.95f}) {
+                        Cone(m, x, 0, -0.1f, 0.12f, 0.09f, 1.4f, 10);
+                        Cone(m, x, 1.1f, -0.1f, 0.17f, 0.17f, 0.07f, 10);
+                        Cone(m, x, 1.4f, -0.1f, 0.1f, 0, 0.35f, 10);
+                    }
+                }}},
+                {"columns", {FromSrgb8(226, 208, 176), [](MeshBuilder& m) {
+                    Block(m, 0, 0, 0.3f, 2.1f, 0.12f, 1.0f);
+                    Block(m, 0, 0.12f, 0.3f, 1.9f, 0.1f, 0.8f);
+                    for(int i = 0; i < 5; ++i) Cone(m, -0.8f + i * 0.4f, 0.22f, 0.0f, 0.1f, 0.08f, i == 3 ? 0.5f : 1.0f, 10);
+                    for(int i = 0; i < 3; ++i) Cone(m, -0.8f + i * 0.4f, 0.22f, 0.6f, 0.1f, 0.08f, 1.0f, 10);
+                    Block(m, -0.4f, 1.22f, 0.0f, 1.1f, 0.14f, 0.22f);
+                    Block(m, 0.5f, 0, -0.7f, 0.22f, 0.22f, 0.22f);
+                    Cone(m, 1.0f, 0, -0.75f, 0.1f, 0.1f, 0.3f, 10);
+                }}},
+                {"vineyard", {FromSrgb8(132, 150, 84), [](MeshBuilder& m) {
+                    for(int i = 0; i < 5; ++i)
+                        for(int j = 0; j < 7; ++j) Dome(m, -1.0f + j * 0.33f, 0.04f * i, -0.8f + i * 0.35f, 0.13f, 0.28f);
+                    Hall(m, 0.4f, 0.1f, 1.0f, 0.8f, 0.4f, 0.4f);
+                    Cone(m, -0.3f, 0.1f, 1.0f, 0.2f, 0.2f, 0.7f, 10);
+                    Cone(m, -0.3f, 0.8f, 1.0f, 0.25f, 0, 0.3f, 10);
+                }}},
+                {"savanna", {FromSrgb8(178, 160, 88), [](MeshBuilder& m) {
+                    for(int i = 0; i < 3; ++i) {
+                        const float x = -0.8f + i * 0.8f, z = i == 1 ? 0.7f : 0.2f, s = i == 1 ? 1.2f : 0.85f;
+                        Cone(m, x, 0, z, 0.07f * s, 0.05f * s, 0.8f * s, 6);
+                        Cone(m, x, 0.8f * s, z, 0.25f * s, 0.65f * s, 0.16f * s, 9);
+                        Dome(m, x, 0.96f * s, z, 0.65f * s, 0.14f * s);
+                    }
+                    for(int i = 0; i < 3; ++i) {
+                        const float x = -0.5f + i * 0.5f;
+                        Block(m, x, 0.2f, -0.6f, 0.34f, 0.2f, 0.14f);
+                        for(int k = 0; k < 4; ++k) Block(m, x + ((k & 1) ? 0.13f : -0.13f), 0, -0.6f + ((k & 2) ? 0.04f : -0.04f), 0.04f, 0.2f, 0.04f);
+                        Block(m, x + 0.2f, 0.32f, -0.6f, 0.1f, 0.24f, 0.1f);
+                    }
+                }}},
+                {"modern", {FromSrgb8(222, 222, 216), [](MeshBuilder& m) {
+                    Block(m, -0.5f, 0, 0.4f, 0.8f, 1.3f, 0.6f);
+                    Block(m, 0.35f, 0.35f, 0.2f, 1.4f, 0.28f, 0.8f);
+                    for(int i = 0; i < 3; ++i) Block(m, 0.0f + i * 0.45f, 0, 0.0f, 0.07f, 0.35f, 0.07f);
+                    Block(m, 0.4f, 0.63f, 0.3f, 0.7f, 0.22f, 0.5f);
+                    for(int i = 0; i < 4; ++i) Block(m, -0.5f, 0.2f + i * 0.28f, 0.09f, 0.7f, 0.12f, 0.06f);
+                    Cone(m, 1.0f, 0, -0.5f, 0.3f, 0.3f, 0.15f, 18);
+                }}},
+                {"cave", {FromSrgb8(140, 126, 108), [](MeshBuilder& m) {
+                    m.AddLathe(float3(0, 0, 0.4f), {float2(1.1f, 0), float2(1.0f, 0.5f), float2(0.6f, 1.1f), float2(0.3f, 1.3f), float2(0, 1.35f)}, 9);
+                    for(float x : {-0.42f, 0.42f}) Cone(m, x, 0, -0.65f, 0.25f, 0.14f, 0.85f, 6);
+                    Block(m, 0, 0.75f, -0.6f, 1.1f, 0.22f, 0.4f);
+                    for(int i = 0; i < 4; ++i) {
+                        Cone(m, -0.25f + i * 0.17f, 0.45f + (i & 1) * 0.1f, -0.62f, 0.01f, 0.06f, 0.35f, 5);
+                        Cone(m, -0.22f + i * 0.16f, 0, -0.75f, 0.07f, 0, 0.16f + (i & 1) * 0.1f, 5);
+                    }
+                }}},
+                {"stupa", {FromSrgb8(224, 196, 132), [](MeshBuilder& m) {
+                    for(int i = 0; i < 3; ++i) Cone(m, 0, i * 0.13f, 0.1f, 1.05f - i * 0.14f, 1.02f - i * 0.14f, 0.13f, 4);
+                    m.AddLathe(float3(0, 0.39f, 0.1f), {float2(0.7f, 0), float2(0.66f, 0.3f), float2(0.42f, 0.6f), float2(0.24f, 0.7f), float2(0.16f, 1.0f), float2(0.06f, 1.5f), float2(0, 1.75f)}, 16);
+                    for(int i = 0; i < 4; ++i) m.AddLathe(float3((i & 1) ? 0.9f : -0.9f, 0.1f, 0.1f + ((i & 2) ? 0.85f : -0.85f)), {float2(0.18f, 0), float2(0.16f, 0.15f), float2(0.05f, 0.3f), float2(0, 0.55f)}, 10);
+                }}},
+                {"stave", {FromSrgb8(120, 84, 56), [](MeshBuilder& m) {
+                    for(int i = 0; i < 3; ++i) {
+                        Block(m, 0, i * 0.5f, 0.2f, 1.3f - i * 0.35f, 0.3f, 1.4f - i * 0.4f);
+                        Gable(m, 0.3f + i * 0.5f, 1.6f - i * 0.4f, 0.4f, 1.5f - i * 0.35f);
+                    }
+                    Block(m, 0, 1.5f, 0.2f, 0.25f, 0.3f, 0.25f);
+                    Cone(m, 0, 1.75f, 0.2f, 0.2f, 0, 0.6f, 4);
+                }}},
+                {"windmill", {FromSrgb8(186, 160, 130), [](MeshBuilder& m) {
+                    Cone(m, 0, 0, 0.3f, 0.55f, 0.35f, 1.1f, 8);
+                    Dome(m, 0, 1.1f, 0.3f, 0.36f, 0.3f);
+                    for(int i = 1; i < 6; ++i) {
+                        const float r = i * 0.17f;
+                        for(int k = 0; k < 4; ++k) Block(m, ((k & 1) ? r : -r) * 0.75f, 1.12f + ((k & 2) ? r : -r) * 0.75f, -0.12f, 0.17f, 0.17f, 0.05f);
+                    }
+                    m.AddLathe(float3(-0.9f, 0, -0.4f), {float2(0.4f, 0), float2(0.4f, 0.06f), float2(0, 0.04f)}, 14);
+                }}},
+                {"bridge", {FromSrgb8(180, 170, 152), [](MeshBuilder& m) {
+                    for(int i = 0; i < 4; ++i) Block(m, -0.9f + i * 0.6f, 0, 0.1f, 0.18f, 0.8f, 0.5f);
+                    for(int i = 0; i < 13; ++i) Block(m, -1.2f + i * 0.2f, 0.62f + 0.14f * std::abs(std::sin(i * 0.5236f + 0.2f)), 0.1f, 0.2f, 0.18f, 0.46f);
+                    Block(m, 0, 0.9f, 0.1f, 2.6f, 0.14f, 0.5f);
+                    for(int i = 0; i < 7; ++i) Block(m, -1.1f + i * 0.36f, 1.04f, 0.1f, 0.1f, 0.24f, 0.4f);
+                    Block(m, 0, 1.28f, 0.1f, 2.4f, 0.08f, 0.44f);
+                }}},
+                {"rail", {FromSrgb8(150, 110, 92), [](MeshBuilder& m) {
+                    for(int i = 0; i < 5; ++i) Block(m, -1.0f + i * 0.5f, 0, 0.1f, 0.16f, 0.6f, 0.35f);
+                    Block(m, 0, 0.6f, 0.1f, 2.5f, 0.12f, 0.45f);
+                    for(int i = 0; i < 3; ++i) Block(m, -0.75f + i * 0.62f, 0.78f, 0.1f, 0.54f, 0.32f, 0.3f);
+                    Block(m, 1.05f, 0.78f, 0.1f, 0.3f, 0.4f, 0.3f);
+                    Cone(m, 0.8f, 1.1f, 0.1f, 0.06f, 0.09f, 0.25f, 8);
+                    Cone(m, 0, 0, 0.9f, 0.9f, 0, 1.2f, 6);
+                }}},
+                {"mission", {FromSrgb8(198, 116, 84), [](MeshBuilder& m) {
+                    Block(m, 0, 0, 0.4f, 1.0f, 0.75f, 1.2f);
+                    Block(m, 0, 0, -0.25f, 1.3f, 0.85f, 0.2f);
+                    Block(m, 0, 0.85f, -0.25f, 0.7f, 0.3f, 0.2f);
+                    Dome(m, 0, 1.1f, -0.25f, 0.25f, 0.25f);
+                    Block(m, 0.95f, 0, 0.1f, 0.4f, 1.2f, 0.4f);
+                    Cone(m, 0.95f, 1.2f, 0.1f, 0.26f, 0, 0.3f, 4);
+                    Block(m, -0.9f, 0, -0.7f, 0.06f, 0.6f, 0.06f);
+                    Block(m, -0.9f, 0.4f, -0.7f, 0.26f, 0.06f, 0.06f);
+                }}},
+                {"village_africa", {FromSrgb8(182, 128, 84), [](MeshBuilder& m) {
+                    for(int i = 0; i < 6; ++i) {
+                        const float a = i / 6.0f * 2 * kPi, s = 0.8f + 0.2f * (i % 2);
+                        Cone(m, std::cos(a) * 0.85f, 0, 0.1f + std::sin(a) * 0.7f, 0.3f * s, 0.28f * s, 0.4f * s, 10);
+                        Cone(m, std::cos(a) * 0.85f, 0.4f * s, 0.1f + std::sin(a) * 0.7f, 0.42f * s, 0, 0.5f * s, 10);
+                    }
+                    Cone(m, 0, 0, 0.1f, 0.08f, 0.06f, 0.6f, 6);
+                    Dome(m, 0, 0.55f, 0.1f, 0.4f, 0.45f);
+                }}},
+                {"longhouse", {FromSrgb8(148, 116, 78), [](MeshBuilder& m) {
+                    for(int i = 0; i < 7; ++i) {
+                        const float w = 0.5f - std::abs(i - 3) * 0.05f;
+                        Block(m, -0.9f + i * 0.3f, 0, 0.3f, 0.3f, 0.25f, w * 1.4f);
+                    }
+                    Roof(m, 0, 0.22f, 0.3f, 2.3f, 1.0f, 0.65f, 1.8f);
+                    for(int i = 0; i < 2; ++i) Cone(m, -0.7f + i * 1.4f, 0, -0.65f, 0.12f, 0.04f, 0.5f, 4);
+                    Dome(m, 0, 0, -0.65f, 0.35f, 0.2f);
+                }}},
+                {"hamlet", {FromSrgb8(162, 122, 84), [](MeshBuilder& m) {
+                    for(int i = 0; i < 4; ++i) {
+                        const float x = -0.75f + (i % 2) * 1.2f, z = 0.6f - (i / 2) * 1.0f;
+                        Block(m, x, 0, z, 0.8f, 0.32f, 0.55f);
+                        Roof(m, x, 0.32f, z, 1.05f, 0.8f, 0.5f, 0.75f);
+                    }
+                    Block(m, -0.1f, 0, 0.1f, 0.2f, 0.9f, 0.2f);
+                    Cone(m, -0.1f, 0.9f, 0.1f, 0.16f, 0, 0.35f, 4);
+                }}},
             };
             return recipes;
         }
         // clang-format on
+
+        //! 別の形を借りる種別です。
+        const std::unordered_map<std::string, std::string>& Aliases() {
+            static const std::unordered_map<std::string, std::string> aliases = {{"canyon", "grand_canyon"}, {"reef", "great_barrier_reef"}, {"falls", "iguazu"},
+                                                                                 {"pyramid", "chichen_itza"}, {"megalith", "stonehenge"}, {"hindu", "angkor"},
+                                                                                 {"glacier", "te_wahipounamu"}, {"dunes", "desert"}, {"works", "mill"}};
+            return aliases;
+        }
     }    // namespace
+
+    //----------------------------------------------------------------------------
+    //! 形の id を返します。
+    //----------------------------------------------------------------------------
+    std::vector<std::string> Shapes() {
+        std::vector<std::string> shapes;
+        for(const auto& [id, recipe] : Recipes()) shapes.push_back(id);
+        std::sort(shapes.begin(), shapes.end());
+        return shapes;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 別の形を借りる種別なら、その形の id にします。
+    //----------------------------------------------------------------------------
+    std::string ShapeOf(const std::string& kind) {
+        const auto found = Aliases().find(kind);
+        return found == Aliases().end() ? kind : found->second;
+    }
 
     //----------------------------------------------------------------------------
     //! 遺産の見た目を作ります。
     //----------------------------------------------------------------------------
     Landmark Build(const std::string& shape) {
         MeshBuilder builder;
-        const auto  it = Recipes().find(shape);
+        const auto  it = Recipes().find(ShapeOf(shape));
         if(it == Recipes().end()) {
             Cone(builder, 0, 0, 0, 0.3f, 0.2f, 1.5f, 4);
             return {builder.Build(), FromSrgb8(180, 170, 150)};

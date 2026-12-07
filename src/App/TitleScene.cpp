@@ -5,6 +5,7 @@
 #include "App/TitleScene.hpp"
 
 #include "App/BoardScene.hpp"
+#include "App/Catalog.hpp"
 #include "App/Landmarks.hpp"
 #include "App/Paper.hpp"
 #include "App/SaveFile.hpp"
@@ -66,6 +67,7 @@ namespace LostHeritage {
         m_volume = SaveFile::ReadVolume();
         GetEngineContext(m_scene).audioManager->SetMasterVolume(static_cast<float>(m_volume) / 100.0f);
         m_sound.Load(m_scene);
+        m_journal = SaveFile::ReadJournal();
 
         if(!m_data.Load("Assets", "world")) {
             CreateUIText(m_scene, "データを読み込めませんでした\n" + m_data.error, hlslpp::float2(40, 40), kPaper);
@@ -85,13 +87,12 @@ namespace LostHeritage {
         }
 
         // 背景の世界。遺産の周りだけ、ゆっくり色が戻ったり褪せたりする
-        m_world.Load(m_data.map, m_data.MapFolder());
-        const auto   positions = m_world.LayOut(m_data.board);
+        const auto   positions = m_world.Load(m_data);
         MaterialData ground;
         ground.roughness = 0.95f;
         ground.specular  = 0.1f;
-        ground.albedoMap = m_data.MapFolder() + "/Map.png";
-        CreateModel(m_scene, CreateModelAsset(m_scene, "world", m_world.BuildMesh(), ground), hlslpp::float3(0, 0, 0));
+        ground.albedoMap = m_data.map.Folder() + "/Map.png";
+        CreateModel(m_scene, CreateModelAsset(m_scene, "world", m_world.Pages().front().map.BuildMesh(), ground), hlslpp::float3(0, 0, 0));
         MeshBuilder ocean;
         ocean.AddQuad(hlslpp::float3(-400, 0, -300), hlslpp::float3(-400, 0, 300), hlslpp::float3(400, 0, 300), hlslpp::float3(400, 0, -300));
         ground.albedoMap.clear();
@@ -134,17 +135,23 @@ namespace LostHeritage {
         };
         std::vector<Choice> choices;
         choices.push_back({"つづきから", m_saveNote.empty() ? "旅の記録はありません" : m_saveNote, !m_saveNote.empty(), false, [this] { m_next = Next::Continue; }});
-        choices.push_back({m_map == "world" ? "旅先　世界" : "旅先　東アジア", m_map == "world" ? "28の遺産をめぐる" : "111の遺産をめぐる", true, false, select([this] {
-                               m_map = m_map == "world" ? "east_asia" : "world";
-                           })});
+        choices.push_back({"旅先　" + m_mapName, "地図からえらぶ", true, false, [this] {
+                               m_menu.Clear(m_scene);
+                               m_journeyView.OpenMaps(m_scene, m_sound, m_journal, m_map);
+                           }});
         choices.push_back({"旅をする人　" + std::to_string(m_humans) + "人",
                            m_humans == 0 ? "CPU の旅を眺める" : (m_humans == 4 ? "4人で交代して遊ぶ" : "残りは CPU（合わせて4人）"),
                            true,
                            false,
                            select([this] { m_humans = (m_humans + 1) % 5; })});
-        choices.push_back({"旅の長さ　" + std::to_string(m_years) + "年", m_years == 3 ? "短い旅" : (m_years == 5 ? "ふつうの旅" : "長い旅"), true, false, select([this] {
-                               m_years = m_years == 3 ? 5 : (m_years == 5 ? 10 : 3);
-                           })});
+        choices.push_back({"旅の長さ　" + std::to_string(m_years) + "年", "目安　" + JourneyView::TimeText(m_years, m_humans), true, false, [this] {
+                               m_menu.Clear(m_scene);
+                               m_journeyView.OpenYears(m_scene, m_sound, m_years, m_humans);
+                           }});
+        choices.push_back({"記録帳", "訪れた遺産を読み返す", true, false, [this] {
+                               m_menu.Clear(m_scene);
+                               m_journalView.Open(m_scene, m_sound, m_journal);
+                           }});
         choices.push_back({"音量　" + std::to_string(m_volume) + "%", "", true, false, select([this] {
                                m_volume = m_volume >= 100 ? 0 : m_volume + 20;
                                GetEngineContext(m_scene).audioManager->SetMasterVolume(static_cast<float>(m_volume) / 100.0f);
@@ -174,8 +181,29 @@ namespace LostHeritage {
     void TitleScene::OnUpdate(EngineAPI& api, float deltaTime) {
         m_time += deltaTime;
         auto& registry = m_scene.GetRegistry();
-        if(m_next == Next::None)
+        if(m_journalView.IsOpen()) {
+            m_journalView.Update(m_scene, deltaTime);
+            if(!m_journalView.IsOpen())
+                ShowMenu();
+        } else if(m_journeyView.IsOpen()) {
+            const bool chosen = m_journeyView.Update(m_scene, deltaTime);
+            if(chosen && m_journeyView.IsChoosingYears()) {
+                m_years = m_journeyView.Years();
+            } else if(chosen && m_map != m_journeyView.Map()) {
+                m_map = m_journeyView.Map();
+                for(const Catalog::Map& map : Catalog::Get().maps) {
+                    if(map.id == m_map)
+                        m_mapName = map.name;
+                }
+                // 全世界は広いので、長めの旅から始める
+                if(m_map == kAtlas)
+                    m_years = std::max(m_years, 10);
+            }
+            if(!m_journeyView.IsOpen())
+                ShowMenu();
+        } else if(m_next == Next::None) {
             m_menu.Update(m_scene);
+        }
         m_menu.Animate(m_scene, deltaTime);
         if(m_paper != entt::null)
             Paper::Pose(m_scene, m_paper, hlslpp::float2(0, 0), -0.035f + std::sin(m_time * 0.7f) * 0.004f);

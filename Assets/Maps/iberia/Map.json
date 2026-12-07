@@ -1,0 +1,14 @@
+{
+  "map": {
+    "name": "イベリアと大洋の島",
+    "startHeritage": "alhambra",
+    "west": -13.5,
+    "east": 5.5,
+    "south": 34.6,
+    "north": 45,
+    "lonScale": 12.5,
+    "latScale": 16,
+    "columns": 625,
+    "rows": 438
+  }
+}

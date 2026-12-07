@@ -1,0 +1,14 @@
+{
+  "map": {
+    "name": "草原とオアシス",
+    "startHeritage": "samarkand",
+    "west": 26,
+    "east": 160,
+    "south": 35.5,
+    "north": 72,
+    "lonScale": 2.1,
+    "latScale": 4.4,
+    "columns": 741,
+    "rows": 423
+  }
+}

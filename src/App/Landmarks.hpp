@@ -8,6 +8,7 @@
 #include <hlsl++.h>
 
 #include <string>
+#include <vector>
 
 // 名前空間 : LostHeritage::Landmarks
 namespace LostHeritage::Landmarks {
@@ -17,6 +18,15 @@ namespace LostHeritage::Landmarks {
         Tsukino::GraphicsCommon::MeshData mesh;     // 形（足元が原点、幅はおよそ 2）
         hlslpp::float4                    color;    // 色（linear）
     };
+
+    //! 形の id を返します。
+    //! @return id の並び（名前の順）
+    std::vector<std::string> Shapes();
+
+    //! 別の形を借りる種別なら、その形の id にします。
+    //! @param  [in] kind 種別
+    //! @return 形の id
+    std::string ShapeOf(const std::string& kind);
 
     //! 遺産の見た目を作ります。
     //! @param  [in] shape 形の id（知らない id なら、ただの石碑になる）

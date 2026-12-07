@@ -34,6 +34,7 @@ namespace LostHeritage {
         TurnEnd,           // 手番の終わり
         MonthEnd,          // 全員の手番が済んだ
         YearSettlement,    // 年末決算
+        AwaitFarewell,     // 【待ち】盤をすべて修復し終えた。ここで旅を終えるか、最後の年まで続けるか
         MatchEnd,          // 【終わり】
     };
 
@@ -71,8 +72,13 @@ namespace LostHeritage {
         u32 project;     // 事業の番号
     };
 
+    //! 盤をすべて修復し終えた後の、旅を終えるか続けるかの操作です。
+    struct Farewell {
+        bool end = true;    // 終えるか
+    };
+
     //! プレイヤーの操作です。
-    using Command = std::variant<RollDice, StepTo, StepBack, ConfirmMove, BuyProject, EndInvest, UseCard, SellProject, StopRoulette>;
+    using Command = std::variant<RollDice, StepTo, StepBack, ConfirmMove, BuyProject, EndInvest, UseCard, SellProject, StopRoulette, Farewell>;
 
     //! 起きたことの種類です。
     enum class EventType {
@@ -80,6 +86,7 @@ namespace LostHeritage {
         DiceRolled,        // サイコロを振った（amount: 出目）
         Stepped,           // 1歩進んだ・戻った（node: 今のマス）
         CashChanged,       // マスの効果で所持金が変わった（amount: 増減）
+        HeritageVisited,   // 遺産に止まった（node: 遺産のマス）
         TorchReached,      // 灯に着いた（node: 灯のマス、amount: 賞金）
         TorchMoved,        // 灯が移った（node: 新しい灯のマス）
         ProjectBought,     // 事業を買った（node: 遺産のマス、index: 事業の番号、amount: 費用）
@@ -147,6 +154,7 @@ namespace LostHeritage {
         i32                           year          = 1;           // 今の年（1 から）
         i32                           totalYears    = 3;           // 試合の年数
         i32                           month         = 1;           // 今の月（1〜12）
+        bool                          lingering     = false;       // 盤をすべて修復した後も、旅を続けると決めたか
         i32                           dice          = 0;           // サイコロの出目
         i32                           shadowPlayer  = -1;          // 忘却の影に憑かれた人（いなければ -1）
         bool                          cardUsed      = false;       // この手番でカードを使ったか
@@ -238,6 +246,10 @@ namespace LostHeritage {
         //! @return 修復度（0〜100）
         [[nodiscard]] i32 RestorationPercent(u32 heritage) const;
 
+        //! 盤のすべての遺産を修復し終えたかを返します。
+        //! @return 修復し終えていれば true
+        [[nodiscard]] bool IsEverythingRestored() const;
+
         //! 遺産の全事業を1人で持っている人を返します。
         //! @param  [in] heritage 遺産の番号
         //! @return プレイヤーの番号（いなければ -1）
@@ -282,6 +294,9 @@ namespace LostHeritage {
         [[nodiscard]] bool CanBuy(u32 heritage, u32 project) const;
 
     private:
+        static constexpr i32 kFastYears = 10;    // この年までは、金額が毎年増える
+        static constexpr i32 kSlowYears = 4;     // その後は、この年数ごとに増える（長い旅で金額が膨らみすぎないように）
+
         using Machine = Tsukino::Core::StateMachine<Phase, Match>;
 
         //! 段階ごとの処理を登録します。
@@ -299,6 +314,14 @@ namespace LostHeritage {
         std::string Handle(const UseCard& command);
         std::string Handle(const SellProject& command);
         std::string Handle(const StopRoulette& command);
+        std::string Handle(const Farewell& command);
+
+        //! 次の年を始めます。
+        void StartYear();
+
+        //! 年が進むほど増える金額の、1年目に対する倍率を返します。
+        //! @return 倍率
+        [[nodiscard]] i64 Growth() const { return m_state.year <= kFastYears ? m_state.year : kFastYears + (m_state.year - kFastYears) / kSlowYears; }
 
         //! 次の段階を予約します。
         //! @param  [in] phase 段階

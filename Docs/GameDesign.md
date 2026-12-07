@@ -20,7 +20,7 @@
 
 ## 2. 遊びの骨格
 
-1ターン＝1か月、12か月で決算、3/5/10年から選ぶ。**総資産＝所持金＋投資額**で順位を決める。
+1ターン＝1か月、12か月で決算、1〜100年から選ぶ（賞金などの増え方は、10年目を過ぎると緩む）。**総資産＝所持金＋投資額**で順位を決める。
 
 `（カード）→ サイコロ → 1マスずつ進む（戻れば取り消し）→ 止まったマスの効果 → 遺産なら修復に投資 → 影のいたずら → 負債があれば売却 → 次の人`
 
@@ -28,6 +28,8 @@
 - 1人で全事業を持つと「単独復興」で収益2倍。修復度＝購入済み費用÷総費用
 - マス：収入／損失／カード／遺産
 - **まわして止める**：サイコロとルーレット（収入・損失・灯の援助金）は、押した瞬間のコマ数で結果が決まる。始まりの面と滑る量は乱数なので、狙い撃ちはできない（`src/Rules/Spin.hpp`）
+- **すべて修復し終えたら**：年末に、旅を終えるか、最後の年まで続けるかを選ぶ
+- **旅の記録帳**：人が止まった遺産と、これまでで最も進んだ修復度（CPU の分も）が、試合をまたいで残る。試合の有利不利には関わらない
 - **カード**：カードのマスで引き、5枚まで持てる。サイコロの前に、1つの番で1枚まで使える
 - **忘却の影**：灯に着いた人が出ると、その灯から最も遠い人に憑く。憑かれた人の番の終わりに、資金を奪う・いちばん小さな事業を風化させる（持ち主のいない状態に戻す）・見つめるだけ、のどれかが起きる。人のいるマスを通るか止まると、その人に移る
 - **強制売却**：番の終わりに所持金がマイナスなら、0 以上になるまで事業を半額で手放す。手放した分だけ修復度も下がる。手放す物が無ければマイナスのまま続く
@@ -42,6 +44,7 @@
 | 2 見た目（済） | 世界地図、色が戻る表現、コマとカメラの演出 | 表面の色を褪せさせて球の中だけ戻す色補正、コードで作るメッシュ（帯を含む） |
 | 3 遊びの厚み（済） | カード、忘却の影、強制売却、世界の出来事、CPU の性格 | 重み付き抽選 |
 | 4 仕上げ（済） | セーブ、タイトル、決算と結果発表の演出、音、遺産28件 | アプリから窓を閉じる、音を鳴らすときのバスの指定 |
+| 5 全世界遺産（途中） | 15地域と全世界の盤（1206件）、旅の手帳、記録帳、1〜100年の旅。残りは記憶の地と待つ地 | 色を戻す絵、複数ファイルのデータ表、ブラウザでページを開く |
 
 ## 4. 作りの要点
 
@@ -54,7 +57,7 @@ TurnStart → [AwaitAction] → [AwaitMove] → Landing ┬→ Arrival → [Awai
    ↑         カード          1歩／戻る／確定        ├→ [AwaitInvest] ←─────────┘（遺産）
    │         サイコロ                              └→ SpaceEffect → [AwaitRoulette]（収入・損失）
    └─ TurnEnd ← [AwaitSell] 負債があれば売る ← ShadowTurn 影のいたずら ← どれも最後はここへ
-        └ 全員済み → MonthEnd ┬→ 12か月目なら YearSettlement → 最終年なら [MatchEnd]
+        └ 全員済み → MonthEnd ┬→ 12か月目なら YearSettlement → 最終年なら [MatchEnd]、すべて修復済みなら [AwaitFarewell]
                               └→ TurnStart
 ```
 
@@ -71,17 +74,21 @@ TurnStart → [AwaitAction] → [AwaitMove] → Landing ┬→ Arrival → [Awai
   （Python と Pillow が要る。入力は Natural Earth の陸地データ 1:110m、パブリックドメイン）
 
 - **手帳の絵**：`Assets/UI` は生成物。直すときは `Tools/make_ui.py` を変えて、`python -I Tools/make_ui.py` で作り直す（Python と Pillow が要る）。置くときは `src/App/Paper` を使う
+- **切手と小さな地図の絵**：`Stamp*.png`・`Kintsugi.png`・`Map_*.png` も生成物。遺産の形や地図を変えたら、`bin\Release\LostHeritage.exe --shapes=Logs/shapes.txt` の後に `python -I Tools/make_stamps.py Logs/shapes.txt` で作り直す
+- **全世界の盤**：`atlas`。15枚の地図を地図帳のように並べて空路でつなぐ（`src/App/Atlas`）。地面は近づいたときに作り、カメラの近くの物だけを見せる
 
 ### 操作
 
 - Space を押している間サイコロを振り、離すと放る。もう一度押すと止まる（ルーレットも Space で止める）。隣のマスをクリックで移動、Backspace で1歩戻る、Enter で確定
 - Esc で一休み、F を押している間は早送り、結果発表で Tab を押している間は成績表をどけて世界を見渡す
+- 記録帳はタイトルか一休みから開く。←→ でページ、↑↓ で地域、クリックか Tab と Enter で選ぶ、Esc で戻る
 
 ### セーブ
 
-- `%APPDATA%\LostHeritage\LostHeritage` に、試合の `match.json` と音量の `volume.txt` を書く。試合の記録は1つだけ
+- `%APPDATA%\LostHeritage\LostHeritage` に、試合の `match.json`、記録帳の `journal.json`、音量の `volume.txt` を書く。試合の記録は1つだけ
 - 遺産やマスは id で書く（`src/Rules/SaveData`）。形式を変えたら version を上げる
-- 起動の引数で人数・年数・種を指定した試合は記録しない
+- 起動の引数で人数・年数・種を指定した試合は、記録帳にも残さない
+- `journal.json` が壊れていたら、`journal_broken.json` に写して空から始める
 
 ### 音
 
@@ -90,9 +97,9 @@ TurnStart → [AwaitAction] → [AwaitMove] → Landing ┬→ Arrival → [Awai
 
 ## 5. データの書き方
 
-共通のカード・出来事・調整値は `Assets/Data`、地図ごとの遺産と航路は `Assets/Maps/<地図>`。`world`（手作りの28件）と `east_asia`（111件）がある。
+共通のカード・出来事・調整値は `Assets/Data`、地図ごとの遺産と航路は `Assets/Maps/<地図>`。`world`（手作りの28件）、15の地域（合わせて1206件）、全部を並べた `atlas` がある。
 
-- `east_asia` の `Heritage.json`・`Board.json` は生成物。遺産の名前・種別・位置は `Tools/heritage_east_asia.csv`、種別ごとの事業名と文は `Tools/heritage_types.json` を直し、`python -I Tools/make_heritage.py <ne_50m_land.geojson>` で作り直す
+- 地域と `atlas` の `Heritage.json`・`Board.json` は生成物。地域分け・種別・除く物は `Tools/heritage_areas.py`、日本語の名前は `Tools/heritage_names.txt`、種別ごとの事業名と文は `Tools/heritage_types.json` を直し、`python -I Tools/make_heritage.py <ne_50m_land.geojson>` で作り直す
 - 全遺産の一覧は `Tools/source/heritage.csv`（`Tools/fetch_heritage.py` が Wikidata から取った物を整えた表）
 - `shape` は `src/App/Landmarks.cpp` の形の id
 

@@ -29,7 +29,10 @@ namespace LostHeritage {
                 make_nvp("lon", h.position.lon),
                 make_nvp("ruinText", h.ruinText),
                 make_nvp("restoredText", h.restoredText),
-                make_nvp("projects", h.projects));
+                make_nvp("projects", h.projects),
+                make_nvp("number", h.number),
+                make_nvp("year", h.year),
+                make_nvp("place", h.place));
     }
 
     template <class Archive>
@@ -94,6 +97,17 @@ namespace LostHeritage {
                 make_nvp("latScale", m.latScale),
                 make_nvp("columns", m.columns),
                 make_nvp("rows", m.rows));
+    }
+
+    //! JSON に書かれた、地図の置き場所です。
+    struct PageData {
+        std::string id;                  // 地図の id
+        float       x = 0.0f, z = 0.0f;    // 置く場所
+    };
+
+    template <class Archive>
+    void load(Archive& archive, PageData& p) {
+        archive(make_nvp("x", p.x), make_nvp("z", p.z));
     }
 
     template <class Archive>
@@ -183,8 +197,60 @@ namespace LostHeritage {
             return false;
         };
 
-        if(!heritages.Load(mapFolder + "/Heritage.json", "heritages"))
-            return fail(heritages.Error());
+        // 全世界の盤は、全部の地図を並べて空路でつないだ物
+        const auto read = [](const std::string& path, const char* name, auto& value) {
+            std::istringstream       stream(Tsukino::IO::FileSystem::ReadText(Tsukino::Core::Path(path)));
+            cereal::JSONInputArchive archive(stream);
+            archive(make_nvp(name, value));
+        };
+        pages.clear();
+        if(mapId == kAtlas) {
+            Tsukino::IO::DataTable<PageData> places;
+            if(!places.Load(mapFolder + "/Map.json", "pages"))
+                return fail(places.Error());
+            for(const PageData& place : places.Rows()) {
+                pages.push_back({{}, place.x, place.z});
+                pages.back().map.id = place.id;
+            }
+        } else {
+            pages.push_back({});
+            pages.back().map.id = mapId;
+        }
+
+        heritages = {};
+        Tsukino::IO::DataTable<RouteData> routes;
+        std::vector<BoardSite>            sites;
+        for(std::size_t i = 0; i < pages.size(); ++i) {
+            MapData&          page       = pages[i].map;
+            const std::string pageFolder = assets + "/Maps/" + page.id;
+            try {
+                const std::string id = page.id;
+                read(pageFolder + "/Map.json", "map", page);
+                page.id = id;
+            } catch(const std::exception& e) {
+                return fail(pageFolder + "/Map.json: " + e.what());
+            }
+            if(page.east <= page.west || page.north <= page.south || page.lonScale <= 0.0 || page.latScale <= 0.0 || page.columns == 0 || page.rows == 0)
+                return fail(pageFolder + "/Map.json: the range, the scales and the grid must be positive");
+            if(!heritages.Append(pageFolder + "/Heritage.json", "heritages"))
+                return fail(heritages.Error());
+            for(std::size_t h = sites.size(); h < heritages.Rows().size(); ++h) sites.push_back({heritages.Rows()[h].id, heritages.Rows()[h].position, static_cast<i32>(i)});
+            if(!heritages.Find(page.startHeritage))
+                return fail(pageFolder + "/Map.json: startHeritage '" + page.startHeritage + "' does not exist");
+            if(!routes.Append(pageFolder + "/Board.json", "routes"))
+                return fail(routes.Error());
+        }
+        map = pages.front().map;
+        if(mapId == kAtlas) {
+            if(!routes.Append(mapFolder + "/Board.json", "routes"))
+                return fail(routes.Error());
+            for(const MapPage& page : pages) {
+                if(page.map.startHeritage == "kyoto")
+                    map = page.map;
+            }
+            map.id   = kAtlas;
+            map.name = "全世界";
+        }
         for(const HeritageData& heritage : heritages.Rows()) {
             if(const std::string reason = ValidateHeritage(heritage); !reason.empty())
                 return fail(reason);
@@ -208,36 +274,15 @@ namespace LostHeritage {
                 return fail("card '" + card.id + "': the amount or weight is out of range");
         }
 
-        Tsukino::IO::DataTable<RouteData> routes;
-        if(!routes.Load(mapFolder + "/Board.json", "routes"))
-            return fail(routes.Error());
-        std::vector<BoardSite> sites;
-        for(const HeritageData& heritage : heritages.Rows()) sites.push_back({heritage.id, heritage.position});
         if(!board.Build(sites, routes.Rows(), error))
             return fail("Board.json: " + error);
 
         const std::string rulesPath = folder + "/Rules.json";
-        const std::string mapPath   = mapFolder + "/Map.json";
-        const auto        read      = [](const std::string& path, const char* name, auto& value) {
-            std::istringstream       stream(Tsukino::IO::FileSystem::ReadText(Tsukino::Core::Path(path)));
-            cereal::JSONInputArchive archive(stream);
-            archive(make_nvp(name, value));
-        };
         try {
             read(rulesPath, "rules", rules);
         } catch(const std::exception& e) {
             return fail(rulesPath + ": " + e.what());
         }
-        try {
-            read(mapPath, "map", map);
-        } catch(const std::exception& e) {
-            return fail(mapPath + ": " + e.what());
-        }
-        map.id = mapId;
-        if(!heritages.Find(map.startHeritage))
-            return fail("Map.json: startHeritage '" + map.startHeritage + "' does not exist");
-        if(map.east <= map.west || map.north <= map.south || map.lonScale <= 0.0 || map.latScale <= 0.0 || map.columns == 0 || map.rows == 0)
-            return fail("Map.json: the range, the scales and the grid must be positive");
         if(rules.diceSides < 1 || rules.incomeMax < rules.incomeMin || rules.lossMax < rules.lossMin || rules.shadowTaxMax < rules.shadowTaxMin)
             return fail("Rules.json: diceSides must be 1 or more, and each max must not be below its min");
 

@@ -1,0 +1,14 @@
+{
+  "map": {
+    "name": "東南アジアと南の海",
+    "startHeritage": "angkor",
+    "west": 91,
+    "east": 193,
+    "south": -48.5,
+    "north": 28,
+    "lonScale": 2.5,
+    "latScale": 2.5,
+    "columns": 671,
+    "rows": 503
+  }
+}

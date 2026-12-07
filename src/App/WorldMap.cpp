@@ -79,9 +79,9 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     //! 地形のメッシュを作ります。
     //----------------------------------------------------------------------------
-    Tsukino::GraphicsCommon::MeshData WorldMap::BuildMesh() const {
+    Tsukino::GraphicsCommon::MeshData WorldMap::BuildMesh(u32 step) const {
         Tsukino::GraphicsCommon::MeshBuilder builder;
-        builder.AddGrid(m_map.columns, m_map.rows, [this](float u, float v) {
+        builder.AddGrid(m_map.columns / step, m_map.rows / step, [this](float u, float v) {
             const float x = m_width * (u - 0.5f);
             const float z = m_depth * (v - 0.5f);
             return hlslpp::float3(x, Height(x, z), z);
@@ -92,12 +92,18 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     //! マスを盤面に置きます。
     //----------------------------------------------------------------------------
-    std::vector<hlslpp::float3> WorldMap::LayOut(const Board& board) {
+    std::vector<std::pair<u32, hlslpp::float3>> WorldMap::LayOut(const Board& board, i32 page) {
         struct Point {
             float x, z;
         };
         std::vector<Point> home;
+        std::vector<u32>   nodes;                             // この地図のマス
+        std::vector<u32>   local(board.NodeCount(), 0);       // マスの番号から、nodes の何番目か
         for(u32 i = 0; i < board.NodeCount(); ++i) {
+            if(board.Node(i).page != page)
+                continue;
+            local[i] = static_cast<u32>(nodes.size());
+            nodes.push_back(i);
             const GeoPoint& geo = board.Node(i).position;
             const double    lon = geo.lon < m_map.west ? geo.lon + 360.0 : geo.lon;
             home.push_back({static_cast<float>((lon - (m_map.west + m_map.east) * 0.5) * m_map.lonScale),
@@ -107,19 +113,19 @@ namespace LostHeritage {
         // 地域の地図は遺産が海へはみ出しやすいので、本来の場所へ強めに引く
         const float        pull       = m_map.Wraps() ? 0.03f : 0.06f;
         std::vector<Point> points     = home;
-        const auto         isHeritage = [&](u32 i) { return board.Node(i).heritage >= 0; };
+        const auto         isHeritage = [&](u32 i) { return board.Node(nodes[i]).heritage >= 0; };
         for(int step = 0; step < 150; ++step) {
             // 遺産は本来の場所へ、途中のマスは両隣の真ん中へ、少しずつ寄せる
             for(u32 i = 0; i < points.size(); ++i) {
-                const auto& links = board.GetGraph().Links(i);
-                if(isHeritage(i) || links.size() != 2) {
+                const auto& links = board.GetGraph().Links(nodes[i]);
+                if(isHeritage(i)) {
                     points[i].x += (home[i].x - points[i].x) * pull;
                     points[i].z += (home[i].z - points[i].z) * pull;
                 } else {
                     float dx = 0.0f, dz = 0.0f;
                     for(const auto& link : links) {
-                        dx += WrappedDelta(points[i].x, points[link.to].x) * 0.5f;
-                        dz += (points[link.to].z - points[i].z) * 0.5f;
+                        dx += WrappedDelta(points[i].x, points[local[link.to]].x) * 0.5f;
+                        dz += (points[local[link.to]].z - points[i].z) * 0.5f;
                     }
                     points[i].x += dx * 0.3f;
                     points[i].z += dz * 0.3f;
@@ -153,15 +159,16 @@ namespace LostHeritage {
 
         for(u32 i = 0; i < points.size(); ++i) Flatten(points[i].x, points[i].z + (isHeritage(i) ? 1.0f : 0.0f), isHeritage(i) ? 3.6f : 1.6f);
 
-        std::vector<hlslpp::float3> result;
-        for(const Point& point : points) {
+        std::vector<std::pair<u32, hlslpp::float3>> result;
+        for(u32 index = 0; index < points.size(); ++index) {
+            const Point& point = points[index];
             // マスが斜面に埋まらないように、周りのいちばん高い所に合わせる
             float height = Height(point.x, point.z);
             for(int i = 0; i < 8; ++i) {
                 const float angle = static_cast<float>(i) * 0.785f;
                 height            = std::max(height, Height(point.x + std::cos(angle) * 0.6f, point.z + std::sin(angle) * 0.6f));
             }
-            result.push_back(hlslpp::float3(point.x, height + 0.02f, point.z));
+            result.push_back({nodes[index], hlslpp::float3(point.x, height + 0.02f, point.z)});
         }
         return result;
     }

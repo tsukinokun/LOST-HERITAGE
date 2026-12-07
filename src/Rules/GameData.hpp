@@ -33,6 +33,9 @@ namespace LostHeritage {
         std::string              ruinText;        // 荒廃しているときの文
         std::string              restoredText;    // 修復し終えたときの文
         std::vector<ProjectData> projects;        // 修復事業
+        i32                      number = 0;      // 世界遺産の番号（地図が違っても同じ）
+        i32                      year   = 0;      // 登録年（わからなければ 0）
+        std::string              place;           // ある国
 
         //! 全事業の費用の合計を返します。
         //! @return 費用の合計（万）
@@ -137,7 +140,21 @@ namespace LostHeritage {
         //! 東西の端がつながっているかを返します。
         //! @return 世界一周の地図なら true
         [[nodiscard]] bool Wraps() const noexcept { return east - west >= 360.0; }
+
+        //! 地図のフォルダのパスを返します。
+        //! @return パス
+        [[nodiscard]] std::string Folder() const { return "Assets/Maps/" + id; }
     };
+
+    //! 盤に並べる地図1枚です。
+    struct MapPage {
+        MapData map;         // 地図
+        float   x = 0.0f;    // 置く場所（真ん中の位置）
+        float   z = 0.0f;
+    };
+
+    //! 全部の地図を並べた、全世界の盤の id です。
+    inline constexpr const char* kAtlas = "atlas";
 
     //! 読み込んだマスターデータ一式です。
     struct GameData {
@@ -145,7 +162,8 @@ namespace LostHeritage {
         Tsukino::IO::DataTable<CardData>       cards;        // カード
         Tsukino::IO::DataTable<WorldEventData> events;       // 世界の出来事
         std::vector<std::string>               regions;      // 地域（遺産の表に出てくる順）
-        MapData                                map;          // 地図
+        MapData                                map;          // 地図（全世界の盤なら、開始地点のある地図の物。id と名前だけ違う）
+        std::vector<MapPage>                   pages;        // 盤に並べる地図（地域の盤なら1枚）
         Board                                  board;        // 盤面
         RuleSettings                           rules;        // 調整値
         std::string                            error;        // 読み込みに失敗した理由
@@ -156,9 +174,9 @@ namespace LostHeritage {
         //! @return 読めて、内容にも誤りが無ければ true。
         bool Load(const std::string& assets, const std::string& mapId);
 
-        //! 地図のフォルダのパスを返します。
-        //! @return パス
-        [[nodiscard]] std::string MapFolder() const { return "Assets/Maps/" + map.id; }
+        //! 全世界の盤かを返します。
+        //! @return 全世界の盤なら true
+        [[nodiscard]] bool IsAtlas() const noexcept { return pages.size() > 1; }
     };
 
 }    // namespace LostHeritage

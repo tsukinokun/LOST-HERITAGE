@@ -70,7 +70,7 @@ namespace LostHeritage {
         std::map<std::string, u32> siteNodes;
         for(const BoardSite& site : sites) {
             const i32 heritage = static_cast<i32>(graph.NodeCount());
-            siteNodes[site.id] = graph.AddNode({site.id, SpaceType::Heritage, site.position, heritage});
+            siteNodes[site.id] = graph.AddNode({site.id, SpaceType::Heritage, site.position, heritage, site.page});
         }
         if(sites.size() < 2) {
             // 灯を次の遺産へ移せなくなる
@@ -105,6 +105,7 @@ namespace LostHeritage {
 
             const GeoPoint a        = graph.Node(from->second).position;
             const GeoPoint b        = graph.Node(to->second).position;
+            const i32      page     = graph.Node(from->second).page == graph.Node(to->second).page ? graph.Node(from->second).page : -1;
             u32            previous = from->second;
             for(std::size_t i = 0; i < route.spaces.size(); ++i) {
                 const auto type = ParseSpace(route.spaces[i]);
@@ -113,7 +114,7 @@ namespace LostHeritage {
                     return false;
                 }
                 const double t    = static_cast<double>(i + 1) / static_cast<double>(route.spaces.size() + 1);
-                const u32    node = graph.AddNode({route.id + "." + std::to_string(i + 1), *type, Interpolate(a, b, t)});
+                const u32    node = graph.AddNode({route.id + "." + std::to_string(i + 1), *type, Interpolate(a, b, t), -1, page});
                 graph.AddEdge(previous, node, {previous, node, *kind});
                 previous = node;
             }
@@ -121,22 +122,30 @@ namespace LostHeritage {
         }
 
         // 途中のマスは必ず両側がつながるので、行き止まりになりうるのは遺産だけ
-        std::vector<std::vector<u32>> distances;
+        const std::vector<u32> reach = graph.Distances(0);
         for(u32 node = 0; node < graph.NodeCount(); ++node) {
             if(graph.Links(node).size() < 2) {
                 error = "'" + graph.Node(node).id + "' is a dead end (it needs at least two routes)";
                 return false;
             }
-            distances.push_back(graph.Distances(node));
-            if(distances.back()[0] == GraphType::kUnreachable) {
+            if(reach[node] == GraphType::kUnreachable) {
                 error = "'" + graph.Node(node).id + "' cannot be reached from '" + graph.Node(0).id + "'";
                 return false;
             }
         }
 
-        m_graph     = std::move(graph);
-        m_distances = std::move(distances);
+        m_graph = std::move(graph);
+        m_distances.assign(m_graph.NodeCount(), {});
         return true;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 2つのマスの間の、最短のマス数を返します。
+    //----------------------------------------------------------------------------
+    u32 Board::Distance(u32 from, u32 to) const {
+        if(m_distances[to].empty())
+            m_distances[to] = m_graph.Distances(to);
+        return m_distances[to][from];
     }
 
     //----------------------------------------------------------------------------

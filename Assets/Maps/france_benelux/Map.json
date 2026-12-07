@@ -1,0 +1,14 @@
+{
+  "map": {
+    "name": "フランスと低地の国",
+    "startHeritage": "w600",
+    "west": -5.8,
+    "east": 10,
+    "south": 41.2,
+    "north": 54.2,
+    "lonScale": 12.6,
+    "latScale": 14.5,
+    "columns": 524,
+    "rows": 496
+  }
+}

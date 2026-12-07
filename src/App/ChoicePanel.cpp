@@ -32,27 +32,6 @@ namespace LostHeritage {
         constexpr int kOrder = 60;    // 重なりの順（ルーレットや成績表より手前）
 
         const float4 kFaded(0.62f, 0.60f, 0.57f, 1.0f);    // 選べない物に掛ける色
-
-        //! 文を全角 letters 文字ごとに折り返します。全角の空白でも折り返します。
-        std::string Wrap(const std::string& text, int letters) {
-            std::string out;
-            int         count = 0;
-            for(std::size_t at = 0; at < text.size();) {
-                std::size_t next = at + 1;
-                while(next < text.size() && (static_cast<unsigned char>(text[next]) & 0xC0) == 0x80) ++next;
-                const std::string letter = text.substr(at, next - at);
-                at                       = next;
-                if(letter == "　" || count >= letters * 2) {
-                    out += '\n';
-                    count = 0;
-                    if(letter == "　")
-                        continue;
-                }
-                out += letter;
-                count += letter.size() > 1 ? 2 : 1;
-            }
-            return out;
-        }
     }    // namespace
 
     //----------------------------------------------------------------------------
@@ -170,7 +149,7 @@ namespace LostHeritage {
             };
             write(std::to_string(i + 1), -60, -84, kRed, 0.6f, true);
             write(item.choice.label, -10, 24, kPen, 0.55f, false);
-            write(Wrap(item.choice.detail, 9), -10, 68, kPencil, 0.42f, false);
+            write(Paper::Wrap(item.choice.detail, 9), -10, 68, kPencil, 0.42f, false);
         }
     }
 
@@ -178,7 +157,9 @@ namespace LostHeritage {
     //! 荷札を置きます。
     //----------------------------------------------------------------------------
     void ChoicePanel::LayTags(Scene& scene, const std::string& title, const std::string& value) {
-        constexpr float kX = 836.0f, kY = 206.0f, kStep = 74.0f;
+        constexpr float kX = 836.0f;
+        const float     kY     = m_items.size() > 6 ? 192.0f : 206.0f;
+        const float     kStep  = m_items.size() > 6 ? 60.0f : 74.0f;    // 数が多ければ詰める
         const float     length = kY + kStep * static_cast<float>(m_items.size()) + 20.0f;
         m_parts.push_back(Paper::Picture(scene, "String", float2(kX, length * 0.5f - 60.0f), float2(22, length), kOrder));
         m_base = Paper::Picture(scene, "Scrap0", float2(kX + 148.0f, 112), float2(330, 86), kOrder + 1);

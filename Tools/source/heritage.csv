@@ -1,5 +1,5 @@
 number,name,english,countries,year,lat,lon,note
-1,ガラパゴス諸島,Galapagos Islands,EC,,-0.666666666,-90.55,
+1,ガラパゴス諸島,Galapagos Islands,EC,1978,-0.666666666,-90.55,
 2,キトの市街,Historic Center of Quito,EC,1978,-0.22,-78.512083,
 3,アーヘン大聖堂,Aachen Cathedral,DE,1978,50.77475,6.083922222,
 4,ランス・オ・メドー,L'Anse aux Meadows,CA,1978,51.595266666,-55.531222222,
@@ -10,23 +10,23 @@ number,name,english,countries,year,lat,lon,note
 13,メルカ＝コントゥレ,Melka Kunture,ET,2024,8.7025,38.608333333,
 15,アクスム,Axum,ET,1980,14.116666666,38.733333333,
 17,オモ川,Omo River,ET,1980,4.4969,36.0138,
-18,ラリベラの岩窟教会群,Monolithic churches in Lalibela,ET,1978,12.02935,39.04042,
+18,ラリベラの岩窟教会群,Monolithic churches in Lalibela,ET,1978,12.02935,39.04042,待つ地の候補
 19,ファジル・ゲビ,Fasil Ghebbi,ET,1979,12.608055555,37.469722222,
-20,古代都市ダマスカス,Ancient City of Damascus,SY,1979,33.51111222,36.30639,
-21,古代都市アレッポ,Ancient City of Aleppo,SY,1986,36.18333333,37.15,
-22,,Ancient City of Bosra,SY,1980,32.51805556,36.48166667,
-23,パルミラ,Palmyra,SY,1980,34.56,38.267222,
+20,古代都市ダマスカス,Ancient City of Damascus,SY,1979,33.51111222,36.30639,待つ地の候補
+21,古代都市アレッポ,Ancient City of Aleppo,SY,1986,36.18333333,37.15,待つ地の候補
+22,,Ancient City of Bosra,SY,1980,32.51805556,36.48166667,待つ地の候補
+23,パルミラ,Palmyra,SY,1980,34.56,38.267222,待つ地の候補
 24,ナハニ国立公園,Nahanni National Park Reserve,CA,1978,61.5971,-125.852,
 25,ジュッジ鳥類国立公園,Djoudj National Bird Sanctuary,SN,1981,16.358494949,-16.27410156,
-26,ゴレ島,Gorée,SN,1978,14.666944444,-17.398333333,
+26,ゴレ島,Gorée,SN,1978,14.666944444,-17.398333333,記憶の地の候補
 27,メサ・ヴェルデ,Mesa Verde National Park,US,1978,37.260375,-108.494444,
 28,イエローストーン国立公園,Yellowstone National Park,US,1978,44.6,-110.5,
 29,クラクフ旧市街,Kraków Old Town,PL,1978,50.06209,19.93688,
 30,ワルシャワ歴史地区,Warsaw Old Town,PL,1980,52.249722222,21.012222222,
-31,アウシュヴィッツ＝ビルケナウ強制収容所,Auschwitz,PL,1979,50.035833333,19.178333333,
+31,アウシュヴィッツ＝ビルケナウ強制収容所,Auschwitz,PL,1979,50.035833333,19.178333333,記憶の地の候補
 32,,Wieliczka and Bochnia Royal Salt Mines,PL,1978,49.97916667,20.06388889,
 33,ビャウォヴィエジャの森,Białowieża Forest,BY/PL,1979,52.75,23.95,
-34,ヴォルタ州、グレーター・アクラ州、セントラル州、ウェスタン州の城塞群,"Forts and Castles, Volta, Greater Accra, Central and Western Regions",GH,1979,5.103694444,-1.241,
+34,ヴォルタ州、グレーター・アクラ州、セントラル州、ウェスタン州の城塞群,"Forts and Castles, Volta, Greater Accra, Central and Western Regions",GH,1979,5.103694444,-1.241,記憶の地の候補
 35,アシャンティの伝統的建築物群,Asante Traditional Buildings,GH,1980,6.40111,-1.62583,
 36,,Medina of Tunis,TN,1979,36.7990274,10.1700595,
 37,,Archaeological site of Carthage,TN,1979,36.85788,10.33084,
@@ -39,7 +39,7 @@ number,name,english,countries,year,lat,lon,note
 55,,Røros Mining Town and the Circumference,NO,1980,62.57388889,11.38555556,
 58,ウルネスの木造教会,Urnes Stave Church,NO,1979,61.298055555,7.3225,
 59,ブリッゲン,Bryggen,NO,1979,60.3975,5.323333333,
-63,ヴィルンガ国立公園,Virunga National Park,CD,1979,-0.5,29.5,
+63,ヴィルンガ国立公園,Virunga National Park,CD,1979,-0.5,29.5,待つ地の候補
 64,ティカル国立公園,Tikal National Park,GT,1979,17.21666667,-89.61666667,
 65,,Antigua Guatemala,GT,1979,14.556504,-90.73381,
 71,州立恐竜公園,Dinosaur Provincial Park,CA,1979,50.7617,-111.485,
@@ -50,11 +50,11 @@ number,name,english,countries,year,lat,lon,note
 79,,Paphos,CY,1980,34.75833,32.40556,
 80,モン＝サン＝ミシェルとその湾,Mont-Saint-Michel and its Bay,FR,1979,48.63556,-1.51056,
 81,シャルトル大聖堂,Chartres Cathedral,FR,1979,48.447777777,1.487777777,
-83,ヴェルサイユ宮殿,Palace of Versailles,FR,,48.804722222,2.120277777,
-84,,"Vézelay, Church and Hill",FR,,47.466388888,3.748333333,
+83,ヴェルサイユ宮殿,Palace of Versailles,FR,1979,48.804722222,2.120277777,
+84,,"Vézelay, Church and Hill",FR,1979,47.466388888,3.748333333,
 85,ヴェゼール渓谷の先史的景観と装飾洞窟群,Prehistoric Sites and Decorated Caves of the Vézère Valley,FR,1979,45.0575,1.17,
 86,,Memphis and its Necropolis – the Pyramid Fields from Giza to Dahshur,EG,1979,29.976,31.1304,
-87,,Ancient Thebes with its Necropolis,EG,,25.720555555,32.610277777,
+87,,Ancient Thebes with its Necropolis,EG,1979,25.720555555,32.610277777,
 88,ヌビア遺跡,Nubian Monuments from Abu Simbel to Philae,EG,1979,22.33638889,31.62611111,
 89,カイロ歴史地区,Islamic Cairo,EG,1979,30.046,31.2627,
 90,アブ・メナ,Abu Mena,EG,1979,30.84105,29.66349,
@@ -72,8 +72,8 @@ number,name,english,countries,year,lat,lon,note
 113,チョガ・ザンビール,Chogha Zanbil,IR,1979,32.008333333,48.520833333,
 114,ペルセポリス,Persepolis,IR,1979,29.935,52.89,
 115,イマーム広場,Naqsh-e Jahan Square,IR,1979,32.658222222,51.677333333,
-116,ジェンネ旧市街,Old Towns of Djenné,ML,1988,13.90639,-4.555,
-119,トンブクトゥ,Timbuktu,ML,1988,16.77348,-3.00742,
+116,ジェンネ旧市街,Old Towns of Djenné,ML,1988,13.90639,-4.555,待つ地の候補
+119,トンブクトゥ,Timbuktu,ML,1988,16.77348,-3.00742,待つ地の候補
 120,サガルマータ国立公園,Sagarmatha National Park,NP,1979,27.891069,86.693033,
 121,カトマンズの渓谷,Kathmandu Valley,NP,1979,27.703944444,85.308583333,
 124,,Historic Town of Ouro Preto,BR,1980,-20.385773366,-43.503639899,
@@ -85,8 +85,8 @@ number,name,english,countries,year,lat,lon,note
 133,バージェス頁岩,Burgess Shale,CA,1980,51.4333,-116.467,304 に統合
 134,レッドウッド国立・州立公園,Redwood National and State Parks,US,1980,41.373888888,-123.998055555,
 135,パナマのカリブ海側の要塞群,fortifications on the Caribbean Side of Panama: Portobelo-San Lorenzo,PA,1980,9.553888888,-79.655833333,
-136,ガランバ国立公園,Garamba National Park,CD,1980,4.0,29.25,
-137,カフジ＝ビエガ国立公園,Kahuzi-Biéga National Park,CD,1980,-2.314805555,28.758666666,
+136,ガランバ国立公園,Garamba National Park,CD,1980,4.0,29.25,待つ地の候補
+137,カフジ＝ビエガ国立公園,Kahuzi-Biéga National Park,CD,1980,-2.314805555,28.758666666,待つ地の候補
 138,モヘンジョダロ,Mohenjo-daro,PK,1980,27.329166666,68.138888888,
 139,タキシラ,Taxila,PK,1980,33.745833333,72.7875,
 140,タフテ・バヒーの仏教遺跡群とサハリ・バハロールの近隣都市遺跡群,Buddhist Ruins of Takht-i-Bahi and Neighbouring City Remains at Sahr-i-Bahlol,PK,1980,34.32083333,71.94583333,
@@ -94,20 +94,20 @@ number,name,english,countries,year,lat,lon,note
 144,キルワ・キシワニとソンゴ・ムナラの遺跡群,Ruins of Kilwa Kisiwani and Ruins of Songo Mnara,TZ,1981,-8.95777778,39.52277778,
 145,ロス・グラシアレス,Los Glaciares National Park,AR,1981,-50.330530387,-73.234164314,
 147,,Kakadu National Park,AU,1981,-13.0055,132.5195,
-148,エルサレムの旧市街とその城壁群,Old City of Jerusalem and its Walls,IL,1981,31.778214,35.23191,
+148,エルサレムの旧市街とその城壁群,Old City of Jerusalem and its Walls,IL,1981,31.778214,35.23191,待つ地の候補
 149,キリグア,Quiriguá,GT,1981,15.269444444,-89.040277777,
 150,マンモス・ケーブ国立公園,Mammoth Cave National Park,US,1981,37.186944444,-86.101111111,
 151,オリンピック国立公園,Olympic National Park,US,1981,47.7,-123.75,
 153,ニョコロ＝コバ国立公園,Niokolo-Koba National Park,SN,1981,13.074166666,-12.722222222,
 154,グレートバリアリーフ,Great Barrier Reef,AU,1981,-16.4,145.8,
 155,ニンバ山厳正自然保護区,Mount Nimba Strict Nature Reserve,CI/GN,1981,7.603,-8.391,
-156,セレンゲティ国立公園,Serengeti National Park,TZ,1960,-2.4,34.6,
+156,セレンゲティ国立公園,Serengeti National Park,TZ,1981,-2.4,34.6,
 157,スカン・グアイ,Ninstints,CA,1981,52.098888888,-131.2175,
 158,ヘッド-スマッシュト-イン・バッファロー・ジャンプ,Head-Smashed-In Buffalo Jump,CA,1981,49.7494,-113.625,
 159,ダリエン国立公園,Darién National Park,PA,1981,7.73611111,-77.54722222,
 160,フォンテーヌブロー宮殿,Palace of Fontainebleau,FR,1981,48.402222222,2.700555555,
 161,シャンボール城,Château de Chambord,FR,1981,47.616111111,1.517222222,933 に統合
-162,ノートルダム大聖堂,Amiens Cathedral,FR,,49.89457,2.3021,
+162,ノートルダム大聖堂,Amiens Cathedral,FR,1981,49.89457,2.3021,
 163,,"Roman Theatre and its Surroundings and the ""Triumphal Arch"" of Orange",FR,1981,44.13572222,4.808416667,
 164,アルルのローマ遺跡とロマネスク様式建造物群,"Arles, Roman and Romanesque Monuments",FR,1981,43.677638888,4.630694444,
 165,フォントネーのシトー会修道院,Abbey of Fontenay,FR,1981,47.639661,4.389327,
@@ -121,7 +121,7 @@ number,name,english,countries,year,lat,lon,note
 174,フィレンツェ歴史地区,Historic Centre of Florence,IT,1982,43.77306,11.25611111,
 175,メディチ家の邸宅群と庭園群,Medici villas,IT,2013,43.857777777,11.304166666,
 179,タッシリ・ナジェール,Tassili n'Ajjer,DZ,1982,25.666666666,9.0,
-180,シタデル、サン＝スーシ城、ラミエール国立歴史公園,National History Park,HT,1982,19.573611111,-72.243888888,
+180,シタデル、サン＝スーシ城、ラミエール国立歴史公園,National History Park,HT,1982,19.573611111,-72.243888888,待つ地の候補
 181,タスマニア原生地域,Tasmanian Wilderness,AU,1982,-42.5957,146.1729,
 183,レプティス・マグナ,Leptis Magna,LY,1982,32.636748,14.2922,
 184,,Archaeological Site of Sabratha,LY,1982,32.80528,12.485,
@@ -132,7 +132,7 @@ number,name,english,countries,year,lat,lon,note
 189,オリンダ歴史地区,Historic Centre of the Town of Olinda,BR,1982,-8.01333333,-34.845,
 190,キュレネ,Cyrene,LY,1982,32.816666666,21.85,
 191,ジェミラ,Djemila,DZ,1982,36.32056,5.73667,
-192,シバーム,Shibam,YE,1982,15.926944444,48.626666666,
+192,シバーム,Shibam,YE,1982,15.926944444,48.626666666,待つ地の候補
 193,ティパサ (古代ローマ),Tipasa,DZ,1982,36.5951,2.44077,
 194,ティムガッド,Timgad,DZ,1982,35.484237,6.468666,
 195,タイ国立公園,Taï National Park,CI,1982,5.75,-7.12,
@@ -143,11 +143,11 @@ number,name,english,countries,year,lat,lon,note
 201,ポロンナルワ,Polonnaruwa,LK,1982,7.933333333,81.0,
 202,シギリヤ,Sigiriya,LK,1982,7.956944444,80.759722222,
 203,サラン＝レ＝バンの大製塩所からアル＝ケ＝スナンの王立製塩所までの煎熬塩の生産,"From the Great Saltworks of Salins-les-Bains to the Royal Saltworks of Arc-et-Senans, the Production of Open-pan Salt",FR,1982,46.9375,5.876388889,
-204,,Old Havana and its Fortification System,CU,,23.133333,-82.35,
+204,,Old Havana and its Fortification System,CU,1982,23.133333,-82.35,
 205,,Talamanca Range-La Amistad Reserves,CR/PA,1983,9.4069,-82.9386,
 206,,Centro Histórico de Angra do Heroísmo,PT,1983,38.655,-27.22,
-208,バーミヤン渓谷の文化的景観と古代遺跡群,Cultural Landscape and Archaeological Remains of the Bamiyan Valley,AF,2003,34.832042,67.826803,
-211,,Minaret and Archaeological Remains of Jam,AF,2002,34.3964,64.5159,
+208,バーミヤン渓谷の文化的景観と古代遺跡群,Cultural Landscape and Archaeological Remains of the Bamiyan Valley,AF,2003,34.832042,67.826803,待つ地の候補
+211,,Minaret and Archaeological Remains of Jam,AF,2002,34.3964,64.5159,待つ地の候補
 216,,Rila Monastery,BG,1983,42.116666666,23.4,
 217,,Ancient City of Nessebar,BG,1983,42.65611,27.73,
 219,スレバルナ自然保護区,Srebarna Nature Reserve,BG,1983,44.111116,27.072206,
@@ -171,14 +171,14 @@ number,name,english,countries,year,lat,lon,note
 249,マハーバリプラムの建造物群,Group of monuments at Mahabalipuram,IN,1984,12.616666666,80.191666666,
 250,大チョーラ朝寺院群,Great Living Chola Temples,IN,1987,10.783055555,79.1325,
 251,アーグラ城塞,Agra Fort,IN,1983,27.179583333,78.021297222,
-252,タージ・マハル,Taj Mahal,IN,,27.175,78.041944444,
+252,タージ・マハル,Taj Mahal,IN,1983,27.175,78.041944444,
 255,ファテープル・シークリー,Fatehpur Sikri,IN,1986,27.091111111,77.661111111,
 256,ウッド・バッファロー国立公園,Wood Buffalo National Park,CA,1983,59.3833,-112.983,
 258,,"Gulf of Porto: Calanche of Piana, Gulf of Girolata, Scandola Reserve",FR,1983,42.32519444,8.628833333,
 259,グレート・スモーキー山脈国立公園,Great Smoky Mountains National Park,US,1983,35.611111111,-83.425,
 260,サンガイ国立公園,Sangay National Park,EC,1983,-1.833333333,-78.333333333,
 261,ヴァレ・ド・メ自然保護区,Vallée de Mai,SC,1983,-4.329166666,55.7375,
-262,サンガネーブ海洋国立公園とドンゴナーブ湾＝ムカッワー島海洋国立公園,Sanganeb Marine National Park and Dungonab Bay – Mukkawar Island Marine National Park,SD,,19.7361,37.4431,
+262,サンガネーブ海洋国立公園とドンゴナーブ湾＝ムカッワー島海洋国立公園,Sanganeb Marine National Park and Dungonab Bay – Mukkawar Island Marine National Park,SD,,19.7361,37.4431,待つ地の候補
 263,リスボンのジェロニモス修道院とベレンの塔,Monastery of the Hieronymites and Tower of Belém in Lisbon,PT,1983,38.69194,-9.21583,
 264,バターリャ修道院,Batalha Monastery,PT,1983,39.659166666,-8.826111111,
 265,トマールのキリスト教修道院,Convent of Christ,PT,1983,39.603636,-8.419258,
@@ -194,7 +194,7 @@ number,name,english,countries,year,lat,lon,note
 276,サーマッラー,Samarra,IQ,2007,34.1959,43.88568,
 277,ハトラ,Hatra,IQ,1985,35.588055555,42.718333333,
 278,,Babylon,IQ,2019,32.541780555,44.431644444,
-280,サロンガ国立公園,Salonga National Park,CD,1984,-2.0,21.0,
+280,サロンガ国立公園,Salonga National Park,CD,1984,-2.0,21.0,待つ地の候補
 284,チトワン国立公園,Chitwan National Park,NP,1984,27.5,84.333333,
 285,カルタヘナの港、要塞、歴史的建造物群,"Port, Fortresses and Group of Monuments, Cartagena",CO,1984,10.41666667,-75.53333333,
 286,バチカン,Vatican City,VA,1984,41.904,12.453,
@@ -203,10 +203,10 @@ number,name,english,countries,year,lat,lon,note
 289,マラウイ湖国立公園,Lake Malawi National Park,MW,1984,-14.033333333,34.883333333,
 291,サン・ミゲル・ダス・ミソンイス,São Miguel das Missões,BR,,-28.549078,-54.555889,275 に統合
 292,ケルン大聖堂,Cologne Cathedral,DE,1996,50.941388888,6.958333333,
-293,アンジャル,Anjar,LB,1984,33.725833333,35.929722222,
-294,バールベック,Baalbek,LB,1984,34.015363,36.200556,
-295,ビブロス,Byblos,LB,1984,34.119501,35.646846,
-299,,Tyre,LB,1984,33.269167,35.195833,
+293,アンジャル,Anjar,LB,1984,33.725833333,35.929722222,待つ地の候補
+294,バールベック,Baalbek,LB,1984,34.015363,36.200556,待つ地の候補
+295,ビブロス,Byblos,LB,1984,34.119501,35.646846,待つ地の候補
+299,,Tyre,LB,1984,33.269167,35.195833,待つ地の候補
 300,ケベック歴史地区,Old Quebec,CA,1985,46.809444444,-71.210555555,
 302,,"Mana Pools National Park, Sapi and Chewore Safari Areas",ZW,1984,-15.81944444,29.40805556,
 303,イグアス国立公園,Iguazú National Park World Heritage Site,AR,1984,-25.666666666,-54.4,
@@ -261,7 +261,7 @@ number,name,english,countries,year,lat,lon,note
 370,,Durham Castle and Cathedral,GB,1986,54.77472222,-1.576111111,
 371,アイアンブリッジ峡谷,Ironbridge Gorge,GB,1986,52.626388888,-2.472777777,
 372,ファウンテンズ修道院,Fountains Abbey,GB,1986,54.1097,-1.58139,
-373,ストーンヘンジ,Stonehenge,GB,,51.178888888,-1.826111111,
+373,ストーンヘンジ,Stonehenge,GB,1986,51.178888888,-1.826111111,
 374,グウィネズのエドワード1世の城郭と市壁,Castles and Town Walls of King Edward in Gwynedd,GB,1986,53.139722222,-4.276944444,
 377,ハットゥシャ：ヒッタイトの首都,Hattusha: the Hittite Capital,TR,1986,40.01389,34.62056,
 378,,Mudejar Architecture of Aragon,ES,1986,40.34389,-1.10722,
@@ -270,7 +270,7 @@ number,name,english,countries,year,lat,lon,note
 381,サラマンカの旧市街,Old City of Salamanca,ES,1988,40.96525,-5.6645,
 383,,"Cathedral, Alcázar and Archivo de Indias in Seville",ES,1987,37.38384,-5.99155,
 384,,old town of Cáceres,ES,1986,39.47416667,-6.37,
-385,オールド・サヌア,Old Sana'a,YE,1986,15.3551,44.2145,
+385,オールド・サヌア,Old Sana'a,YE,1986,15.3551,44.2145,待つ地の候補
 387,セントキルダ島,St Kilda,GB,1986,57.815,-8.5875,
 389,ストゥデニツァ修道院,Studenica monastery,RS,1986,43.486722222,20.531638888,
 390,シュコツィアン洞窟群,Škocjan Caves,SI,1986,45.665,13.99472,
@@ -306,7 +306,7 @@ number,name,english,countries,year,lat,lon,note
 433,バハラ城塞,Bahla Fort,OM,1987,22.9644,57.3007,
 434,バット、アル＝フトゥム、アル＝アインの考古遺跡群,"Bat, Al-Khutm and Al-Ayn archaeological sites",OM,1988,23.27,56.745,
 437,泰山,Mount Tai,CN,1987,36.266666666,117.1,
-438,,The Great Wall,CN,,40.4167,116.0833,
+438,,The Great Wall,CN,1987,40.4167,116.0833,
 439,北京と瀋陽の明・清王朝皇宮,Imperial Palaces of the Ming and Qing Dynasties in Beijing and Shenyang,CN,1987,41.794166666,123.446944444,
 440,莫高窟,Mogao Caves,CN,1987,40.037222222,94.804166666,
 441,秦始皇帝陵及び兵馬俑坑,Mausoleum of Qin Shi Huang,CN,1987,34.38166667,109.25388889,
@@ -324,11 +324,11 @@ number,name,english,countries,year,lat,lon,note
 456,テッサロニキの初期キリスト教とビザンティン様式の建造物群,Paleochristian and Byzantine monuments of Thessaloniki,GR,1988,40.6386,22.9478,
 460,,Trinidad and the Valley de los Ingenios,CU,1988,21.80305556,-79.98444444,
 474,ホルトバージ国立公園,Hortobágy National Park,HU,1999,47.59458,21.15678,
-475,マノヴォ＝グンダ・サン・フローリス国立公園,Manovo-Gounda St. Floris National Park,CF,1988,8.5,21.5,
+475,マノヴォ＝グンダ・サン・フローリス国立公園,Manovo-Gounda St. Floris National Park,CF,1988,8.5,21.5,待つ地の候補
 476,チョンゴニの岩絵地域,Chongoni Rock Art Area,MW,2006,-14.293333333,34.279166666,
 479,ルアンパバーン郡,Luang Prabang,LA,1995,19.89,102.134722222,
 481,チャンパサック県の文化的景観にあるワット・プーと関連古代遺産群,Champasak cultural landscape,LA,2001,14.83333333,105.8,
-482,グアナフアト,Guanajuato,MX,,21.017777777,-101.256666666,
+482,グアナフアト,Guanajuato,MX,1988,21.017777777,-101.256666666,
 483,チチェン・イッツァ,Chichen Itza,MX,1989,20.683055555,-88.568611111,
 484,,Xanthos-Letoon,TR,1988,36.335,29.32028,
 485,ヒエラポリス＝パムッカレ,Hierapolis-Pamukkale,TR,1988,37.923889,29.123333,
@@ -347,17 +347,17 @@ number,name,english,countries,year,lat,lon,note
 502,ビガン,,PH,1999,17.57472,120.38694,
 505,アルコバッサ修道院,Alcobaça Monastery,PT,1989,39.548594,-8.978628,
 506,バン・ダルガン国立公園,Banc d'Arguin National Park,MR,1989,20.234722222,-16.108888888,
-509,,Mosi-oa-Tunya / Victoria Falls,ZM/ZW,,-17.924777777,25.858055555,
+509,,Mosi-oa-Tunya / Victoria Falls,ZM/ZW,1989,-17.924777777,25.858055555,
 511,ミストラス,Mystras,GR,1989,37.074,22.3673,
 514,オークニー諸島の新石器時代遺跡中心地,Heart of Neolithic Orkney,GB,1999,58.9975,-3.215,
 515,ロルシュ修道院,Lorsch Abbey,DE,1991,49.65369,8.56858,
-516,バンディアガラの断崖,Bandiagara Escarpment,ML,1989,14.416666666,-3.316666666,
+516,バンディアガラの断崖,Bandiagara Escarpment,ML,1989,14.416666666,-3.316666666,待つ地の候補
 517,オリンピア,Olympia,GR,1989,37.638333333,21.63,
 518,ポブレー修道院,Poblet Abbey,ES,1991,41.380833333,1.0825,
 522,ウベダとバエサのルネサンス様式の記念碑的建造物群,Renaissance Monumental Ensembles of Úbeda and Baeza,ES,2003,38.01131,-3.37122,
 524,サンチ,Sanchi Stupa,IN,1989,23.47944444,77.73972222,
 526,サントドミンゴの植民都市,Colonial City of Santo Domingo,DO,1990,18.473,-69.883,
-527,キエフの聖ソフィア大聖堂と関連する修道院群及びキエフ・ペチェールシク大修道院,"Kyiv: Saint-Sophia Cathedral and Related Monastic Buildings, Kyiv-Pechersk Lavra",UA,1990,50.45258,30.51686,
+527,キエフの聖ソフィア大聖堂と関連する修道院群及びキエフ・ペチェールシク大修道院,"Kyiv: Saint-Sophia Cathedral and Related Monastic Buildings, Kyiv-Pechersk Lavra",UA,1990,50.45258,30.51686,待つ地の候補
 529,ボリビアのイエズス会伝道所,Jesuit Missions of Chiquitos,BO,1990,-16.2748,-62.5072,
 530,デロス島,Delos,GR,1990,37.38948,25.26904,
 532,ポツダムとベルリンの宮殿群と公園群,Palaces and Parks of Potsdam and Berlin,DE,1990,52.4,13.033333333,
@@ -419,7 +419,7 @@ number,name,english,countries,year,lat,lon,note
 606,セラ・ダ・カピバラ国立公園,Serra da Capivara National Park,BR,1991,-8.6667,-42.55,
 608,ウジュン・クロン国立公園,Ujung Kulon National Park,ID,1991,-6.75,105.333333333,
 609,コモド国立公園,Komodo National Park,ID,1991,-8.651625,119.576569,
-611,ザビード,Zabid,YE,1993,14.2,43.316666666,
+611,ザビード,Zabid,YE,1993,14.2,43.316666666,待つ地の候補
 613,,Ruínas de León Viejo,NI,2000,12.400547222,-86.617797222,
 614,,City of Safranbolu,TR,1994,41.26,32.68972,
 616,,Historic Centre of Prague,CZ,1992,50.08972,14.41944,
@@ -447,7 +447,7 @@ number,name,english,countries,year,lat,lon,note
 653,トゥバタハ岩礁海中公園,Tubbataha Reef,PH,1993,8.953333333,119.8675,
 654,アラビアオリックスの保護区,Arabian Oryx Sanctuary,OM,1994,19.7,57.0,抹消
 657,至聖三者聖セルギイ大修道院,Trinity Lavra of St. Sergius,RU,1993,56.31035,38.13065,
-658,,Coro and its Port,VE,,11.4,-69.6833,
+658,,Coro and its Port,VE,1993,11.4,-69.6833,
 659,ブルー・ナ・ボーニャ,Brú na Bóinne,IE,1993,53.69284,-6.44932,
 660,法隆寺地域の仏教建造物,Buddhist Monuments in the Hōryū-ji Area,JP,1993,34.614275,135.734236,
 661,姫路城,Himeji Castle,JP,1993,34.839444444,134.693611111,
@@ -493,7 +493,7 @@ number,name,english,countries,year,lat,lon,note
 714,シエラ・デ・サン・フランシスコの岩絵群,Rock Paintings of Sierra de San Francisco,MX,1993,27.655555555,-112.916111111,
 715,ラパ・ヌイ国立公園,Rapa Nui National Park,CL,1995,-27.072877,-109.348579,
 717,シエーナ歴史地区,Historic Centre of Siena,IT,1995,43.31861111,11.33166667,
-718,オカピ野生生物保護区,Okapi Wildlife Reserve,CD,1996,2.0,28.5,
+718,オカピ野生生物保護区,Okapi Wildlife Reserve,CD,1996,2.0,28.5,待つ地の候補
 719,コミの原生林,Virgin Komi Forests,RU,1995,65.06666667,60.15,
 720,メッセル採掘場,Messel Pit,DE,1995,49.9175,8.756667,
 721,カールズバッド洞窟群国立公園,Carlsbad Caverns National Park,US,1995,32.175277777,-104.443888888,
@@ -528,7 +528,7 @@ number,name,english,countries,year,lat,lon,note
 757,シュケリッグ・ヴィヒル,Skellig Michael,IE,1996,51.771111111,-10.540555555,
 758,パンノンハルマの大修道院,Pannonhalma Archabbey,HU,1996,47.552777777,17.761111111,
 759,,Dutch Water Defence Lines,,1996,52.058611111,5.168330555,
-761,クンタ・キンテ島と関連遺跡群,Kunta Kinteh Island and Related Sites,GM,,13.31747222,-16.36147222,
+761,クンタ・キンテ島と関連遺跡群,Kunta Kinteh Island and Related Sites,GM,,13.31747222,-16.36147222,記憶の地の候補
 762,ガンメルスタードの教会街,Gammelstad Church Town,SE,1996,65.64611,22.02861,
 763,レドニツェとヴァルチツェの文化的景観,Lednice–Valtice Cultural Landscape,CZ,1996,48.7758,16.775,
 764,ベリーズ珊瑚礁保護区,Belize Barrier Reef,BZ,1996,17.2625,-88.052777777,
@@ -543,7 +543,7 @@ number,name,english,countries,year,lat,lon,note
 775,原爆ドーム,Hiroshima Peace Memorial,JP,1996,34.395555555,132.453611111,記憶の地の候補
 776,厳島神社,Itsukushima Shrine,JP,1996,34.29577,132.320105,
 777,,Monasteries of Haghpat and Sanahin,AM,1996,41.095,44.71028,
-778,,Lushan Quaternary Glaciation National Geopark,CN,,29.56666667,115.96666667,
+778,,Lushan Quaternary Glaciation National Geopark,CN,1996,29.56666667,115.96666667,
 779,,"Mount Emei Scenic Area, including Leshan Giant Buddha Scenic Area",CN,1996,29.5449,103.76925,
 780,アイガイ,Aigai,GR,1996,40.4779658,22.3227596,
 781,歴史的城塞都市クエンカ,Historic Walled Town of Cuenca,ES,1996,40.0766,-2.13175,
@@ -555,8 +555,8 @@ number,name,english,countries,year,lat,lon,note
 787,アルベロベッロのトゥルッリ,The Trulli of Alberobello,IT,1996,40.7825,17.23694,
 788,,Early Christian Monuments of Ravenna,IT,1996,44.42041667,12.19625,
 789,,Historic Centre of the City of Pienza,IT,1996,43.0766,11.679,
-790,,Archaeological Site of Panamá Viejo and Historic District of Panamá,PA,1997,8.951111111,-79.540555555,
-791,,Pre-Hispanic Town of Uxmal,MX,,20.3617,-89.7703,
+790,,Archaeological Site of Panamá Viejo and Historic District of Panamá,PA,1997,8.951111111,-79.540555555,1582 に統合
+791,,Pre-Hispanic Town of Uxmal,MX,1996,20.3617,-89.7703,
 792,,Historic Monuments Zone of Querétaro,MX,1996,20.58333333,-100.3666667,
 793,,Medina of Meknes,MA,1996,33.894857,-5.564481,
 794,ドゥッガ,Dougga,TN,1997,36.42333333,9.22027778,
@@ -571,7 +571,7 @@ number,name,english,countries,year,lat,lon,note
 806,ザルツカンマーグート地方のハルシュタットとダッハシュタインの文化的景観,Hallstatt-Dachstein Salzkammergut cultural landscape,AT,1997,47.5594,13.6464,
 809,エウフラシウス聖堂,Euphrasian Basilica,HR,1997,45.228611111,13.593611111,
 810,,Historic City of Trogir,HR,1997,43.5125,16.25167,
-811,,Old Town of Lijiang,CN,,26.8667,100.2333,
+811,,Old Town of Lijiang,CN,1997,26.8667,100.2333,
 812,,Ancient City of Ping Yao,CN,1997,37.2014,112.1544,
 813,蘇州古典園林,Classical Gardens of Suzhou,CN,1997,31.32666667,120.62555556,
 814,モルヌ・トロワ・ピトン国立公園,Morne Trois Pitons National Park,DM,1997,15.266667,-61.283333,
@@ -605,7 +605,7 @@ number,name,english,countries,year,lat,lon,note
 847,マルボルク城,Malbork Castle,PL,1997,54.039722222,19.027777777,
 848,ヒロキティア,Khirokitia,CY,1998,34.796725,33.343719444,
 849,イリオス,Troy,TR,1998,39.9575,26.238888888,
-850,カディーシャ渓谷と神の杉の森,Ouadi Qadisha (the Holy Valley) and the Forest of the Cedars of God (Horsh Arz el-Rab),LB,1998,34.282944,35.951611,
+850,カディーシャ渓谷と神の杉の森,Ouadi Qadisha (the Holy Valley) and the Forest of the Cedars of God (Horsh Arz el-Rab),LB,1998,34.282944,35.951611,待つ地の候補
 852,ヴェクリガ,Vecrīga,LV,1997,56.9485,24.1082,
 853,ペーチの初期キリスト教墓所,Early Christian Necropolis of Pécs,HU,2000,46.074444444,18.227777777,
 854,東レンネル,East Rennell,SB,1998,-11.683327777,160.333327777,
@@ -617,7 +617,7 @@ number,name,english,countries,year,lat,lon,note
 861,ホラショヴィツェ,Holašovice,CZ,1998,48.9695,14.2727,
 862,トラコタルパン,Tlacotalpan,MX,1998,18.613025,-95.656273611,
 863,サンタ・アナ・デ・ロス・リオス・デ・クエンカ歴史地区,Historic Centre of Santa Ana de los Ríos de Cuenca,EC,1999,-2.8979,-79.0049,
-865,リヴィウ歴史地区,Old Town of Lviv,UA,1998,49.84166667,24.03194444,
+865,リヴィウ歴史地区,Old Town of Lviv,UA,1998,49.84166667,24.03194444,待つ地の候補
 866,コア渓谷とシエガ・ベルデの先史時代の岩絵遺跡群,Prehistoric Rock Art Sites in the Côa Valley and Siega Verde,ES/PT,1998,41.03333333,-7.11666667,
 867,Ir.D.F.ヴァウダヘマール,Wouda pumping station,,1998,52.845833333,5.678888888,
 868,フランスのサンティアゴ・デ・コンポステーラの巡礼路,Way of Saint James UNESCO World Heritage Sites in France,FR,1998,45.184055555,-0.722944444,
@@ -659,7 +659,7 @@ number,name,english,countries,year,lat,lon,note
 913,日光の社寺,Shrines and Temples of Nikkō,JP,1999,36.7565,139.5994,
 914,イシマンガリソ湿地公園,iSimangaliso Wetland Park,MZ/ZA,1999,-28.0,32.5,
 915,南アフリカの人類化石遺跡群,Cradle of Humankind,ZA,1999,-25.967231,27.66244,
-916,ロベン島,Robben Island,ZA,1999,-33.805,18.37,
+916,ロベン島,Robben Island,ZA,1999,-33.805,18.37,記憶の地の候補
 917,グレーター・ブルー・マウンテンズ地域,Greater Blue Mountains Area,AU,2000,-33.7,150.0,
 922,ラニ＝キ＝ヴァヴ,Rani ki Vav,IN,2014,23.85892,72.10162,
 925,ビームベートカーの岩陰遺跡,Bhimbetka rock shelters,IN,2003,22.93863333,77.61438056,
@@ -682,7 +682,7 @@ number,name,english,countries,year,lat,lon,note
 944,インドの山岳鉄道群,Mountain railways of India,IN,1999,11.344316666,76.791944444,
 945,チャトラパティ・シヴァージー・ターミナス駅,Chhatrapati Shivaji Terminus,IN,2004,18.9398,72.8355,
 946,,Old Bridge Area of the Old City of Mostar,BA,2005,43.337277777,17.815027777,
-948,ホイアンの古い町並み,Hoi An Ancient Town,VN,,15.877135,108.328631,
+948,ホイアンの古い町並み,Hoi An Ancient Town,VN,1999,15.877135,108.328631,
 949,ミーソン聖域,Mỹ Sơn Sanctuary,VN,1999,15.76324,108.124446,
 950,アンブヒマンガの丘の王領地,Ambohimanga,MG,2001,-18.759167,47.562778,
 951,フォンニャ＝ケバン国立公園,Phong Nha–Kẻ Bàng National Park,LA/VN,2003,17.533333333,106.15,
@@ -763,7 +763,7 @@ number,name,english,countries,year,lat,lon,note
 1052,トゥーゲントハット邸,Villa Tugendhat,CZ,2001,49.207222222,16.615833333,
 1053,南部小ポーランドの木造聖堂群,Wooden churches of Southern Lesser Poland,PL,2003,49.630591,21.186051,
 1054,ヤヴォルとシフィドニツァの平和教会群,Churches of Peace,PL,2001,51.053914,16.189041,
-1055,,Lamu Old Town,KE,,-2.284444444,40.8525,
+1055,,Lamu Old Town,KE,2001,-2.284444444,40.8525,
 1056,ブッダガヤの大菩提寺,Mahabodhi Temple,IN,2002,24.696004,84.991358,
 1058,,Mazagan,MA,2004,33.25656111,-8.502475,
 1060,大地溝帯にあるケニアの湖沼群,Kenya Lake System in the Great Rift Valley,KE,2011,0.4425,36.24,
@@ -772,8 +772,8 @@ number,name,english,countries,year,lat,lon,note
 1066,ライン渓谷中流上部,Rhine Gorge,DE,2002,50.1736,7.694169444,
 1067,シュトラールズント歴史地区とヴィスマール歴史地区,Historic Centres of Stralsund and Wismar,DE,2002,54.3025,13.08527778,
 1068,ピエモンテ州とロンバルディア州のサクリ・モンティ,Sacri Monti of Piedmont and Lombardy,IT,2003,45.974555555,9.169555555,
-1070,,Derbent Lighthouse,RU,,42.06134,48.29601,
-1073,,Gebel Barkal and the Sites of the Napatan Region,SD,2003,18.533333333,31.816666666,
+1070,,Derbent Lighthouse,RU,2003,42.06134,48.29601,
+1073,,Gebel Barkal and the Sites of the Napatan Region,SD,2003,18.533333333,31.816666666,待つ地の候補
 1076,コブスタン国立保護区,Gobustan State Historical and Cultural Reserve,AZ,2007,40.10555556,49.38888889,
 1077,タフテ・スレイマーン,Takht-e Soleyman,IR,2003,36.604722222,47.234166666,
 1078,トシェビーチのユダヤ人地区と聖プロコピウスのバシリカ,Jewish Quarter and St Procopius' Basilica in Třebíč,CZ,2003,49.2172,15.8789,
@@ -796,7 +796,7 @@ number,name,english,countries,year,lat,lon,note
 1106,パサルガダエ,Pasargadae,IR,2004,30.2,53.179444444,
 1107,香料の道-ネゲヴ砂漠都市,Incense Route – Desert Cities in the Negev,IL,2005,31.0975,34.657777777,
 1108,聖書ゆかりの遺丘群-メギド、ハツォル、ベエル・シェバ,"Biblical Tels - Megiddo, Hazor, Beer Sheba",IL,2005,32.59722,35.18222,
-1110,セナド広場,Senado Square,CN,,22.19358333,113.53966667,
+1110,セナド広場,Senado Square,CN,2005,22.19358333,113.53966667,
 1111,紅河ハニ棚田,Honghe Hani Rice Terraces,CN,2013,23.117187,102.7377,
 1112,開平楼閣と村落,Kaiping Diaolou and Villages,CN,2007,22.261814,112.520782,
 1113,福建土楼,Fujian Tulou sites,CN,2008,24.6587,116.975,
@@ -813,9 +813,9 @@ number,name,english,countries,year,lat,lon,note
 1134,ヴァールベリの無線局,Grimeton Radio Station,SE,2004,57.113983,12.404417,
 1135,高句麗前期の都城と古墳,Capital Cities and Tombs of the Ancient Koguryo Kingdom,CN,2004,41.15694444,126.18722222,
 1136,ルイス・バラガン邸と仕事場,Luis Barragán House and Studio,MX,2004,19.41111111,-99.1925,
-1137,,Cultural Reserve of Kernavė,LT,,54.880555555,24.841666666,
+1137,,Cultural Reserve of Kernavė,LT,2004,54.880555555,24.841666666,
 1138,コイバ島,Coiba,PA,2005,7.48,-81.79,
-1139,アスキアの墓,Tomb of Askia,ML,2004,16.289722,-0.044444,
+1139,アスキアの墓,Tomb of Askia,ML,2004,16.289722,-0.044444,待つ地の候補
 1140,クタマク,Koutammakou,BJ/TG,2004,10.1,1.066666666,
 1141,サラズム,Sarazm,TJ,2010,39.516666666,67.566666666,
 1142,紀伊山地の霊場と参詣道,Sacred Sites and Pilgrimage Routes in the Kii Mountain Range,JP,2004,33.83694,135.77639,
@@ -850,7 +850,7 @@ number,name,english,countries,year,lat,lon,note
 1193,知床,Shiretoko,JP,2005,43.933333333,144.95,
 1194,バリ州の文化的景観,Cultural Landscape of Bali Province: the Subak System as a Manifestation of the Tri Hita Karana Philosophy,ID,2012,-8.259166667,115.4027778,
 1195,西ノルウェーフィヨルド群 - ガイランゲルフィヨルドとネーロイフィヨルド,West Norwegian Fjords,NO,2005,60.965776,6.977692,
-1196,ネスヴィジ城,Nesvizh Castle,BY,,53.222877777,26.691736111,
+1196,ネスヴィジ城,Nesvizh Castle,BY,2005,53.222877777,26.691736111,
 1199,クフナ・ウルゲンチ,Köneürgenç,TM,2005,42.3261336,59.1530707,
 1200,,Syracuse and the Rocky Necropolis of Pantalica,IT,2005,37.05944,15.29306,
 1201,ムランジェ山,Mulanje Massif,MW,2025,-15.9,35.65,
@@ -872,8 +872,8 @@ number,name,english,countries,year,lat,lon,note
 1224,プレアヴィヒア寺院,Preah Vihear Temple,KH,2008,14.390555555,104.680277777,
 1225,ロロペニ遺跡,Ruins of Loropéni,BF,2009,10.310277777,-3.563055555,
 1226,,Stone Circles of Senegambia,GM/SN,2006,13.683333333,-15.516666666,
-1227,アープラヴァシ・ガート,Aapravasi Ghat,MU,2006,-20.158611,57.503056,
-1229,,Crac des Chevaliers and Qal’at Salah El-Din,SY,2006,34.78166667,36.26305556,
+1227,アープラヴァシ・ガート,Aapravasi Ghat,MU,2006,-20.158611,57.503056,記憶の地の候補
+1229,,Crac des Chevaliers and Qal’at Salah El-Din,SY,2006,34.78166667,36.26305556,待つ地の候補
 1230,スライマン＝トー,Sulaiman-Too,KG,2009,40.529444444,72.783333333,
 1231,カヤ,Sacred Mijikenda Kaya Forests,KE,2008,-3.931944444,39.596111111,
 1234,プトラナ台地,Putorana Plateau,RU,2010,69.0,93.0,
@@ -893,7 +893,7 @@ number,name,english,countries,year,lat,lon,note
 1256,月の港ボルドー,Port de la Lune,FR,2007,44.838888888,-0.572222222,
 1257,アツィナナナの雨林,Rainforests of the Atsinanana,MG,2007,-14.459722,49.7025,
 1258,テイデ国立公園,Teide National Park,ES,2007,28.2647,-16.6181,
-1259,ル・モーン・ブラバン,Le Morne Brabant,MU,2008,-20.460555555,57.313611111,
+1259,ル・モーン・ブラバン,Le Morne Brabant,MU,2008,-20.460555555,57.313611111,記憶の地の候補
 1260,ソコルル・メフメト・パシャ橋,Mehmed Paša Sokolović Bridge,BA,2007,43.782482,19.287872,
 1262,イランのアルメニア人修道院建造物群,Armenian Monastic Ensembles of Iran,IR,2008,38.978888888,45.473333333,
 1263,,Socotra Archipelago,YE,2008,12.5,53.4,
@@ -902,7 +902,7 @@ number,name,english,countries,year,lat,lon,note
 1267,スルツェイ島,Surtsey,IS,2008,63.30402566,-20.604713791,
 1268,,Historic Center of Agadez,NE,2013,16.9744,7.9896,
 1269,カラル遺跡,,PE,2009,-10.893611111,-77.520277777,
-1270,,Historic Centre of Camagüey,CU,,22.1424,-80.4531,
+1270,,Historic Centre of Camagüey,CU,2008,22.1424,-80.4531,
 1272,,São Francisco Square,BR,2010,-11.01361111,-37.20555556,
 1273,カルパティア山脈地域のスロバキア側の木造教会群,wooden churches of the Slovak Carpathians,SK,2008,49.336111,19.558333,
 1274,,Protective town of San Miguel and the Sanctuary of Jesús Nazareno de Atotonilco,MX,2008,20.91444444,-100.7463889,
@@ -924,14 +924,14 @@ number,name,english,countries,year,lat,lon,note
 1302,,"La Chaux-de-Fonds / Le Locle, Watchmaking Town Planning",CH,2009,47.08,6.78,
 1303,ポントカサルテの水道橋,Pontcysyllte Aqueduct,GB,2009,52.9702,-3.08782,
 1305,「天地の中央」にある登封の史跡群,Historic Monuments of Dengfeng in “The Centre of Heaven and Earth”,CN,2010,34.45874722,113.0677194,
-1306,オーストラリアの囚人遺跡群,Australian Convict Sites,AU,2010,-33.37833333,150.9944444,
+1306,オーストラリアの囚人遺跡群,Australian Convict Sites,AU,2010,-33.37833333,150.9944444,記憶の地の候補
 1308,,Paraty and Ilha Grande – Culture and Biodiversity,BR,2019,-23.0186,-44.6854,
 1310,シダーデ・ヴェーリャ,Cidade Velha,CV,2009,14.916666666,-23.604166666,
 1312,ヘラクレスの塔,Tower of Hercules,ES,2009,43.385833333,-8.406388888,
 1313,水銀の遺産アルマデンとイドリヤ,Heritage of Mercury. Almadén and Idrija,ES/SI,2012,46.003888888,14.026666666,
 1314,,Wadden Sea,DE/DK,2009,53.528611111,8.556111111,
 1315,,Shushtar Historical Hydraulic System,IR,2009,32.053723,48.848687,
-1317,レユニオン島の尖峰群、圏谷群および絶壁群,"Pitons, cirques and remparts of Reunion Island",FR,,-21.0994,55.48,
+1317,レユニオン島の尖峰群、圏谷群および絶壁群,"Pitons, cirques and remparts of Reunion Island",FR,2010,-21.0994,55.48,
 1318,イタリアのロンゴバルド族:権勢の足跡 (568-774年),Longobards in Italy: Places of Power,IT,2011,46.09416667,13.43305556,
 1319,朝鮮王陵,Royal Tombs of the Joseon Dynasty,KR,2009,37.19722222,128.45277778,
 1321,ル・コルビュジエの建築作品－近代建築運動への顕著な貢献－,The Architectural Work of Le Corbusier,AR/BE/CH/DE/FR/IN/JP,2016,46.468414,6.829336,
@@ -941,20 +941,20 @@ number,name,english,countries,year,lat,lon,note
 1326,パパハナウモクアケア海洋ナショナル・モニュメント,Papahānaumokuākea Marine National Monument,US,2010,25.5,-170.5,
 1328,タンロン遺跡,Imperial Citadel of Thăng Long,VN,2010,21.0325,105.83972,
 1329,ディルイーヤのトライフ,At-Turaif District,SA,2010,24.733333,46.575556,
-1330,ブコビナ・ダルマチア府主教の邸宅,Residence of Bukovinian and Dalmatian Metropolitans,UA,2011,48.296641666,25.924905555,
+1330,ブコビナ・ダルマチア府主教の邸宅,Residence of Bukovinian and Dalmatian Metropolitans,UA,2011,48.296641666,25.924905555,待つ地の候補
 1333,,Konso Cultural Landscape,ET,2011,5.25,37.48306,
 1334,,West Lake Cultural Landscape of Hangzhou,CN,2011,30.2375,120.1408333,
 1335,中国丹霞,China Danxia,CN,2010,28.4219,106.043,
-1336,,Archaeological Sites of the Island of Meroe,SD,2011,16.93333333,33.71666667,
+1336,,Archaeological Sites of the Island of Meroe,SD,2011,16.93333333,33.71666667,待つ地の候補
 1337,アルビの司教都市,Episcopal City of Albi,FR,2010,43.9283,2.1425,
 1338,ジャンタル・マンタル,Jantar Mantar,IN,2010,26.924722222,75.825,
-1339,ビキニ環礁,Bikini Atoll,MH,2010,11.6,165.4,
+1339,ビキニ環礁,Bikini Atoll,MH,2010,11.6,165.4,記憶の地の候補
 1342,西ガーツ山脈,Western Ghats,IN,2012,10.169722222,77.061111111,
 1343,アル・アインの文化的遺跡群,"Cultural Sites of Al Ain (Hafit, Hili, Bidaa Bint Saud and Oases Areas)",AE,2011,24.06777778,55.80638889,
 1344,ワロン地域の主要な鉱山遺跡群,Major Mining Sites of Wallonia,BE,2012,50.43527778,3.838333333,
 1345,アルダビールのシェイフ・サフィー・ユッディーンの修道院と聖者廟複合体,Sheikh Safi al-Din Khānegāh and Shrine Ensemble,IR,2010,38.248611111,48.291388888,
 1346,タブリーズのバザール,Tabriz Bazaar,IR,2010,38.080772222,46.292286111,
-1348,シリア北部の古代村落群,Dead Cities,SY,2011,36.33416667,36.84416667,
+1348,シリア北部の古代村落群,Dead Cities,SY,2011,36.33416667,36.84416667,待つ地の候補
 1349,,Grachtengordel,,2010,52.366388888,4.885833333,
 1351,エル・カミーノ・レアル・デ・ティエラ・アデントロ,Camino Real de Tierra Adentro,MX/US,2010,22.608055555,-102.379166666,
 1352,,Prehistoric Caves of Yagul and Mitla in the Central Valley of Oaxaca,MX,2010,16.95083333,-96.42111111,
@@ -998,7 +998,7 @@ number,name,english,countries,year,lat,lon,note
 1406,大ヒマラヤ国立公園,Great Himalayan National Park,IN,2014,31.804288,77.951021,
 1407,バサリ地方,Bassari Country,SN,2012,12.593333333,-12.845833333,
 1410,エル・ピナカテ・イ・グラン・デシエルト・デ・アルタル生物圏保護区,El Pinacate y Gran Desierto de Altar Biosphere Reserve,MX,2013,32.0,-113.91666667,
-1411,ケルソネソス・タウリケの古代都市とその農業領域,Ancient City of Tauric Chersonese and its Chora,RU/UA,2013,44.61083,33.49139,
+1411,ケルソネソス・タウリケの古代都市とその農業領域,Ancient City of Tauric Chersonese and its Chora,RU/UA,2013,44.61083,33.49139,待つ地の候補
 1412,レッド・ベイ国定史跡,Red Bay National Historic Site,CA,2013,51.726916666,-56.429527777,
 1413,ヴィルヘルムスヘーエ城公園,Bergpark Wilhelmshöhe,DE,2013,51.3167,9.4,
 1414,新疆天山,Xinjiang Tianshan,CN,2013,41.9683,80.3542,
@@ -1014,7 +1014,7 @@ number,name,english,countries,year,lat,lon,note
 1430,,Namib Sand Sea,NA,2013,-24.885277777,15.407777777,
 1431,,Bijagos Archipelago Biosphere Reserve,GW,2025,11.25,-16.083333333,
 1432,オカバンゴ・デルタ,Okavango Delta,BW,2014,-19.4,22.9,
-1433,降誕教会,Church of the Nativity,PS,2012,31.704305555,35.207583333,
+1433,降誕教会,Church of the Nativity,PS,2012,31.704305555,35.207583333,待つ地の候補
 1434,,Chaîne des Puys - Limagne fault tectonic arena,FR,2018,45.77939,2.96511,
 1435,ポヴァティ・ポイント,Poverty Point,US,2014,32.6367,-91.4114,
 1437,アルビールの城塞,Citadel of Erbil,IQ,2014,36.191,44.009,
@@ -1031,8 +1031,8 @@ number,name,english,countries,year,lat,lon,note
 1449,富岡製糸場と絹産業遺産群,The Tomioka Silk Mill and Related Industrial Heritage,JP,2014,36.2553,138.8878,
 1450,ティムリカ・オヒンガ,Thimlich Ohinga,KE,2018,-0.891338055,34.326106944,
 1452,,Bursa and Cumalıkızık: the Birth of the Ottoman Empire,TR,2014,40.18473,29.06234,
-1453,,Precolumbian Chiefdom Settlements with Stone Spheres of the Diquís,CR,,8.938453,-83.502539,
-1455,スーサ,Susa,IR,,32.189444444,48.256111111,
+1453,,Precolumbian Chiefdom Settlements with Stone Spheres of the Diquís,CR,2014,8.938453,-83.502539,
+1455,スーサ,Susa,IR,2015,32.189444444,48.256111111,
 1456,シャフリ･ソハタ,Shahr-e Sukhteh,IR,2014,30.595277777,61.331944444,
 1457,,Pergamon and its Multi-Layered Cultural Landscape,TR,2014,39.12583,27.18,
 1459,アンデスの道路網カパック・ニャン,Inca road system,AR/BO/CL/CO/EC/PE,2014,-18.25,-69.59166667,
@@ -1061,7 +1061,7 @@ number,name,english,countries,year,lat,lon,note
 1487,パレルモのアラブ・ノルマン様式建造物群およびチェファル大聖堂、モンレアーレ大聖堂,Arab-Norman Palermo and the Cathedral Churches of Cefalú and Monreale,IT,2015,38.110833333,13.353055555,
 1488,ディヤルバクル城塞とヘヴセル庭園の文化的景観,Diyarbakır Fortress and Hevsel Gardens Cultural Landscape,TR,2015,37.910861111,40.227277777,
 1490,西天山,Western Tian Shan,KG/KZ/UZ,2016,42.5,74.583333333,
-1492,,"Palestine: Land of Olives and Vines – Cultural Landscape of Southern Jerusalem, Battir",PS,2014,31.71972222,35.13055556,
+1492,,"Palestine: Land of Olives and Vines – Cultural Landscape of Southern Jerusalem, Battir",PS,2014,31.71972222,35.13055556,待つ地の候補
 1493,パンプーリャの近代建築群,Pampulha Modern Ensemble,BR,2016,-19.851944444,-43.973611111,
 1495,長崎と天草地方の潜伏キリシタン関連遺産,Hidden Christian Sites in the Nagasaki Region,JP,2018,32.802222,128.903889,
 1496,フランク・ロイド・ライトの20世紀建築作品群,The 20th-Century Architecture of Frank Lloyd Wright,US,2019,39.905571,-79.466476,
@@ -1080,7 +1080,7 @@ number,name,english,countries,year,lat,lon,note
 1509,,Hubei Shennongjia,CN,2016,31.29,110.19,
 1510,レビジャヒヘド諸島,Revillagigedo Islands,MX,2016,18.821388888,-112.763888888,
 1511,ンバンザ＝コンゴ,M'banza-Kongo,AO,2017,-6.266666666,14.25,
-1513,カンチェンジュンガ国立公園,Khangchendzonga National Park,IN,,27.6563,88.3123,
+1513,カンチェンジュンガ国立公園,Khangchendzonga National Park,IN,2016,27.6563,88.3123,
 1517,ピリッポイ,Philippi,GR,2016,41.012072,24.284576,
 1518,アニ,Ani,TR,2016,40.5075,43.572777777,
 1519,,Aphrodisias,TR,2017,37.70833,28.72361,
@@ -1103,7 +1103,7 @@ number,name,english,countries,year,lat,lon,note
 1542,ディルムン埋葬塚,Dilmun Burial Mounds,BH,2019,26.14972222,50.51277778,
 1544,,Heritage district of Yazd,IR,2017,31.900555555,54.369583333,
 1545,コマニの文化的景観,Khomani Cultural Landscape,ZA,2017,-25.687611111,20.374583055,
-1548,ヴァロンゴ埠頭,Valongo Wharf,BR,2017,-22.897111,-43.187394,
+1548,ヴァロンゴ埠頭,Valongo Wharf,BR,2017,-22.897111,-43.187394,記憶の地の候補
 1549,,Historic Centre of Sheki with the Khan’s Palace,AZ,2019,41.191944444,47.170555555,
 1550,,Asmara: A Modernist African City,ER,2017,15.335278,38.935833,
 1551,,Historic City of Ahmadabad,IN,2017,23.0256,72.5875,
@@ -1118,8 +1118,8 @@ number,name,english,countries,year,lat,lon,note
 1562,山寺 (大韓民国),"Sansa, Buddhist Mountain Monasteries in Korea",KR,2018,34.996581,127.331118,
 1563,アハサー,Al-Ahsa Oasis,SA,2018,25.429444,49.621944,
 1564,,Tr'ondëk-Klondike,CA,2023,64.0,-139.0,
-1565,ヘブロン/アル＝ハリール旧市街,Old City of Hebron,PS,2017,31.525277777,35.108333333,
-1567,第一次世界大戦（西部戦線）の追悼と記憶の場所,Funerary and memory sites of the First World War (Western Front),BE/FR,2023,49.216667,5.438889,
+1565,ヘブロン/アル＝ハリール旧市街,Old City of Hebron,PS,2017,31.525277777,35.108333333,待つ地の候補
+1567,第一次世界大戦（西部戦線）の追悼と記憶の場所,Funerary and memory sites of the First World War (Western Front),BE/FR,2023,49.216667,5.438889,記憶の地の候補
 1568,ファールス地方のサーサーン朝考古景観,Sassanid Archaeological Landscape of Fars Region,IR,2018,29.777481,51.57045,
 1569,メゾン・カレ,Maison carrée,FR,2023,43.838194,4.356111,
 1570,,Ramappa Temple,IN,2021,18.259444444,79.9425,
@@ -1131,11 +1131,11 @@ number,name,english,countries,year,lat,lon,note
 1577,バッジ・ビム,Budj Bim,AU,2019,-38.0667,141.917,
 1578,リスコ・カイド,Risco Caido,ES,2019,28.043558333,-15.661255555,
 1580,アウクスブルクの水管理システム,Augsburg Water Management System,DE,2019,48.3655,10.902,
-1581,ノルマンディー上陸作戦の海岸群（1944年）,"Beaches of the D-Day Landings, Normandy, 1944",FR,2026,49.37085,-0.87959,
+1581,ノルマンディー上陸作戦の海岸群（1944年）,"Beaches of the D-Day Landings, Normandy, 1944",FR,2026,49.37085,-0.87959,記憶の地の候補
 1582,,The Colonial Transisthmian Route of Panamá,PA,2025,8.952430555,-79.534741666,
 1584,,Hyrcanian Forests,AZ/IR,2019,37.4215,55.7243,
 1585,イラン縦貫鉄道,Trans-Iranian railway,IR,2021,35.658305555,51.398333333,
-1586,,"Memorial sites of the Genocide: Nyamata, Murambi, Gisozi and Bisesero",RW,2023,-2.192,29.3413,
+1586,,"Memorial sites of the Genocide: Nyamata, Murambi, Gisozi and Bisesero",RW,2023,-2.192,29.3413,記憶の地の候補
 1587,ジャール平原,Plain of Jars,LA,2019,19.431111111,103.1525,
 1588,バガン,Bagan,MM,2019,21.1725,94.86,
 1589,,Landscape for Breeding and Training of Ceremonial Carriage Horses at Kladruby nad Labem,CZ,2019,50.0567,15.4843,
@@ -1159,7 +1159,7 @@ number,name,english,countries,year,lat,lon,note
 1613,ヨーロッパの大温泉保養地群,Great Spa Towns of Europe,AT/BE/CZ/DE/FR/GB/IT,2021,50.492222222,5.866944444,
 1614,ダルムシュタット芸術家村,Darmstadt Artists' Colony,DE,2021,49.875433345,8.66650397,
 1616,コルキスの雨林と湿地群,Colchic Rainforests and Wetlands,GE,2021,41.702222222,41.951111111,
-1618,,"Paseo del Prado and Buen Retiro, a landscape of Arts and Sciences",ES,,40.414139,-3.686528,
+1618,,"Paseo del Prado and Buen Retiro, a landscape of Arts and Sciences",ES,2021,40.414139,-3.686528,
 1619,,Bir Hima Rock Petroglyphs and Inscriptions,SA,2021,18.249239,44.451839,
 1620,,Sítio Roberto Burle Marx,BR,2021,-23.02385,-43.54474,
 1621,,"Deer Stone Monuments, the Heart of Bronze Age Culture",MN,2023,47.742777777,101.225833333,
@@ -1201,14 +1201,14 @@ number,name,english,countries,year,lat,lon,note
 1671,ジョグジャカルタの宇宙論的軸線とその歴史的建造物群,The Cosmological Axis of Yogyakarta and its Historic Landmarks,ID,2023,-7.8013889,110.3647778,
 1673,,Vjetrenica,BA,2024,42.845833333,17.983888888,
 1675,シルクロード:ザラフシャン＝カラクム回廊,Silk Roads: Zarafshan-Karakum Corridor,TJ/TM/UZ,2023,39.441488888,69.685558333,
-1676,,"Human Rights, Liberation and Reconciliation: Nelson Mandela Legacy Sites",ZA,2024,-33.943927777,18.527155555,
+1676,,"Human Rights, Liberation and Reconciliation: Nelson Mandela Legacy Sites",ZA,2024,-33.943927777,18.527155555,記憶の地の候補
 1678,,Astronomical Observatories of Kazan Federal University,RU,2023,55.790908333,49.119097222,
 1680,,Jodensavanne,SR,2023,5.4312,-54.9823,
-1681,アルゼンチン海軍技術学校,Navy Petty-Officers School of Mechanics,AR,2023,-34.53841667,-58.46361111,
+1681,アルゼンチン海軍技術学校,Navy Petty-Officers School of Mechanics,AR,2023,-34.53841667,-58.46361111,記憶の地の候補
 1683,エイセ・エイシンガ・プラネタリウム,Eise Eisinga Planetarium,,2023,53.187375,5.543752777,
 1685,ティグロヴァヤ・バルカ自然保護区,Tigrovaya Balka Nature Reserve,TJ,2023,37.25,68.5,
 1686,,Anticosti,CA,2023,49.538611111,-63.245277777,
-1687,テル・エッ・スルタン,Tell es-Sultan,PS,2012,31.87171944,35.44456389,
+1687,テル・エッ・スルタン,Tell es-Sultan,PS,2012,31.87171944,35.44456389,待つ地の候補
 1688,,Cultural Landscape of Kenozero Lake,RU,2024,61.928,38.172611,
 1689,,Hopewell Ceremonial Earthworks,US,2023,40.053658333,-82.446061111,
 1692,,Evaporitic Karst and Caves of Northern Apennines,IT,2023,44.379944444,10.388916666,
@@ -1219,9 +1219,9 @@ number,name,english,countries,year,lat,lon,note
 1697,ニュングェ国立公園,Nyungwe Forest,RW,2023,-2.5282157,29.2758463,
 1698,佐渡島の金山,Sado Island Gold Mines,JP,2024,38.040833333,138.257777777,記憶の地の候補
 1699,,'Uruq Bani Ma'arid,SA,2023,19.336944444,45.903888888,
-1700,,Landmarks of the Ancient Kingdom of Saba,YE,2023,15.426769444,45.335227777,
-1702,ラシード・カラーミー国際見本市,Rachid Karami International Fair,LB,2023,34.439613877,35.825911341,
-1703,オデーサ歴史地区,Historic Centre of Odesa,UA,2023,46.485,30.741,
+1700,,Landmarks of the Ancient Kingdom of Saba,YE,2023,15.426769444,45.335227777,待つ地の候補
+1702,ラシード・カラーミー国際見本市,Rachid Karami International Fair,LB,2023,34.439613877,35.825911341,待つ地の候補
+1703,オデーサ歴史地区,Historic Centre of Odesa,UA,2023,46.485,30.741,待つ地の候補
 1704,,Huichol Route to Huiricuta,MX,2025,22.15,-104.166666666,
 1705,,Residence Ensemble Schwerin,DE,2024,53.62417,11.41889,
 1707,マルケサス諸島,Marquesas Islands,FR,2024,-8.9,-139.6,
@@ -1254,13 +1254,13 @@ number,name,english,countries,year,lat,lon,note
 1740,盤亀川流域の岩絵群,Petroglyphs along the Bangucheon Stream,KR,2025,35.60845,129.173997222,
 1742,,Aqaba Marine Reserve,JO,2026,29.4307022,34.9718427,
 1743,,Shulgan-Tash Cave,RU,2025,53.044444444,57.063888888,
-1744,,Prehistoric Sites of the Khorramabad Valley,IR,,33.466666666,48.316666666,
+1744,,Prehistoric Sites of the Khorramabad Valley,IR,2025,33.466666666,48.316666666,
 1745,,Diy-Gid-Biy,CM,2025,10.91666667,13.83333333,
-1746,,Gola-Tiwai complex,SL,,7.366666666,-11.2,
+1746,,Gola-Tiwai complex,SL,2025,7.366666666,-11.2,
 1747,,Cavernas do Peruaçu Environmental Protection Area,BR,2025,-14.9,-44.05,
-1748,,Cambodian Memorial Sites: From centres of repression to places of peace and reflection,KH,,11.484388888,104.901969444,
-1749,,Tell Umm el-'Amr,PS,2024,31.447222222,34.366388888,
-1750,,The Roças of Sao Tome and Principe: Colonial Agricultural System and Forced Migration,ST,2026,0.140222222,6.646222222,
+1748,,Cambodian Memorial Sites: From centres of repression to places of peace and reflection,KH,2025,11.484388888,104.901969444,記憶の地の候補
+1749,,Tell Umm el-'Amr,PS,2024,31.447222222,34.366388888,待つ地の候補
+1750,,The Roças of Sao Tome and Principe: Colonial Agricultural System and Forced Migration,ST,2026,0.140222222,6.646222222,記憶の地の候補
 1751,,Okefenokee National Wildlife Refuge,US,2026,30.738115,-82.139736,
 1752,アアルト・ワークス,Aalto Works,FI,2026,60.4650562,22.7347695,
 1755,,Royal Capetian Fortresses of Languedoc,FR,2026,43.336388888,2.378333333,
@@ -1276,6 +1276,6 @@ number,name,english,countries,year,lat,lon,note
 1769,シディ・ブ・サイド,Sidi Bou Said,TN,2026,36.869758,10.341014,
 1770,,Alamūt Castle and Related Fortifications,IR,2026,36.444722222,50.586111111,
 1774,,Amazonia Theaters,BR,2026,-3.130280555,-60.023397222,
-1808,,Boma-Badingilo Migratory Landscape,SS,2026,6.5138,32.9586,
-1809,サバスティーヤ,Sebastia,PS,,32.266666666,35.183333333,
-1810,,Mount Amel Castles,LB,2026,33.324715,35.532148,
+1808,,Boma-Badingilo Migratory Landscape,SS,2026,6.5138,32.9586,待つ地の候補
+1809,サバスティーヤ,Sebastia,PS,,32.266666666,35.183333333,待つ地の候補
+1810,,Mount Amel Castles,LB,2026,33.324715,35.532148,待つ地の候補

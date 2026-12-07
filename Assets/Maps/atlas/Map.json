@@ -1,0 +1,17 @@
+{ "pages": [
+  {"id": "north_america", "x": -620.0, "z": 245.0},
+  {"id": "north_europe", "x": -310.0, "z": 245.0},
+  {"id": "france_benelux", "x": 0.0, "z": 245.0},
+  {"id": "central_europe", "x": 310.0, "z": 245.0},
+  {"id": "steppe", "x": 620.0, "z": 245.0},
+  {"id": "south_america", "x": -620.0, "z": 0.0},
+  {"id": "iberia", "x": -310.0, "z": 0.0},
+  {"id": "italy_adriatic", "x": 0.0, "z": 0.0},
+  {"id": "balkans", "x": 310.0, "z": 0.0},
+  {"id": "east_asia", "x": 620.0, "z": 0.0},
+  {"id": "africa_north", "x": -620.0, "z": -245.0},
+  {"id": "africa_south", "x": -310.0, "z": -245.0},
+  {"id": "west_asia", "x": 0.0, "z": -245.0},
+  {"id": "south_asia", "x": 310.0, "z": -245.0},
+  {"id": "southern_seas", "x": 620.0, "z": -245.0}
+] }

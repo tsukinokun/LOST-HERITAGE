@@ -1,0 +1,14 @@
+{
+  "map": {
+    "name": "南アジア",
+    "startHeritage": "taj_mahal",
+    "west": 66,
+    "east": 97,
+    "south": 5,
+    "north": 36,
+    "lonScale": 6.0,
+    "latScale": 6.2,
+    "columns": 489,
+    "rows": 506
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "map": {
+    "name": "アフリカ 北",
+    "startHeritage": "giza",
+    "west": -26,
+    "east": 44.5,
+    "south": 2.5,
+    "north": 38.5,
+    "lonScale": 3.8,
+    "latScale": 4.2,
+    "columns": 705,
+    "rows": 398
+  }
+}

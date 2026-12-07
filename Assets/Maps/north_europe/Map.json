@@ -1,0 +1,14 @@
+{
+  "map": {
+    "name": "北ヨーロッパ",
+    "startHeritage": "stonehenge",
+    "west": -25,
+    "east": 31,
+    "south": 49.2,
+    "north": 71.4,
+    "lonScale": 5,
+    "latScale": 8,
+    "columns": 737,
+    "rows": 467
+  }
+}

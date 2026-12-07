@@ -49,6 +49,7 @@ namespace LostHeritage {
     struct BoardSite {
         std::string id;          // 遺産の id（マスの id にもなる）
         GeoPoint    position;    // 位置
+        i32         page = 0;    // 何枚目の地図にあるか
     };
 
     //! JSON に書かれた航路1本です。
@@ -66,6 +67,7 @@ namespace LostHeritage {
         SpaceType   type;             // 種類
         GeoPoint    position;         // 位置
         i32         heritage = -1;    // 遺産の番号（遺産でなければ -1）
+        i32         page     = 0;     // 何枚目の地図にあるか（地図と地図の間なら -1）
     };
 
     //! マスどうしのつながり1本です。
@@ -107,10 +109,10 @@ namespace LostHeritage {
         [[nodiscard]] bool IsNeighbor(u32 a, u32 b) const;
 
         //! 2つのマスの間の、最短のマス数を返します。
-        //! @param  [in] a マスの番号
-        //! @param  [in] b マスの番号
+        //! @param  [in] from 始点のマス
+        //! @param  [in] to   終点のマス。終点ごとに覚えるので、何度も調べるときは変わらない方をこちらにする
         //! @return マス数
-        [[nodiscard]] u32 Distance(u32 a, u32 b) const { return m_distances[a][b]; }
+        [[nodiscard]] u32 Distance(u32 from, u32 to) const;
 
         //! ちょうど steps 歩で止まれるマスへの道を、止まれるマスごとに1本ずつ返します。
         //! 直前のマスへ引き返す動きは含みません（引き返すのは1歩の取り消しになるため）。
@@ -120,8 +122,8 @@ namespace LostHeritage {
         [[nodiscard]] std::vector<std::vector<u32>> PathsExactly(u32 start, u32 steps) const;
 
     private:
-        GraphType                     m_graph;        // マスとつながり
-        std::vector<std::vector<u32>> m_distances;    // 全マスの間の距離
+        GraphType                             m_graph;        // マスとつながり
+        mutable std::vector<std::vector<u32>> m_distances;    // [終点][始点] の距離（まだ調べていない終点は空）
     };
 
 }    // namespace LostHeritage

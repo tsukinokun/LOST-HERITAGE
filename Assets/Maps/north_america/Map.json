@@ -1,0 +1,14 @@
+{
+  "map": {
+    "name": "北アメリカ",
+    "startHeritage": "w412",
+    "west": -143,
+    "east": -51,
+    "south": 14.5,
+    "north": 65.5,
+    "lonScale": 3,
+    "latScale": 3.6,
+    "columns": 726,
+    "rows": 483
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "map": {
+    "name": "アフリカ 南",
+    "startHeritage": "great_zimbabwe",
+    "west": -15,
+    "east": 61,
+    "south": -36.5,
+    "north": 14,
+    "lonScale": 3.1,
+    "latScale": 3.4,
+    "columns": 620,
+    "rows": 452
+  }
+}

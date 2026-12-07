@@ -1,0 +1,14 @@
+{
+  "map": {
+    "name": "イタリアとアドリア海",
+    "startHeritage": "rome",
+    "west": 6,
+    "east": 20.2,
+    "south": 35.2,
+    "north": 47.4,
+    "lonScale": 14.5,
+    "latScale": 15.5,
+    "columns": 542,
+    "rows": 498
+  }
+}

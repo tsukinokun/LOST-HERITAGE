@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <filesystem>
 
 // 名前空間 : LostHeritage::SaveFile
 namespace LostHeritage::SaveFile {
@@ -31,7 +32,14 @@ namespace LostHeritage::SaveFile {
         //! @param  [in] text 内容
         //----------------------------------------------------------------------------
         void Write(const char* name, const std::string& text) {
-            if(!FileSystem::WriteText(PathOf(name), text))
+            // 書いている途中で止まっても前の内容が残るように、書き終えてから置き換える
+            const Path      path = PathOf(name), written = PathOf((std::string(name) + ".tmp").c_str());
+            std::error_code error;
+            if(FileSystem::WriteText(written, text))
+                std::filesystem::rename(written.ToStdPath(), path.ToStdPath(), error);
+            else
+                error = std::make_error_code(std::errc::io_error);
+            if(error)
                 Tsukino::Core::Log::Warn(std::string("SaveFile: failed to write ") + name);
         }
 
@@ -66,6 +74,26 @@ namespace LostHeritage::SaveFile {
         // 空のファイルは「記録なし」と同じ扱いになる
         if(!ReadMatch().empty())
             WriteMatch("");
+    }
+
+    //----------------------------------------------------------------------------
+    //! 旅の記録帳を書きます。
+    //----------------------------------------------------------------------------
+    void WriteJournal(const Journal& journal) {
+        Write("journal.json", journal.Write());
+    }
+
+    //----------------------------------------------------------------------------
+    //! 旅の記録帳を読みます。
+    //----------------------------------------------------------------------------
+    Journal ReadJournal() {
+        Journal           journal;
+        const std::string text = Read("journal.json");
+        if(!journal.Read(text)) {
+            Tsukino::Core::Log::Warn("SaveFile: journal.json is broken (kept as journal_broken.json)");
+            Write("journal_broken.json", text);
+        }
+        return journal;
     }
 
     //----------------------------------------------------------------------------

@@ -1,0 +1,14 @@
+{
+  "map": {
+    "name": "中央ヨーロッパ",
+    "startHeritage": "w616",
+    "west": 5,
+    "east": 25,
+    "south": 45.2,
+    "north": 55.4,
+    "lonScale": 13.5,
+    "latScale": 18.5,
+    "columns": 711,
+    "rows": 497
+  }
+}

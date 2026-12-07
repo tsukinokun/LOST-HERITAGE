@@ -57,6 +57,12 @@ namespace LostHeritage::Paper {
     //! @param  [in] text   文
     void SetText(Scene& scene, Entity entity, const std::string& text);
 
+    //! 文を全角 letters 文字ごとに折り返します。全角の空白でも折り返します。
+    //! @param  [in] text    文
+    //! @param  [in] letters 1行の文字数（全角）
+    //! @return 折り返した文
+    [[nodiscard]] std::string Wrap(const std::string& text, int letters);
+
     //! ずれ・傾き・大きさを変えます。
     //! @param  [in] scene    シーン
     //! @param  [in] entity   エンティティ

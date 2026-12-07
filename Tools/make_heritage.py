@@ -4,11 +4,14 @@
 
 入力:
     Tools/source/wikidata.json      fetch_heritage.py が取った物
-    Tools/heritage_<地域>.csv       その地域に入れる遺産（名前・種別・位置を手で直す表）
+    Tools/heritage_areas.py         地図・種別・位置の決まり
+    Tools/heritage_names.txt        名前の直し
+    Tools/heritage_east_asia.csv    東アジアだけは、この表で決める
     Tools/heritage_types.json       種別ごとの事業名と文
 出力:
     Tools/source/heritage.csv       全遺産の一覧
     Assets/Maps/<地域>/Heritage.json, Board.json
+    Assets/Maps/atlas/Map.json, Board.json   全世界の盤（地図の並べ方と、間をつなぐ空路）
 要 Pillow（陸と海を見分ける）。
 """
 import collections
@@ -21,17 +24,13 @@ import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import heritage_areas as rules
 from make_world import AREAS, land_mask, to_px
 
 TOOLS = pathlib.Path(__file__).resolve().parent
 MAPS = TOOLS.parent / "Assets" / "Maps"
-# 抹消された物と、ほかの番号に統合された物
-REMOVED = {654: "抹消", 1156: "抹消", 1150: "抹消", 133: "304 に統合", 161: "933 に統合", 291: "275 に統合"}
-# 記憶の地として扱いを確かめるまで、盤に出さない物（段階F）
-HELD = {775: "原爆ドーム", 1484: "明治日本の産業革命遺産", 1698: "佐渡島の金山"}
-# 手作りの文と事業を、世界の盤から借りる物
-HANDMADE = {688: "kyoto", 438: "great_wall"}
-NATURAL = {"mountain", "lake", "karst", "forest", "ice", "bamboo", "volcano", "island", "mangrove", "wetland", "desert", "steppe", "fossil"}
+NATURAL = {"mountain", "lake", "karst", "forest", "ice", "bamboo", "volcano", "island", "mangrove", "wetland", "desert", "steppe", "fossil",
+           "savanna", "canyon", "reef", "falls", "cave", "glacier", "dunes"}
 
 
 def load_sites():
@@ -58,7 +57,7 @@ def load_sites():
         lon, lat = (float(v) for v in coord[6:-1].split()) if coord.startswith("Point(") else (None, None)
         year = years.get(row["item"], "")
         sites[number] = {"number": number, "name": row.get("ja", ""), "english": row.get("en", ""), "countries": "/".join(sorted(countries[row["item"]])),
-                         "year": "" if year == "9999" else year, "lat": lat, "lon": lon, "note": REMOVED.get(number, HELD.get(number) and "記憶の地の候補" or "")}
+                         "year": str(rules.YEARS.get(number, "")) if year in ("", "9999") or year < "1978" else year, "lat": lat, "lon": lon, "note": rules.REMOVED.get(number) or (number in rules.MEMORY and "記憶の地の候補") or (number in rules.WAITING and "待つ地の候補") or ""}
     return sites
 
 
@@ -123,40 +122,86 @@ def write_rows(path, key, rows):
     path.write_text('{ "%s": [\n%s\n] }\n' % (key, body), encoding="utf-8")
 
 
+def country_names():
+    """国の番号から、ふだんの呼び名へ"""
+    votes = collections.defaultdict(collections.Counter)
+    for row in json.loads((TOOLS / "source" / "wikidata.json").read_text(encoding="utf-8"))["countries"]:
+        if "code" in row and "country" in row:
+            votes[row["code"]][row["country"]] += 1
+    names = {code: count.most_common(1)[0][0] for code, count in votes.items()}
+    names.update(CN="中国", US="アメリカ", KR="韓国", KP="北朝鮮", GB="イギリス", CZ="チェコ", ZA="南アフリカ", DO="ドミニカ共和国", MK="北マケドニア", VA="バチカン", FM="ミクロネシア")
+    return names
+
+
+def facts(site, names):
+    """記録帳に載せる事実"""
+    codes = [] if site["number"] == 724 else site["countries"].split("/") if site["countries"] else ["NL"]
+    return {"number": site["number"], "year": int(site["year"] or 0), "place": "・".join(names.get("NL", "オランダ") if c == "NL" else names[c] for c in codes if c in names or c == "NL")}
+
+
+def rows_of(area_id, sites):
+    """その地図に入れる遺産: 番号・名前・種別・地方・位置"""
+    if (TOOLS / f"heritage_{area_id}.csv").exists():
+        for row in csv.DictReader(open(TOOLS / f"heritage_{area_id}.csv", encoding="utf-8")):
+            site = sites[int(row["number"])]
+            yield site["number"], row["name"], row["type"], row["area"], float(row["lat"] or site["lat"]), float(row["lon"] or site["lon"])
+        return
+    names = {int(line.split(" ", 1)[0]): line.split(" ", 1)[1].strip() for line in open(TOOLS / "heritage_names.txt", encoding="utf-8") if line.strip()}
+    area = AREAS[area_id]
+    dx, dy = 8 / area.lon_scale, 8 / area.lat_scale
+    for number, site in sites.items():
+        if site["note"] or rules.area_of(site) != area_id:
+            continue
+        lat, lon = rules.POSITION.get(number, (site["lat"], site["lon"]))
+        lon += 360 if lon < area.west - 20 and area.east > 180 else 0
+        # 地図からはみ出す離島は、縁に置く
+        x, y = max(area.west + dx, min(area.east - dx, lon)), max(area.south + dy, min(area.north - dy, lat))
+        if abs(x - lon) > 3 or abs(y - lat) > 3:
+            print("moved", area_id, number, site["name"], lat, lon)
+        name = names.get(number, site["name"])
+        yield number, name, rules.type_of(number, name, site["english"], area_id), rules.district_of(area_id, lat, lon), y, x
+
+
 def make_area(area_id, sites, land_path):
     area = AREAS[area_id]
     types = json.loads((TOOLS / "heritage_types.json").read_text(encoding="utf-8"))
     world = {row["id"]: row for row in json.loads((MAPS / "world" / "Heritage.json").read_text(encoding="utf-8"))["heritages"]}
+    countries = country_names()
     used, heritages = collections.Counter(), []
-    for row in csv.DictReader(open(TOOLS / f"heritage_{area_id}.csv", encoding="utf-8")):
-        number, kind = int(row["number"]), row["type"]
+    for number, name, kind, district, lat, lon in rows_of(area_id, sites):
         site = sites[number]
         assert not site["note"], (number, site["note"])
-        lat, lon = float(row["lat"] or site["lat"]), float(row["lon"] or site["lon"])
         assert area.south < lat < area.north and area.west < lon < area.east, (number, lat, lon)
-        if number in HANDMADE:
-            source = dict(world[HANDMADE[number]], region=row["area"], name=row["name"])
+        if number in rules.HANDMADE:
+            source = dict(world[rules.HANDMADE[number]], region=district)
+            source["name"] = name if area_id == "east_asia" else source["name"]
         else:
             small, middle, large, ruin, restored = types[kind]
             k = used[kind]
             used[kind] += 1
-            source = {"id": f"w{number}", "name": row["name"], "region": row["area"], "category": "natural" if kind in NATURAL else "cultural", "shape": kind,
+            source = {"id": f"w{number}", "name": name, "region": district, "category": "natural" if kind in NATURAL else "cultural", "shape": kind,
                       "lat": 0, "lon": 0, "ruinText": ruin[k % len(ruin)], "restoredText": restored[k % len(restored)],
                       "projects": make_projects(number, (small, middle, large))}
-        source.update(lat=round(lat, 3), lon=round(lon, 3))
+        source.update(lat=round(lat, 3), lon=round(lon - 360 if lon > 180 else lon, 3), **facts(site, countries))
         heritages.append(source)
+    start = rules.START[area_id]
+    heritages.sort(key=lambda row: row["number"] != start if area_id != "east_asia" else 0)
+    assert area.start in {row["id"] for row in heritages}, area.start
     write_rows(MAPS / area_id / "Heritage.json", "heritages", heritages)
 
     w, h = 1400, int(1400 * area.depth / area.width)
     mask = land_mask(land_path, area, w, h)
-    points = [(site["lon"] * area.lon_scale, site["lat"] * area.lat_scale) for site in heritages]
+    def east(site):
+        return site["lon"] + (360 if site["lon"] < area.west else 0)
+
+    points = [(east(site) * area.lon_scale, site["lat"] * area.lat_scale) for site in heritages]
     rng, routes = random.Random(7), []
     for i, j in connect(points):
         a, b = heritages[i], heritages[j]
         length = math.dist(points[i], points[j])
         wet = 0
         for k in range(1, 20):
-            x, y = to_px(a["lon"] + (b["lon"] - a["lon"]) * k / 20, a["lat"] + (b["lat"] - a["lat"]) * k / 20, area, w, h)
+            x, y = to_px(east(a) + (east(b) - east(a)) * k / 20, a["lat"] + (b["lat"] - a["lat"]) * k / 20, area, w, h)
             wet += mask.getpixel((min(w - 1, int(x)), min(h - 1, int(y)))) < 128
         kind = "land" if wet < 7 else ("air" if length > 22 else "sea")
         count = max(1, min(5, round(length / 3.6) - 1))
@@ -171,14 +216,57 @@ def make_area(area_id, sites, land_path):
           collections.Counter(r["kind"] for r in routes))
 
 
+def make_atlas():
+    """全部の地図を、地図帳のページのように並べて空路でつなぐ"""
+    pages = []
+    for row, ids in enumerate(rules.PAGES):
+        pages += [{"id": area_id, "x": (column - 2) * 310.0, "z": (1 - row) * 245.0} for column, area_id in enumerate(ids)]
+    body = ",\n".join("  " + json.dumps(page) for page in pages)
+    (MAPS / "atlas").mkdir(exist_ok=True)
+    (MAPS / "atlas" / "Map.json").write_text('{ "pages": [\n%s\n] }\n' % body, encoding="utf-8")
+    data = {page["id"]: json.loads((MAPS / page["id"] / "Heritage.json").read_text(encoding="utf-8"))["heritages"] for page in pages}
+
+    def far(a, b):
+        p, q, d = math.radians(a["lat"]), math.radians(b["lat"]), math.radians(a["lon"] - b["lon"])
+        return math.acos(max(-1, min(1, math.sin(p) * math.sin(q) + math.cos(p) * math.cos(q) * math.cos(d))))
+
+    rng, used, routes = random.Random(11), collections.Counter(), []
+    for one, two, count in rules.AIR:
+        near = sorted((far(a, b) * (1 + used[a["id"]] + used[b["id"]]) + 0.05 * (used[a["id"]] + used[b["id"]]), a["id"], b["id"]) for a in data[one] for b in data[two])
+        # 2本目からは、離れた所どうしを結ぶ
+        taken = []
+        for _, a, b in near[::max(1, len(near) // 400)] if count > 1 else near[:1]:
+            if len(taken) < count and not used[a] and not used[b]:
+                taken.append((a, b))
+                used[a] += 1
+                used[b] += 1
+        for a, b in taken:
+            spaces = [rng.choice(("income", "card", "income")) for _ in range(rng.choice((2, 3)))]
+            routes.append({"id": f"{a}~{b}", "from": a, "to": b, "kind": "air", "spaces": spaces})
+    write_rows(MAPS / "atlas" / "Board.json", "routes", routes)
+    print("atlas", sum(len(rows) for rows in data.values()), "heritages,", len(routes), "air routes")
+
+
+def mark_world(sites):
+    """手作りの28件にも、記録帳に載せる事実を書き込む"""
+    path, countries = MAPS / "world" / "Heritage.json", country_names()
+    text = re.sub(r' "number": \d+, "year": \d+, "place": "[^"]*",', "", path.read_text(encoding="utf-8"))
+    for number, key in rules.HANDMADE.items():
+        fact = json.dumps(facts(sites[number], countries), ensure_ascii=False)[1:-1]
+        assert f'{{ "id": "{key}",' in text, key
+        text = text.replace(f'{{ "id": "{key}",', f'{{ "id": "{key}", {fact},')
+    path.write_text(text, encoding="utf-8")
+
+
 if __name__ == "__main__":
     sites = load_sites()
     with open(TOOLS / "source" / "heritage.csv", "w", encoding="utf-8", newline="") as file:
         writer = csv.DictWriter(file, list(next(iter(sites.values()))))
         writer.writeheader()
         writer.writerows(sites.values())
-    live = [s for s in sites.values() if s["number"] not in REMOVED]
+    live = [s for s in sites.values() if s["number"] not in rules.REMOVED]
     print("all", len(live), "/ no position", sum(s["lat"] is None for s in live), "/ no japanese name", sum(not s["name"] for s in live))
-    for area_id in AREAS:
-        if (TOOLS / f"heritage_{area_id}.csv").exists():
-            make_area(area_id, sites, sys.argv[1])
+    mark_world(sites)
+    for area_id in rules.START:
+        make_area(area_id, sites, sys.argv[1])
+    make_atlas()

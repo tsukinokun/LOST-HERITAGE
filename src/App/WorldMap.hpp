@@ -10,6 +10,7 @@
 #include <hlsl++.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 // 名前空間 : LostHeritage
@@ -39,13 +40,15 @@ namespace LostHeritage {
         [[nodiscard]] float Height(float x, float z) const;
 
         //! 地形のメッシュを作ります。
+        //! @param  [in] step 升目をいくつずつまとめるか
         //! @return メッシュ
-        [[nodiscard]] Tsukino::GraphicsCommon::MeshData BuildMesh() const;
+        [[nodiscard]] Tsukino::GraphicsCommon::MeshData BuildMesh(u32 step = 1) const;
 
         //! マスを盤面に置きます。込み合う所は、見分けられる間隔まで広げ、足元の山はならします。
         //! @param  [in] board 盤面
-        //! @return マスの位置（番号順）
-        [[nodiscard]] std::vector<hlslpp::float3> LayOut(const Board& board);
+        //! @param  [in] page  この地図が何枚目か（ほかの地図のマスは置かない）
+        //! @return マスの番号と位置
+        [[nodiscard]] std::vector<std::pair<u32, hlslpp::float3>> LayOut(const Board& board, i32 page);
 
         //! 地図の端をまたぐ近道も考えた、横方向の差を返します。
         //! @param  [in] from 始点の X

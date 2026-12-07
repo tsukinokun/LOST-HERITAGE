@@ -1,0 +1,14 @@
+{
+  "map": {
+    "name": "カリブと南アメリカ",
+    "startHeritage": "machu_picchu",
+    "west": -95.5,
+    "east": -32,
+    "south": -52.5,
+    "north": 25,
+    "lonScale": 3.6,
+    "latScale": 2.75,
+    "columns": 602,
+    "rows": 561
+  }
+}

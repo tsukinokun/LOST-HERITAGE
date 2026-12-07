@@ -62,6 +62,31 @@ namespace LostHeritage::Paper {
     }
 
     //----------------------------------------------------------------------------
+    //! 文を折り返します。
+    //----------------------------------------------------------------------------
+    std::string Wrap(const std::string& text, int letters) {
+        std::string out;
+        int         count = 0;
+        for(std::size_t at = 0; at < text.size();) {
+            std::size_t next = at + 1;
+            while(next < text.size() && (static_cast<unsigned char>(text[next]) & 0xC0) == 0x80) ++next;
+            const std::string letter = text.substr(at, next - at);
+            at                       = next;
+            // 句読点や閉じ括弧は、行の頭に置かない
+            const bool hanging = letter == "、" || letter == "。" || letter == "）" || letter == "」" || letter == "ー";
+            if(letter == "　" || (count >= letters * 2 && !hanging)) {
+                out += '\n';
+                count = 0;
+                if(letter == "　")
+                    continue;
+            }
+            out += letter;
+            count += letter.size() > 1 ? 2 : 1;
+        }
+        return out;
+    }
+
+    //----------------------------------------------------------------------------
     //! ずれ・傾き・大きさを変えます。
     //----------------------------------------------------------------------------
     void Pose(Scene& scene, Entity entity, const float2& offset, float rotation, float scale) {

@@ -4,15 +4,17 @@
 //! @detail 試合（Match）に操作を渡し、返ってきた出来事を順に演出として見せます。
 //----------------------------------------------------------------------------
 #pragma once
+#include "App/Atlas.hpp"
 #include "App/ChoicePanel.hpp"
 #include "App/DiceView.hpp"
 #include "App/Hud.hpp"
+#include "App/JournalView.hpp"
 #include "App/LedgerView.hpp"
 #include "App/PageTurn.hpp"
 #include "App/RouletteView.hpp"
 #include "App/Sound.hpp"
-#include "App/WorldMap.hpp"
 #include "Rules/CpuAgent.hpp"
+#include "Rules/Journal.hpp"
 
 #include <Tsukino/Core/ECS/Entity/Entity.hpp>
 #include <Tsukino/Core/Time/Sequencer.hpp>
@@ -81,6 +83,13 @@ namespace LostHeritage {
         //! @param  [in] deltaTime 経過時間（秒）
         void AnimateRestoration(float deltaTime);
 
+        //! 全世界の盤で、カメラの近くの物だけを見せます。地面は、近づいたときに作ります。
+        void ShowNearby();
+
+        //! 地図1枚の地面を作ります。
+        //! @param  [in] page 地図の番号
+        void CreateGround(std::size_t page);
+
         //! 色を戻す絵を、遺産の見た目に合わせて描き直します。
         void PaintColor();
 
@@ -146,6 +155,17 @@ namespace LostHeritage {
         //! 事業を手放す画面を出します。
         void ShowSellPanel();
 
+        //! すべて修復し終えて、旅を終えるかを選ぶ画面を出します。
+        void ShowFarewellPanel();
+
+        //! 今の操作を、人が決めるかを返します。
+        //! @return 人が決めるなら true
+        [[nodiscard]] bool IsHumanDeciding() const;
+
+        //! 起きたことを、旅の記録帳に書きます。
+        //! @param  [in] events 起きたこと
+        void KeepJournal(const std::vector<GameEvent>& events);
+
         //! 一休みの画面を出します。
         void ShowPausePanel();
 
@@ -199,7 +219,11 @@ namespace LostHeritage {
         std::vector<float>               m_faded;                  // 画素ごとの、褪せたまま残る割合
         std::vector<Tsukino::u8>         m_maskPixels;             // 色を戻す絵の画素
 
-        WorldMap                    m_world;            // 地図
+        Atlas                       m_world;            // 地図
+        std::vector<Entity>         m_ground;           // 地図ごとの地面（まだ作っていなければ null）
+        hlslpp::float3              m_shownFocus{1.0e6f, 0.0f, 0.0f};    // 近くの物だけを見せ直したときの、カメラが見ていた位置
+        float                       m_shownReach = -1.0f;                 // 同じく、見せている範囲
+        std::vector<bool>           m_visited;          // 誰かが訪れた遺産（全世界の盤では、訪れた所から色が戻る）
         std::vector<LandmarkView>   m_landmarks;        // 遺産の見た目（遺産の番号順）
         Entity                      m_beam{};           // 灯の光の柱
         Tsukino::Asset::AssetHandle m_glow{};           // 光の粒の絵
@@ -225,9 +249,12 @@ namespace LostHeritage {
         bool                m_rolling = false;   // 人がサイコロを振っている最中か
         float               m_rattle  = 0.0f;    // 次に手の中で鳴る時刻
         Hud                 m_hud;               // 旅の手帳
-        std::vector<Entity> m_labels;            // 遺産の名前
+        std::vector<Entity> m_labels;            // 名札（近くの遺産に使い回す）
+        std::vector<float>  m_labelWidths;       // 遺産の名前の幅の半分
         ChoicePanel            m_panel;               // 選ぶ画面
         Sound                  m_sound;               // 音
+        Journal                m_journal;             // 旅の記録帳
+        JournalView            m_journalView;         // 記録帳の画面
         LedgerView             m_ledger;              // 成績表
         PageTurn               m_turn;                // 場面の切り替え
         bool                   m_paused  = false;     // 一休みしているか

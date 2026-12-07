@@ -70,6 +70,8 @@ namespace LostHeritage {
 
         onEnter(Phase::Landing, [](Match& m) {
             m.PassShadow();
+            if(m.CurrentHeritage() >= 0)
+                m.Emit({EventType::HeritageVisited, m.m_state.currentPlayer, m.Player().node});
             if(m.Player().node == m.m_state.torchNode)
                 m.Go(Phase::Arrival);
             else if(m.CurrentHeritage() >= 0)
@@ -146,12 +148,14 @@ namespace LostHeritage {
                 m.Go(Phase::MatchEnd);
                 return;
             }
-            ++m.m_state.year;
-            m.m_state.month         = 1;
             m.m_state.currentPlayer = 0;
-            m.Emit({EventType::MonthStarted});
-            m.Go(Phase::TurnStart);
+            if(!m.m_state.lingering && m.IsEverythingRestored())
+                m.Go(Phase::AwaitFarewell);
+            else
+                m.StartYear();
         });
+
+        onEnter(Phase::AwaitFarewell, [](Match&) {});
 
         onEnter(Phase::MatchEnd, [](Match& m) { m.Emit({EventType::MatchEnded}); });
     }
@@ -177,6 +181,31 @@ namespace LostHeritage {
     void Match::Advance() {
         m_machine.ApplyPending(*this);
         m_state.phase = *m_machine.Current();
+    }
+
+    //----------------------------------------------------------------------------
+    //! 次の年を始めます。
+    //----------------------------------------------------------------------------
+    void Match::StartYear() {
+        ++m_state.year;
+        m_state.month         = 1;
+        m_state.currentPlayer = 0;
+        Emit({EventType::MonthStarted});
+        Go(Phase::TurnStart);
+    }
+
+    //----------------------------------------------------------------------------
+    //! 盤をすべて修復し終えた後の、旅を終えるか続けるかを決めます。
+    //----------------------------------------------------------------------------
+    std::string Match::Handle(const Farewell& command) {
+        if(m_state.phase != Phase::AwaitFarewell)
+            return "the journey cannot be ended now";
+        m_state.lingering = !command.end;
+        if(command.end)
+            Go(Phase::MatchEnd);
+        else
+            StartYear();
+        return {};
     }
 
     //----------------------------------------------------------------------------
@@ -268,9 +297,9 @@ namespace LostHeritage {
         const RuleSettings& rules = m_data->rules;
         i64                 base  = 0;    // 百分率が 100 のときの金額
         switch(m_state.roulette) {
-            case RouletteKind::Income: base = (rules.incomeMin + rules.incomeMax) / 2 * m_state.year; break;
-            case RouletteKind::Loss: base = -(rules.lossMin + rules.lossMax) / 2 * m_state.year; break;
-            case RouletteKind::Torch: base = rules.torchReward + rules.torchRewardPerYear * (m_state.year - 1); break;
+            case RouletteKind::Income: base = (rules.incomeMin + rules.incomeMax) / 2 * Growth(); break;
+            case RouletteKind::Loss: base = -(rules.lossMin + rules.lossMax) / 2 * Growth(); break;
+            case RouletteKind::Torch: base = rules.torchReward + rules.torchRewardPerYear * (Growth() - 1); break;
         }
         std::vector<i64> amounts;
         for(const i64 percent : RoulettePercents()) amounts.push_back(Scale(base) * percent / 100);
@@ -360,18 +389,20 @@ namespace LostHeritage {
     void Match::MoveTorch() {
         // 広い盤で遠すぎて着けなくならないように、みんなの近くから選ぶ
         const u32        count = static_cast<u32>(m_data->heritages.Rows().size());
-        std::vector<u32> near, all;
+        std::vector<std::pair<u32, u32>> choices;    // みんなからのマス数の合計と、遺産の番号
         for(u32 i = 0; i < count; ++i) {
             if(i == m_state.torchNode)
                 continue;
-            all.push_back(i);
             u32 sum = 0;
-            for(const PlayerState& player : m_state.players) sum += m_data->board.Distance(player.node, i);
-            if(sum <= m_data->rules.torchRange * m_state.players.size())
-                near.push_back(i);
+            for(const PlayerState& player : m_state.players) sum += m_data->board.Distance(i, player.node);
+            choices.push_back({sum, i});
         }
-        const std::vector<u32>& choices = near.size() >= 3 ? near : all;
-        const u32               next    = choices[m_state.random.NextIndex(static_cast<u32>(choices.size()))];
+        std::sort(choices.begin(), choices.end());
+        // みんなが散らばっていて近くに無いときは、いちばん近い数件から選ぶ
+        constexpr std::size_t kFewest = 8;
+        const u32             range   = m_data->rules.torchRange * static_cast<u32>(m_state.players.size());
+        while(choices.size() > kFewest && choices.back().first > range) choices.pop_back();
+        const u32 next = choices[m_state.random.NextIndex(static_cast<u32>(choices.size()))].second;
         m_state.torchNode = next;
         Emit({EventType::TorchMoved, 0, next});
     }
@@ -401,6 +432,13 @@ namespace LostHeritage {
                 invested += data.projects[p].cost;
         }
         return static_cast<i32>(invested * 100 / data.TotalCost());
+    }
+
+    //----------------------------------------------------------------------------
+    //! 盤のすべての遺産を修復し終えたかを返します。
+    //----------------------------------------------------------------------------
+    bool Match::IsEverythingRestored() const {
+        return std::all_of(m_state.owners.begin(), m_state.owners.end(), [](const auto& projects) { return std::none_of(projects.begin(), projects.end(), [](i32 owner) { return owner < 0; }); });
     }
 
     //----------------------------------------------------------------------------
@@ -532,7 +570,7 @@ namespace LostHeritage {
                 Emit({EventType::Teleported, command.target, other.node});
                 break;
             }
-            case CardEffect::Cash: ChangeCash(EventType::CashGiven, m_state.currentPlayer, Scale(card.amount * m_state.year)); break;
+            case CardEffect::Cash: ChangeCash(EventType::CashGiven, m_state.currentPlayer, Scale(card.amount * Growth())); break;
             case CardEffect::Discount: m_state.discount = static_cast<i32>(card.amount); break;
             case CardEffect::Banish:
                 m_state.shadowPlayer = static_cast<i32>(command.target);
@@ -632,7 +670,7 @@ namespace LostHeritage {
             std::vector<i32>{rules.shadowTaxWeight, owned.empty() ? 0 : rules.shadowWeatherWeight, rules.shadowIdleWeight});
         if(kind == 0) {
             const i64 tax = m_state.random.NextInt(static_cast<i32>(rules.shadowTaxMin), static_cast<i32>(rules.shadowTaxMax));
-            ChangeCash(EventType::ShadowTook, player, -Scale(tax * m_state.year));
+            ChangeCash(EventType::ShadowTook, player, -Scale(tax * Growth()));
         } else if(kind == 1) {
             // 風化するのは、いちばん小さな事業
             m_state.owners[owned.front().heritage][owned.front().project] = -1;
@@ -675,7 +713,7 @@ namespace LostHeritage {
         Emit({EventType::WorldEvent, 0, 0, index, region});
         switch(event.effect) {
             case WorldEffect::CashAll:
-                for(u32 i = 0; i < count; ++i) ChangeCash(EventType::CashGiven, i, Scale(event.amount * m_state.year));
+                for(u32 i = 0; i < count; ++i) ChangeCash(EventType::CashGiven, i, Scale(event.amount * Growth()));
                 break;
             case WorldEffect::CashLast: {
                 u32 last = 0;
@@ -683,7 +721,7 @@ namespace LostHeritage {
                     if(TotalAssets(i) < TotalAssets(last))
                         last = i;
                 }
-                ChangeCash(EventType::CashGiven, last, Scale(event.amount * m_state.year));
+                ChangeCash(EventType::CashGiven, last, Scale(event.amount * Growth()));
                 break;
             }
             case WorldEffect::RegionBonus:

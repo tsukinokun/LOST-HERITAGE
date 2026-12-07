@@ -2,9 +2,11 @@
 //! @file   Main.cpp
 //! @brief  ゲームのエントリポイント
 //! @detail 起動引数: --humans=人数(0〜4) --years=年数 --seed=種 --map=地図の id --frames=N（N フレームで終わる）
+//!         --shapes=ファイル（記録帳の切手の元になる形を書き出して終わる。Tools/make_stamps.py が使う）
 //!         人数・年数・種・地図のどれかを書くと、タイトルを飛ばして試合を始めます（記録は残しません）。
 //----------------------------------------------------------------------------
 #include "App/BoardScene.hpp"
+#include "App/Landmarks.hpp"
 #include "App/TitleScene.hpp"
 
 #include <Tsukino/Core/Log.hpp>
@@ -17,6 +19,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <cstring>
+#include <fstream>
 #include <memory>
 #include <string>
 
@@ -37,6 +41,25 @@ namespace {
         }
         return defaultValue;
     }
+
+    //----------------------------------------------------------------------------
+    //! 遺産の形を、三角形の並びとして書き出します。
+    //! @param  [in] path ファイルのパス
+    //! @return 書けたら true
+    //----------------------------------------------------------------------------
+    bool WriteShapes(const std::string& path) {
+        std::ofstream file(path);
+        for(const std::string& id : LostHeritage::Landmarks::Shapes()) {
+            const auto landmark = LostHeritage::Landmarks::Build(id);
+            file << "shape " << id << ' ' << float(landmark.color.x) << ' ' << float(landmark.color.y) << ' ' << float(landmark.color.z) << '\n';
+            for(const Tsukino::u32 index : landmark.mesh.indices) {
+                float position[3];
+                std::memcpy(position, landmark.mesh.vertexData.data() + static_cast<std::size_t>(index) * landmark.mesh.vertexStride, sizeof(position));
+                file << position[0] << ' ' << position[1] << ' ' << position[2] << '\n';
+            }
+        }
+        return file.good();
+    }
 }    // namespace
 
 //----------------------------------------------------------------------------
@@ -47,6 +70,11 @@ namespace {
 //----------------------------------------------------------------------------
 int main(int argc, char* argv[]) {
     Tsukino::Core::Log::SetLogFile("Logs/LostHeritage.log");
+
+    for(int i = 1; i < argc; ++i) {
+        if(const std::string text = argv[i]; text.rfind("--shapes=", 0) == 0)
+            return WriteShapes(text.substr(9)) ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
 
     Tsukino::EngineIntegration::EngineIntegration engine;
     if(!engine.Initialize(1280, 720, "LOST HERITAGE"))

@@ -3,6 +3,7 @@
 //! @brief  ルールの単体テストと自動対戦
 //----------------------------------------------------------------------------
 #include "Rules/CpuAgent.hpp"
+#include "Rules/Journal.hpp"
 #include "Rules/SaveData.hpp"
 
 #include <Tsukino/Core/Testing/UnitTest.hpp>
@@ -94,7 +95,7 @@ namespace {
     // CPU だけで最後まで進める。終わらなければ -1 を返す
     int PlayToEnd(Match& match, int* counts = nullptr) {
         CpuAgent cpu;
-        for(int commands = 0; commands < 100000; ++commands) {
+        for(int commands = 0; commands < 1000000; ++commands) {
             if(match.State().phase == Phase::MatchEnd)
                 return commands;
             const CommandResult result = match.Submit(cpu.Decide(match));
@@ -146,6 +147,59 @@ TEST(EastAsiaIsValid) {
         CHECK(p.lon > data.map.west && p.lon < data.map.east && p.lat > data.map.south && p.lat < data.map.north);
     }
     std::printf("  board: %u spaces\n", data.board.NodeCount());
+}
+
+// 地域の地図は、どれも同じ決まりを守る
+TEST(EveryMapIsValid) {
+    GameData atlas;
+    CHECK(atlas.Load("Assets", kAtlas));
+    CHECK(atlas.pages.size() == 15 && atlas.IsAtlas());
+    CHECK(atlas.heritages.Rows().size() > 1200);
+    std::set<i32> numbers;
+    for(const MapPage& page : atlas.pages) {
+        const GameData        data = LoadMap(page.map.id.c_str());
+        std::set<std::string> names;
+        for(const HeritageData& heritage : data.heritages.Rows()) {
+            if(!names.insert(heritage.name).second)
+                std::printf("  %s: the name of %d is used twice\n", page.map.id.c_str(), heritage.number);
+            CHECK(!heritage.name.empty() && !heritage.shape.empty() && heritage.year >= 1978 && numbers.insert(heritage.number).second);
+            const GeoPoint& p   = heritage.position;
+            const double    lon = p.lon < data.map.west ? p.lon + 360.0 : p.lon;
+            CHECK(lon > data.map.west && lon < data.map.east && p.lat > data.map.south && p.lat < data.map.north);
+        }
+        Match match(data, CpuPlayers(4), 1, 5);
+        CHECK(PlayToEnd(match) > 0);
+    }
+    Match match(atlas, CpuPlayers(4), 3, 5);
+    CHECK(PlayToEnd(match) > 0);
+    std::printf("  atlas: %zu heritages, %u spaces\n", atlas.heritages.Rows().size(), atlas.board.NodeCount());
+}
+
+TEST(JournalRemembersAcrossMatches) {
+    Journal journal;
+    CHECK(journal.Visit(688, "2026.1.2") && !journal.Visit(688, "2026.3.4"));
+    CHECK(journal.Restore(688, 40) && !journal.Restore(688, 10) && journal.Restore(1, 100));
+    Journal loaded;
+    CHECK(loaded.Read(journal.Write()));
+    CHECK(loaded.Find(688).visits == 2 && loaded.Find(688).day == "2026.1.2" && loaded.Find(688).percent == 40);
+    CHECK(loaded.Find(1).visits == 0 && loaded.Find(1).percent == 100 && loaded.Find(2).visits == 0);
+    CHECK(loaded.Read("") && loaded.Find(688).visits == 0);
+    for(const char* broken : {"{", "[]", "{\"version\": 99, \"entries\": []}", "{\"version\": 1, \"entries\": [{\"number\": \"x\"}]}"}) CHECK(!loaded.Read(broken) && loaded.Find(1).percent == 0);
+}
+
+TEST(RestoredWorldCanEndTheJourney) {
+    MatchState state = Match(RealData(), kTwoPlayers, 5, 1).State();
+    for(auto& projects : state.owners) std::fill(projects.begin(), projects.end(), 0);
+    state.phase         = Phase::AwaitInvest;
+    state.month         = 12;
+    state.currentPlayer = 1;
+    Match match(RealData(), state);
+    CHECK(match.Submit(EndInvest{}).accepted);
+    CHECK(match.State().phase == Phase::AwaitFarewell && match.State().year == 1 && match.Current().name == "A");
+    Match other = match;
+    CHECK(match.Submit(Farewell{true}).accepted && match.State().phase == Phase::MatchEnd);
+    CHECK(other.Submit(Farewell{false}).accepted && other.State().phase == Phase::AwaitAction && other.State().year == 2);
+    CHECK(!other.Submit(Farewell{true}).accepted);
 }
 
 TEST(TorchStaysNearThePlayers) {
@@ -628,10 +682,11 @@ TEST(CpuMatchesAlwaysFinish) {
     constexpr int kMatches = 20;
 #endif
     for(const GameData* data : {&RealData(), &EastAsia()}) {
-        for(const i32 years : {3, 5, 10}) {
+        for(const i32 years : {1, 3, 5, 10, 30, 100}) {
+            const int matches = std::max(1, years > 10 ? kMatches / 20 : kMatches);
             double winner = 0, loser = 0, restored = 0, commands = 0;
             int    wins[4] = {}, styles[4] = {}, debts = 0, counts[static_cast<int>(EventType::MatchEnded) + 1] = {};
-            for(int seed = 0; seed < kMatches; ++seed) {
+            for(int seed = 0; seed < matches; ++seed) {
                 // 性格と席の有利不利が混ざらないように、試合ごとにずらす
                 Match    match(*data, CpuPlayers(4, static_cast<u32>(seed)), years, static_cast<Tsukino::u64>(seed) * 7919);
                 const int count = PlayToEnd(match, counts);
@@ -652,9 +707,9 @@ TEST(CpuMatchesAlwaysFinish) {
                 const u32 heritages = static_cast<u32>(data->heritages.Rows().size());
                 for(u32 h = 0; h < heritages; ++h) restored += match.RestorationPercent(h) / static_cast<double>(heritages);
             }
-            const auto each = [&](EventType type) { return static_cast<double>(counts[static_cast<int>(type)]) / kMatches; };
-            std::printf("  %s %2d years x %d: 1st %.0f, 4th %.0f, restored %.1f%%, commands %.0f, in debt %d, wins by seat %d/%d/%d/%d\n", data->map.id.c_str(), years, kMatches,
-                        winner / kMatches, loser / kMatches, restored / kMatches, commands / kMatches, debts, wins[0], wins[1], wins[2], wins[3]);
+            const auto each = [&](EventType type) { return static_cast<double>(counts[static_cast<int>(type)]) / matches; };
+            std::printf("  %s %3d years x %d: 1st %.0f, 4th %.0f, restored %.1f%%, commands %.0f, in debt %d, wins by seat %d/%d/%d/%d\n", data->map.id.c_str(), years, matches,
+                        winner / matches, loser / matches, restored / matches, commands / matches, debts, wins[0], wins[1], wins[2], wins[3]);
             std::printf("     per match: torches %.1f, cards %.1f, sold %.1f, shadow moved %.1f took %.1f weathered %.1f, events %.1f\n", each(EventType::TorchReached),
                         each(EventType::CardUsed), each(EventType::ProjectSold), each(EventType::ShadowMoved), each(EventType::ShadowTook),
                         each(EventType::ShadowWeathered), each(EventType::WorldEvent));

@@ -42,6 +42,7 @@
 #include <Tsukino/Renderer/Renderer.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 // 名前空間 : LostHeritage
@@ -169,6 +170,10 @@ namespace LostHeritage {
         m_shownTorch  = m_match->State().torchNode;
         m_shownPlayer = m_match->State().currentPlayer;
         m_shownShadow = m_match->State().shadowPlayer;
+        m_journal = SaveFile::ReadJournal();
+        m_visited.assign(m_data.heritages.Rows().size(), false);
+        // 全世界の盤では、前の旅で訪れた所にも色が残っている
+        for(std::size_t i = 0; i < m_visited.size() && m_data.IsAtlas(); ++i) m_visited[i] = m_journal.Find(m_data.heritages.Rows()[i].number).visits > 0;
         m_sound.Load(m_scene);
 
         // 盤面を作る途中で修復度を書くので、手帳を先に広げる
@@ -186,19 +191,19 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     void BoardScene::CreateBoard() {
         const Board& board = m_data.board;
-        m_world.Load(m_data.map, m_data.MapFolder());
         m_glow          = LoadAsset(m_scene, "Assets/World/Glow.png");
-        m_nodePositions = m_world.LayOut(board);
+        m_nodePositions = m_world.Load(m_data);
+        m_ground.assign(m_world.Pages().size(), entt::null);
+        if(!m_data.IsAtlas())
+            CreateGround(0);
 
         MaterialData ground;
         ground.roughness = 0.95f;
         ground.specular  = 0.1f;
-        ground.albedoMap = m_data.MapFolder() + "/Map.png";
-        CreateModel(m_scene, CreateModelAsset(m_scene, "world", m_world.BuildMesh(), ground), hlslpp::float3(0, 0, 0));
         // 地図の外まで続く面。世界なら海、地域なら地図の余白の紙
         MeshBuilder ocean;
-        ocean.AddQuad(hlslpp::float3(-400, 0, -300), hlslpp::float3(-400, 0, 300), hlslpp::float3(400, 0, 300), hlslpp::float3(400, 0, -300));
-        ground.albedoMap.clear();
+        const float sideX = m_world.Width() * 0.5f + 300.0f, sideZ = m_world.Depth() * 0.5f + 250.0f;
+        ocean.AddQuad(hlslpp::float3(-sideX, 0, -sideZ), hlslpp::float3(-sideX, 0, sideZ), hlslpp::float3(sideX, 0, sideZ), hlslpp::float3(sideX, 0, -sideZ));
         ground.baseColor = m_data.map.Wraps() ? FromSrgb8(28, 66, 104) : FromSrgb8(206, 190, 156);
         CreateModel(m_scene, CreateModelAsset(m_scene, "ocean", ocean.Build(), ground), hlslpp::float3(0, -0.06f, 0));
 
@@ -233,6 +238,55 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
+    //! 地図1枚の地面を作ります。
+    //----------------------------------------------------------------------------
+    void BoardScene::CreateGround(std::size_t page) {
+        const Atlas::Page& source = m_world.Pages()[page];
+        MaterialData       ground;
+        ground.roughness = 0.95f;
+        ground.specular  = 0.1f;
+        ground.albedoMap = source.folder + "/Map.png";
+        // 何枚も並べるときは、升目を粗くして軽くする
+        const auto model = CreateModelAsset(m_scene, "ground_" + source.folder, source.map.BuildMesh(m_data.IsAtlas() ? 2 : 1), ground);
+        m_ground[page]   = CreateModel(m_scene, model, hlslpp::float3(source.x, 0, source.z));
+    }
+
+    //----------------------------------------------------------------------------
+    //! 全世界の盤で、カメラの近くの物だけを見せます。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowNearby() {
+        if(!m_data.IsAtlas())
+            return;
+        // 見渡している間は、今の地図1枚ぶんを見せる
+        const bool  wide  = m_zoom > 0.03f;
+        const float reach = wide ? 150.0f : 52.0f;
+        const float moved = std::abs(float(m_focus.x - m_shownFocus.x)) + std::abs(float(m_focus.z - m_shownFocus.z));
+        if(moved < 6.0f && reach == m_shownReach)
+            return;
+        m_shownFocus          = m_focus;
+        m_shownReach          = reach;
+        auto&             registry = m_scene.GetRegistry();
+        const std::size_t current  = m_world.PageAt(float(m_focus.x), float(m_focus.z));
+        const float       centerX  = wide ? m_world.Pages()[current].x : float(m_focus.x);
+        const float       centerZ  = wide ? m_world.Pages()[current].z : float(m_focus.z);
+        const auto        isNear   = [&](const hlslpp::float3& p) { return std::abs(float(p.x) - centerX) < reach && std::abs(float(p.z) - centerZ) < reach; };
+        for(std::size_t i = 0; i < m_ground.size(); ++i) {
+            const Atlas::Page& page = m_world.Pages()[i];
+            const bool         show = std::abs(page.x - centerX) < page.map.Width() * 0.5f + reach * 0.6f && std::abs(page.z - centerZ) < page.map.Depth() * 0.5f + reach * 0.6f;
+            if(show && m_ground[i] == entt::null)
+                CreateGround(i);
+            if(m_ground[i] != entt::null)
+                registry.GetComponent<ModelComponent>(m_ground[i]).visible = show;
+        }
+        for(std::size_t i = 0; i < m_nodes.size(); ++i) registry.GetComponent<ModelComponent>(m_nodes[i]).visible = isNear(m_nodePositions[i]);
+        for(std::size_t i = 0; i < m_landmarks.size(); ++i) {
+            const bool show = isNear(m_nodePositions[i]);
+            registry.GetComponent<ModelComponent>(m_landmarks[i].building).visible = show;
+            registry.GetComponent<ModelComponent>(m_landmarks[i].grove).visible    = show && m_landmarks[i].shown > 0.26f;
+        }
+    }
+
+    //----------------------------------------------------------------------------
     //! 航路の線を置きます。
     //----------------------------------------------------------------------------
     void BoardScene::CreateRoutes() {
@@ -246,7 +300,7 @@ namespace LostHeritage {
                     const float t    = static_cast<float>(i) / static_cast<float>(count);
                     const float x    = ax + (bx - ax) * t;
                     const float z    = az + (bz - az) * t;
-                    const float lift = kind == RouteKind::Air ? std::sin(t * 3.14159f) * 0.7f : 0.0f;
+                    const float lift = kind == RouteKind::Air ? std::sin(t * 3.14159f) * (length > 30.0f ? length * 0.05f : 0.7f) : 0.0f;
                     // 幅のぶんだけ周りも見て、斜面に埋まらないようにする
                     const float y = std::max({m_world.Height(x, z),
                                               m_world.Height(x + 0.15f, z),
@@ -315,7 +369,7 @@ namespace LostHeritage {
             hlslpp::float3 position = m_nodePositions[i] + kBuildingOffset;
             position.y              = m_world.Height(float(position.x), float(position.z)) - 0.02f;
             LandmarkView view;
-            view.building = CreateModel(m_scene, CreateModelAsset(m_scene, "landmark_" + heritage.shape, landmark.mesh, stone), position);
+            view.building = CreateModel(m_scene, CreateModelAsset(m_scene, "landmark_" + Landmarks::ShapeOf(heritage.shape), landmark.mesh, stone), position);
             view.grove    = CreateModel(m_scene, grove, position);
             view.light    = m_scene.CreateEntity();
             registry.GetComponent<ModelComponent>(view.building).doubleSided = true;
@@ -329,9 +383,10 @@ namespace LostHeritage {
             m_landmarks.push_back(view);
         }
 
-        // 色を戻す絵。1画素がおよそ 0.35 の長さになる
-        m_maskWidth  = static_cast<u32>(m_world.Width() / 0.35f);
-        m_maskHeight = static_cast<u32>(m_world.Depth() / 0.35f);
+        // 色を戻す絵。1画素がおよそ 0.35 の長さになる（広い全世界の盤では粗くする）
+        const float cell = m_data.IsAtlas() ? 1.2f : 0.35f;
+        m_maskWidth  = static_cast<u32>(m_world.Width() / cell);
+        m_maskHeight = static_cast<u32>(m_world.Depth() / cell);
         m_colorMask  = GetEngineContext(m_scene).renderer->GetResources().CreateTexture(m_maskWidth, m_maskHeight, Tsukino::GraphicsCommon::TextureFormat::R8, nullptr, 0);
         auto& mask   = registry.AddComponent<SurfaceGradeMaskComponent>(m_scene.CreateEntity());
         mask.texture = m_colorMask;
@@ -358,7 +413,13 @@ namespace LostHeritage {
         m_hud.Create(m_scene, static_cast<u32>(m_match->State().players.size()));
 
         for(const HeritageData& heritage : m_data.heritages.Rows()) {
-            const Entity label = Paper::Write(m_scene, heritage.name, hlslpp::float2(-1000, -1000), kPaper, 0.5f, -1, entt::null, true, Paper::Align::Center);
+            // UTF-8 の続きのバイトを除いた数が文字数
+            const auto letters = std::count_if(heritage.name.begin(), heritage.name.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; });
+            m_labelWidths.push_back(static_cast<float>(letters) * 8.2f);
+        }
+        constexpr std::size_t kLabels = 72;
+        for(std::size_t i = 0; i < std::min(kLabels, m_labelWidths.size()); ++i) {
+            const Entity label = Paper::Write(m_scene, "", hlslpp::float2(-1000, -1000), kPaper, 0.5f, -1, entt::null, true, Paper::Align::Center);
             m_scene.GetRegistry().GetComponent<FontComponent>(label).outlineWidth = 1.0f;
             m_labels.push_back(label);
         }
@@ -373,7 +434,11 @@ namespace LostHeritage {
         if(m_match && !m_turn.IsCovering()) {
             const bool ended = m_match->State().phase == Phase::MatchEnd;
             m_sound.Update(m_scene, m_worldRatio, deltaTime);
-            if(input.IsKeyPressed(KeyCode::Escape) && !ended) {
+            if(m_journalView.IsOpen()) {
+                m_journalView.Update(m_scene, deltaTime);
+                if(!m_journalView.IsOpen())
+                    ShowPausePanel();
+            } else if(input.IsKeyPressed(KeyCode::Escape) && !ended) {
                 m_paused    = !m_paused;
                 m_viewDirty = true;
                 m_panel.Clear(m_scene);
@@ -381,7 +446,8 @@ namespace LostHeritage {
                     ShowPausePanel();
             }
             if(m_paused) {
-                m_panel.Update(m_scene);
+                if(!m_journalView.IsOpen())
+                    m_panel.Update(m_scene);
             } else {
                 // F を押している間は早送りする
                 m_sequencer.Update(deltaTime * (input.IsKeyDown(KeyCode::F) ? kFastForward : 1.0f));
@@ -395,10 +461,10 @@ namespace LostHeritage {
                 if(m_match->State().phase == Phase::AwaitRoulette) {
                     HandleRoulette(deltaTime * (input.IsKeyDown(KeyCode::F) ? kFastForward : 1.0f));
                 } else if(m_match->State().phase != Phase::MatchEnd) {
-                    if(m_match->Current().isCpu)
-                        Submit(m_cpu.Decide(*m_match));
-                    else
+                    if(IsHumanDeciding())
                         HandleInput();
+                    else
+                        Submit(m_cpu.Decide(*m_match));
                 }
             }
         }
@@ -422,6 +488,7 @@ namespace LostHeritage {
             Tsukino::Core::Log::Info("Command rejected: " + result.reason);
             return;
         }
+        KeepJournal(result.events);
         Play(result.events);
         m_hud.SetTag(m_scene, "", "");
         m_hud.SetGuide(m_scene, "");
@@ -440,6 +507,42 @@ namespace LostHeritage {
             SaveFile::DeleteMatch();
         else if(state.phase == Phase::AwaitAction && !state.cardUsed)
             SaveFile::WriteMatch(WriteSave(m_data, state));
+    }
+
+    //----------------------------------------------------------------------------
+    //! 今の操作を、人が決めるかを返します。
+    //----------------------------------------------------------------------------
+    bool BoardScene::IsHumanDeciding() const {
+        // 旅を終えるかどうかは、人が1人でもいれば人が決める
+        const auto& players = m_match->State().players;
+        if(m_match->State().phase == Phase::AwaitFarewell)
+            return std::any_of(players.begin(), players.end(), [](const PlayerState& player) { return !player.isCpu; });
+        return !m_match->Current().isCpu;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 起きたことを、旅の記録帳に書きます。
+    //----------------------------------------------------------------------------
+    void BoardScene::KeepJournal(const std::vector<GameEvent>& events) {
+        if(!m_options.autosave)
+            return;
+        bool changed = false;
+        for(const GameEvent& event : events) {
+            if(event.type != EventType::HeritageVisited && event.type != EventType::ProjectBought)
+                continue;
+            const u32 heritage = static_cast<u32>(m_data.board.Node(event.node).heritage);
+            const i32 number   = m_data.heritages.Rows()[heritage].number;
+            if(event.type == EventType::ProjectBought) {
+                changed |= m_journal.Restore(number, m_match->RestorationPercent(heritage));
+            } else if(!m_match->State().players[event.player].isCpu) {
+                const std::chrono::zoned_time now(std::chrono::current_zone(), std::chrono::system_clock::now());
+                const std::chrono::year_month_day today(std::chrono::floor<std::chrono::days>(now.get_local_time()));
+                m_journal.Visit(number, std::to_string(static_cast<int>(today.year())) + "." + std::to_string(static_cast<unsigned>(today.month())) + "." + std::to_string(static_cast<unsigned>(today.day())));
+                changed = true;
+            }
+        }
+        if(changed)
+            SaveFile::WriteJournal(m_journal);
     }
 
     //----------------------------------------------------------------------------
@@ -580,6 +683,17 @@ namespace LostHeritage {
                     say(text, 2.0f);
                     break;
                 }
+                case EventType::HeritageVisited:
+                    if(m_options.autosave && !players[event.player].isCpu && m_journal.Find(m_data.heritages.Rows()[m_data.board.Node(event.node).heritage].number).visits == 1) {
+                        se(Se::Card);
+                        say("記録帳に、新しい切手が増えた", 1.0f);
+                    }
+                    if(m_data.IsAtlas())
+                        m_sequencer.Schedule(delay, [this, event] {
+                            m_visited[event.node] = true;
+                            PaintColor();
+                        });
+                    break;
                 case EventType::MonthStarted:
                     break;
                 case EventType::YearSettled:
@@ -796,7 +910,9 @@ namespace LostHeritage {
 
         RebuildPanel();
         std::string guide;
-        if(state.phase != Phase::MatchEnd && m_match->Current().isCpu) {
+        if(state.phase == Phase::AwaitFarewell) {
+            guide = "世界のすべてに、色が戻った";
+        } else if(state.phase != Phase::MatchEnd && m_match->Current().isCpu) {
             guide = "CPU が考えています　F：早送り　Esc：一休み";
         } else if(state.phase == Phase::MatchEnd) {
             guide = "Tab：世界を見渡す　Enter／クリック：タイトルへ";
@@ -840,9 +956,11 @@ namespace LostHeritage {
             m_pendingCard = -1;
         if(state.phase != Phase::AwaitSell)
             m_sellPage = 0;
-        if(m_match->Current().isCpu)
+        if(!IsHumanDeciding())
             return;
-        if(state.phase == Phase::AwaitInvest)
+        if(state.phase == Phase::AwaitFarewell)
+            ShowFarewellPanel();
+        else if(state.phase == Phase::AwaitInvest)
             ShowInvestPanel();
         else if(state.phase == Phase::AwaitSell)
             ShowSellPanel();
@@ -958,11 +1076,25 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
+    //! すべて修復し終えて、旅を終えるかを選ぶ画面を出します。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowFarewellPanel() {
+        std::vector<Choice> choices;
+        choices.push_back({"ここで旅を終える", "結果を発表します", true, false, [this] { Submit(Farewell{true}); }});
+        m_panel.Show(m_scene, PanelLook::Tags, "すべての遺産が甦った", "旅はあと " + std::to_string(m_match->State().totalYears - m_match->State().year) + " 年残っています", "", std::move(choices),
+                     {"旅を続ける", "", true, false, [this] { Submit(Farewell{false}); }});
+    }
+
+    //----------------------------------------------------------------------------
     //! 一休みの画面を出します。
     //----------------------------------------------------------------------------
     void BoardScene::ShowPausePanel() {
         std::vector<Choice> choices;
         choices.push_back({"タイトルへ戻る", m_options.autosave ? "次は、最後の手番の初めから続けられます" : "この旅は記録されません", true, false, [this] { m_toTitle = true; }});
+        choices.push_back({"記録帳を読む", "訪れた遺産を読み返す", true, false, [this] {
+                               m_panel.Clear(m_scene);
+                               m_journalView.Open(m_scene, m_sound, m_journal);
+                           }});
         m_panel.Show(m_scene, PanelLook::Tags, "一休み", "", "", std::move(choices), {"旅に戻る", "", true, false, [this] {
                          m_paused    = false;
                          m_viewDirty = true;
@@ -992,7 +1124,7 @@ namespace LostHeritage {
         const auto ratio = [top](i64 amount) { return static_cast<float>(amount) / static_cast<float>(top); };
         // 年が変わった後に演出するので、決算した年は1つ前（最後の年は変わらない）
         const MatchState& state = m_match->State();
-        const i32         year  = state.phase == Phase::MatchEnd ? state.year : state.year - 1;
+        const i32         year  = state.phase == Phase::MatchEnd || state.phase == Phase::AwaitFarewell ? state.year : state.year - 1;
         m_sequencer.Schedule(delay, [this, lines, order, ratio, year] {
             m_panel.Clear(m_scene);
             std::vector<LedgerView::Entry> entries;
@@ -1030,7 +1162,7 @@ namespace LostHeritage {
         m_sequencer.Schedule(delay, [this, order] {
             std::vector<LedgerView::Entry> entries;
             for(std::size_t i = 0; i < order.size(); ++i) entries.push_back({m_match->State().players[order[i]].name, PlayerColor(order[i]), std::to_string(i + 1) + "位"});
-            m_ledger.Open(m_scene, "旅の終わり", std::to_string(m_match->State().totalYears) + "年の旅の記録", m_worldRatio, entries);
+            m_ledger.Open(m_scene, "旅の終わり", std::to_string(m_match->State().year) + "年の旅の記録", m_worldRatio, entries);
             m_hud.Say("復興の旅は終わった");
             m_sound.Play(m_scene, Se::Event);
         });
@@ -1138,6 +1270,16 @@ namespace LostHeritage {
             changed |= view.shown != before;
             const float p = view.shown;
             sum += p;
+            // 点光源は数に限りがあるので、見ている所の近くだけ灯す
+            auto& light     = registry.GetComponent<PointLightComponent>(view.light);
+            light.intensity = std::clamp((p - 0.6f) / 0.4f, 0.0f, 1.0f) * 8.0f;
+            light.enabled   = false;
+            if(light.intensity > 0.0f) {
+                const hlslpp::float3 offset = registry.GetComponent<TransformComponent>(view.light).position - m_focus;
+                light.enabled               = std::abs(float(offset.x)) < 32.0f && std::abs(float(offset.z)) < 24.0f;
+            }
+            if(p == before && deltaTime > 0.0f)
+                continue;
 
             // 崩れた建物が立ち上がりながら、色 → 緑 → 明かり の順に戻る
             auto& building = registry.GetComponent<TransformComponent>(view.building);
@@ -1148,13 +1290,7 @@ namespace LostHeritage {
             auto&       grove = registry.GetComponent<TransformComponent>(view.grove);
             grove.scale       = hlslpp::float3(1.0f, std::max(green, 0.01f), 1.0f);
             grove.dirty       = true;
-            registry.GetComponent<ModelComponent>(view.grove).visible = green > 0.02f;
-
-            // 点光源は数に限りがあるので、見ている所の近くだけ灯す
-            auto&                light  = registry.GetComponent<PointLightComponent>(view.light);
-            const hlslpp::float3 offset = registry.GetComponent<TransformComponent>(view.light).position - m_focus;
-            light.intensity             = std::clamp((p - 0.6f) / 0.4f, 0.0f, 1.0f) * 8.0f;
-            light.enabled               = light.intensity > 0.0f && std::abs(float(offset.x)) < 32.0f && std::abs(float(offset.z)) < 24.0f;
+            registry.GetComponent<ModelComponent>(view.grove).visible = green > 0.02f && registry.GetComponent<ModelComponent>(view.building).visible;
         }
         if(changed)
             PaintColor();
@@ -1173,10 +1309,10 @@ namespace LostHeritage {
         const float reach = std::clamp(std::sqrt(28.0f / static_cast<float>(m_landmarks.size())), 0.5f, 1.0f);
         for(u32 i = 0; i < m_landmarks.size(); ++i) {
             const float p = m_landmarks[i].shown;
-            if(p <= 0.001f)
+            if(p <= 0.001f && !m_visited[i])
                 continue;
-            const float radius   = 4.0f + 12.0f * reach * std::sqrt(p);
-            const float strength = std::min(1.0f, p * 40.0f) * std::min(1.0f, 0.5f + p * 2.0f);    // 最初の1件でも、はっきり変わる
+            const float radius   = 4.0f + 12.0f * reach * std::sqrt(p) + (m_visited[i] ? 2.0f : 0.0f);
+            const float strength = p <= 0.001f ? 0.45f : std::min(1.0f, p * 40.0f) * std::min(1.0f, 0.5f + p * 2.0f);    // 最初の1件でも、はっきり変わる
             const float x        = float(m_nodePositions[i].x + kBuildingOffset.x) + m_world.Width() * 0.5f;
             const float z        = float(m_nodePositions[i].z + kBuildingOffset.z) + m_world.Depth() * 0.5f;
             const int   left = std::max(0, static_cast<int>((x - radius) / cellX)), right = std::min(static_cast<int>(m_maskWidth) - 1, static_cast<int>((x + radius) / cellX));
@@ -1226,15 +1362,19 @@ namespace LostHeritage {
 
         // 投資の画面が右に出るので、寄るときは遺産を左へ寄せる
         const hlslpp::float3 subject = m_focus + hlslpp::float3(2.4f, 0.0f, 0.6f) * m_close;
-        const hlslpp::float3 focus   = hlslpp::lerp(subject, m_data.map.Wraps() ? hlslpp::float3(0, 0, -4.2f) : hlslpp::float3(0, 0, -9), hlslpp::float1(m_zoom));
+        const bool           wraps   = m_data.pages.front().map.Wraps();
+        const Atlas::Page&   page    = m_world.Pages()[m_world.PageAt(float(m_focus.x), float(m_focus.z))];
+        const hlslpp::float3 center  = wraps ? hlslpp::float3(0, 0, -4.2f) : hlslpp::float3(page.x, 0, page.z - 9.0f * page.height);
+        const hlslpp::float3 sky     = wraps ? hlslpp::float3(0, 116, -38) : hlslpp::float3(0, 186, -62) * hlslpp::float1(page.height);
+        const hlslpp::float3 focus   = hlslpp::lerp(subject, center, hlslpp::float1(m_zoom));
         const hlslpp::float3 back    = hlslpp::lerp(hlslpp::float3(0, 17, -15), hlslpp::float3(0, 8, -9.5f), hlslpp::float1(m_close));
         auto&                eye     = registry.GetComponent<TransformComponent>(m_camera);
         auto&                lens    = registry.GetComponent<CameraComponent>(m_camera);
-        eye.position      = focus + hlslpp::lerp(back, m_data.map.Wraps() ? hlslpp::float3(0, 116, -38) : hlslpp::float3(0, 186, -62), hlslpp::float1(m_zoom));
+        eye.position      = focus + hlslpp::lerp(back, sky, hlslpp::float1(m_zoom));
         eye.dirty         = true;
         lens.lookAtTarget = focus;
         lens.dirty        = true;
-
+        ShowNearby();
     }
 
     //----------------------------------------------------------------------------
@@ -1247,33 +1387,43 @@ namespace LostHeritage {
         const hlslpp::float2 screen(static_cast<float>(context.window->GetWidth()), static_cast<float>(context.window->GetHeight()));
 
         // 灯を先頭に、あとは番号順に場所を取る
-        std::vector<u32> order;
-        for(u32 i = 0; i < m_labels.size(); ++i) order.push_back(i);
-        std::stable_partition(order.begin(), order.end(), [this](u32 i) { return i == m_shownTorch; });
+        std::vector<u32> order = {m_shownTorch};
+        for(u32 i = 0; i < m_labelWidths.size(); ++i) {
+            if(i != m_shownTorch)
+                order.push_back(i);
+        }
 
         struct Box {
             float x, y, halfWidth;
         };
         std::vector<Box> placed;
         for(const u32 i : order) {
+            if(placed.size() == m_labels.size())
+                break;
+            if(!registry.GetComponent<ModelComponent>(m_nodes[i]).visible)
+                continue;
             hlslpp::float2 pixel(0, 0);
-            auto&          font     = registry.GetComponent<FontComponent>(m_labels[i]);
-            bool           visible  = CameraUtility::WorldToScreenPoint(lens, m_nodePositions[i] + hlslpp::float3(0, 0, -1.2f), screen, pixel);
+            const bool     visible  = CameraUtility::WorldToScreenPoint(lens, m_nodePositions[i] + hlslpp::float3(0, 0, -1.2f), screen, pixel);
             const auto     position = GetUICanvas(registry).ToUI(pixel);
-            if(visible) {
-                // UTF-8 の続きのバイトを除いた数が文字数
-                const auto letters = std::count_if(font.text.begin(), font.text.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; });
-                const Box  box{float(position.x), float(position.y), static_cast<float>(letters) * 8.2f};
-                visible = std::none_of(placed.begin(), placed.end(), [&](const Box& other) {
-                    return std::abs(box.x - other.x) < box.halfWidth + other.halfWidth && std::abs(box.y - other.y) < 18.0f;
-                });
-                if(visible)
-                    placed.push_back(box);
-            }
-            auto& label    = registry.GetComponent<TransformComponent>(m_labels[i]);
-            label.position = visible ? hlslpp::float3(float(position.x), float(position.y), 0.0f) : hlslpp::float3(-1000, -1000, 0);
-            label.dirty    = true;
+            const Box      box{float(position.x), float(position.y), m_labelWidths[i]};
+            if(!visible || box.x < -100.0f || box.x > 1380.0f || box.y < 0.0f || box.y > 720.0f || std::any_of(placed.begin(), placed.end(), [&](const Box& other) {
+                   return std::abs(box.x - other.x) < box.halfWidth + other.halfWidth && std::abs(box.y - other.y) < 18.0f;
+               }))
+                continue;
+            const Entity entity = m_labels[placed.size()];
+            placed.push_back(box);
+            auto& font = registry.GetComponent<FontComponent>(entity);
+            if(font.text != m_data.heritages.Rows()[i].name)
+                font.text = m_data.heritages.Rows()[i].name;
             font.color     = i == m_shownTorch ? kGold : kPaper;
+            auto& label    = registry.GetComponent<TransformComponent>(entity);
+            label.position = hlslpp::float3(box.x, box.y, 0.0f);
+            label.dirty    = true;
+        }
+        for(std::size_t i = placed.size(); i < m_labels.size(); ++i) {
+            auto& label    = registry.GetComponent<TransformComponent>(m_labels[i]);
+            label.position = hlslpp::float3(-1000, -1000, 0);
+            label.dirty    = true;
         }
     }
 

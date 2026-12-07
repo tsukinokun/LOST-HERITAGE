@@ -4,6 +4,8 @@
 //! @detail ユーザーごとのフォルダ（Windows なら %APPDATA%/LostHeritage）に置きます。
 //----------------------------------------------------------------------------
 #pragma once
+#include "Rules/Journal.hpp"
+
 #include <string>
 
 // 名前空間 : LostHeritage::SaveFile
@@ -19,6 +21,14 @@ namespace LostHeritage::SaveFile {
 
     //! 旅の記録を消します。
     void DeleteMatch();
+
+    //! 旅の記録帳を書きます。
+    //! @param  [in] journal 記録帳
+    void WriteJournal(const Journal& journal);
+
+    //! 旅の記録帳を読みます。壊れていれば、写しを残して空の記録帳から始めます。
+    //! @return 記録帳
+    [[nodiscard]] Journal ReadJournal();
 
     //! 音量を書きます。
     //! @param  [in] percent 音量（0〜100）

@@ -1,0 +1,14 @@
+{
+  "map": {
+    "name": "エーゲ海とカルパティア",
+    "startHeritage": "acropolis",
+    "west": 18.8,
+    "east": 31.5,
+    "south": 34.2,
+    "north": 49.2,
+    "lonScale": 14,
+    "latScale": 12.5,
+    "columns": 468,
+    "rows": 493
+  }
+}

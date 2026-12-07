@@ -1,0 +1,14 @@
+{
+  "map": {
+    "name": "西アジア",
+    "startHeritage": "w356",
+    "west": 25,
+    "east": 63,
+    "south": 11,
+    "north": 44,
+    "lonScale": 6.5,
+    "latScale": 6.0,
+    "columns": 650,
+    "rows": 521
+  }
+}
