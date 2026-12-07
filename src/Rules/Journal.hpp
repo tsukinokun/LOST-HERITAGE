@@ -8,6 +8,7 @@
 
 #include <map>
 #include <string>
+#include <utility>
 
 // 名前空間 : LostHeritage
 namespace LostHeritage {
@@ -17,6 +18,8 @@ namespace LostHeritage {
         i32         visits  = 0;    // 人のプレイヤーが止まった回数（0 なら、まだページが無い）
         i32         percent = 0;    // これまでの旅でいちばん進んだ修復度（0〜100。CPU の修復も入る）
         std::string day;            // 初めて止まった日（例 "2026.12.7"）
+        bool        heard = false;    // 記憶の地で、話を聴いたか
+        bool        card  = false;    // 記憶のカードをもらったか
     };
 
     //! 旅の記録帳です。
@@ -33,6 +36,15 @@ namespace LostHeritage {
         //! @param  [in] percent 修復度（0〜100）
         //! @return 変わったら true
         bool Restore(i32 number, i32 percent);
+
+        //! 記憶の地で話を聴いたことを書きます。
+        //! @param  [in] number 世界遺産の番号
+        void Hear(i32 number) { m_entries[number].heard = true; }
+
+        //! 記憶のカードをもらったことを書きます。
+        //! @param  [in] number 世界遺産の番号
+        //! @return 初めてもらったなら true
+        bool GiveCard(i32 number) { return !std::exchange(m_entries[number].card, true); }
 
         //! 遺産の記録を返します。
         //! @param  [in] number 世界遺産の番号

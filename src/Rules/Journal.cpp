@@ -18,16 +18,25 @@ namespace LostHeritage {
     using cereal::make_nvp;
 
     namespace {
-        constexpr i32 kVersion = 1;    // 記録の形式の番号
+        constexpr i32 kVersion = 2;    // 記録の形式の番号
 
-        //! 保存する1件です。
-        struct SavedEntry {
+        //! 保存する1件です（1番の形式。カードの記録が無い）。
+        struct OldEntry {
             i32          number = 0;
             JournalEntry entry;
 
             template <class Archive>
             void serialize(Archive& archive) {
                 archive(make_nvp("number", number), make_nvp("visits", entry.visits), make_nvp("percent", entry.percent), make_nvp("day", entry.day));
+            }
+        };
+
+        //! 保存する1件です。
+        struct SavedEntry : OldEntry {
+            template <class Archive>
+            void serialize(Archive& archive) {
+                OldEntry::serialize(archive);
+                archive(make_nvp("heard", entry.heard), make_nvp("card", entry.card));
             }
         };
     }    // namespace
@@ -66,7 +75,7 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     std::string Journal::Write() const {
         std::vector<SavedEntry> entries;
-        for(const auto& [number, entry] : m_entries) entries.push_back({number, entry});
+        for(const auto& [number, entry] : m_entries) entries.push_back({{number, entry}});
         std::ostringstream stream;
         {
             // アーカイブは壊すときに閉じ括弧を書く
@@ -85,14 +94,23 @@ namespace LostHeritage {
             return true;
         try {
             i32                      version = 0;
-            std::vector<SavedEntry>  entries;
             std::istringstream       stream(text);
             cereal::JSONInputArchive archive(stream);
-            archive(make_nvp("version", version), make_nvp("entries", entries));
-            if(version != kVersion)
+            archive(make_nvp("version", version));
+            const auto read = [&](auto entries) {
+                archive(make_nvp("entries", entries));
+                for(const OldEntry& saved : entries) {
+                    JournalEntry& entry = m_entries[saved.number] = saved.entry;
+                    entry.visits        = std::max(entry.visits, 0);
+                    entry.percent       = std::clamp(entry.percent, 0, 100);
+                }
+            };
+            if(version == 1)
+                read(std::vector<OldEntry>{});
+            else if(version == kVersion)
+                read(std::vector<SavedEntry>{});
+            else
                 throw std::runtime_error("the version is not supported");
-            for(const SavedEntry& saved : entries)
-                m_entries[saved.number] = {std::max(saved.entry.visits, 0), std::clamp(saved.entry.percent, 0, 100), saved.entry.day};
             return true;
         } catch(const std::exception&) {
             m_entries.clear();

@@ -27,6 +27,7 @@ namespace LostHeritage {
         Landing,           // 止まった
         Arrival,           // 灯に着いた
         AwaitInvest,       // 【待ち】修復に投資する
+        AwaitListen,       // 【待ち】記憶の地で、聴くか先へ進む
         SpaceEffect,       // マスの効果
         AwaitRoulette,     // 【待ち】お金のルーレットを止める
         ShadowTurn,        // 忘却の影のいたずら
@@ -72,13 +73,18 @@ namespace LostHeritage {
         u32 project;     // 事業の番号
     };
 
+    //! 記憶の地で、聴くか先へ進むかの操作です。
+    struct Listen {
+        bool listen = true;    // 聴くか
+    };
+
     //! 盤をすべて修復し終えた後の、旅を終えるか続けるかの操作です。
     struct Farewell {
         bool end = true;    // 終えるか
     };
 
     //! プレイヤーの操作です。
-    using Command = std::variant<RollDice, StepTo, StepBack, ConfirmMove, BuyProject, EndInvest, UseCard, SellProject, StopRoulette, Farewell>;
+    using Command = std::variant<RollDice, StepTo, StepBack, ConfirmMove, BuyProject, EndInvest, UseCard, SellProject, StopRoulette, Farewell, Listen>;
 
     //! 起きたことの種類です。
     enum class EventType {
@@ -100,6 +106,8 @@ namespace LostHeritage {
         ShadowTook,        // 影が金を奪った（amount: 増減）
         ShadowWeathered,   // 影が事業を風化させた（node: 遺産のマス、index: 事業の番号）
         ShadowIdled,       // 影は何もしなかった
+        ShadowLeft,        // 影が離れた
+        MemoryHeard,       // 記憶の地で聴いた（node: 遺産のマス）
         ProjectSold,       // 事業を手放した（node: 遺産のマス、index: 事業の番号、amount: 戻った金額）
         WorldEvent,        // 世界の出来事（index: 出来事の番号、amount: 地域の番号。地域が関わらなければ -1）
         MonthStarted,      // 月が変わった
@@ -246,6 +254,11 @@ namespace LostHeritage {
         //! @return 修復度（0〜100）
         [[nodiscard]] i32 RestorationPercent(u32 heritage) const;
 
+        //! 人のプレイヤーが「記憶のカード」をもらえる遺産かを返します。
+        //! @param  [in] heritage 遺産の番号
+        //! @return すべて修復され、事業を持つ人のプレイヤーがいれば true
+        [[nodiscard]] bool EarnsCard(u32 heritage) const;
+
         //! 盤のすべての遺産を修復し終えたかを返します。
         //! @return 修復し終えていれば true
         [[nodiscard]] bool IsEverythingRestored() const;
@@ -315,6 +328,7 @@ namespace LostHeritage {
         std::string Handle(const SellProject& command);
         std::string Handle(const StopRoulette& command);
         std::string Handle(const Farewell& command);
+        std::string Handle(const Listen& command);
 
         //! 次の年を始めます。
         void StartYear();

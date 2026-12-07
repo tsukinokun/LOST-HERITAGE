@@ -70,9 +70,16 @@ namespace LostHeritage {
 
         onEnter(Phase::Landing, [](Match& m) {
             m.PassShadow();
-            if(m.CurrentHeritage() >= 0)
+            HeritageKind kind = HeritageKind::Normal;
+            if(m.CurrentHeritage() >= 0) {
+                kind = m.m_data->heritages.Rows()[static_cast<u32>(m.CurrentHeritage())].kind;
                 m.Emit({EventType::HeritageVisited, m.m_state.currentPlayer, m.Player().node});
-            if(m.Player().node == m.m_state.torchNode)
+            }
+            if(kind == HeritageKind::Memory)
+                m.Go(Phase::AwaitListen);
+            else if(kind == HeritageKind::Waiting)
+                m.Go(Phase::ShadowTurn);
+            else if(m.Player().node == m.m_state.torchNode)
                 m.Go(Phase::Arrival);
             else if(m.CurrentHeritage() >= 0)
                 m.Go(Phase::AwaitInvest);
@@ -155,6 +162,8 @@ namespace LostHeritage {
                 m.StartYear();
         });
 
+        onEnter(Phase::AwaitListen, [](Match&) {});
+
         onEnter(Phase::AwaitFarewell, [](Match&) {});
 
         onEnter(Phase::MatchEnd, [](Match& m) { m.Emit({EventType::MatchEnded}); });
@@ -205,6 +214,24 @@ namespace LostHeritage {
             Go(Phase::MatchEnd);
         else
             StartYear();
+        return {};
+    }
+
+    //----------------------------------------------------------------------------
+    //! 記憶の地で、聴くか先へ進みます。
+    //----------------------------------------------------------------------------
+    std::string Match::Handle(const Listen& command) {
+        if(m_state.phase != Phase::AwaitListen)
+            return "there is nothing to listen to";
+        if(command.listen) {
+            Emit({EventType::MemoryHeard, m_state.currentPlayer, Player().node});
+            // 覚えていることが、忘却を遠ざける
+            if(m_state.shadowPlayer == static_cast<i32>(m_state.currentPlayer)) {
+                m_state.shadowPlayer = -1;
+                Emit({EventType::ShadowLeft, m_state.currentPlayer});
+            }
+        }
+        Go(Phase::ShadowTurn);
         return {};
     }
 
@@ -391,7 +418,7 @@ namespace LostHeritage {
         const u32        count = static_cast<u32>(m_data->heritages.Rows().size());
         std::vector<std::pair<u32, u32>> choices;    // みんなからのマス数の合計と、遺産の番号
         for(u32 i = 0; i < count; ++i) {
-            if(i == m_state.torchNode)
+            if(i == m_state.torchNode || m_data->heritages.Rows()[i].kind != HeritageKind::Normal)
                 continue;
             u32 sum = 0;
             for(const PlayerState& player : m_state.players) sum += m_data->board.Distance(i, player.node);
@@ -431,7 +458,15 @@ namespace LostHeritage {
             if(m_state.owners[heritage][p] >= 0)
                 invested += data.projects[p].cost;
         }
-        return static_cast<i32>(invested * 100 / data.TotalCost());
+        return data.projects.empty() ? 0 : static_cast<i32>(invested * 100 / data.TotalCost());
+    }
+
+    //----------------------------------------------------------------------------
+    //! 人のプレイヤーが「記憶のカード」をもらえる遺産かを返します。
+    //----------------------------------------------------------------------------
+    bool Match::EarnsCard(u32 heritage) const {
+        const auto& owners = m_state.owners[heritage];
+        return RestorationPercent(heritage) == 100 && std::any_of(owners.begin(), owners.end(), [this](i32 owner) { return !m_state.players[static_cast<u32>(owner)].isCpu; });
     }
 
     //----------------------------------------------------------------------------
@@ -446,6 +481,8 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     i32 Match::SoleRestorer(u32 heritage) const {
         const auto& owners = m_state.owners[heritage];
+        if(owners.empty())
+            return -1;
         const bool  same   = std::all_of(owners.begin(), owners.end(), [&](i32 owner) { return owner == owners.front(); });
         return same ? owners.front() : -1;
     }

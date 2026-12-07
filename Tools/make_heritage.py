@@ -57,7 +57,7 @@ def load_sites():
         lon, lat = (float(v) for v in coord[6:-1].split()) if coord.startswith("Point(") else (None, None)
         year = years.get(row["item"], "")
         sites[number] = {"number": number, "name": row.get("ja", ""), "english": row.get("en", ""), "countries": "/".join(sorted(countries[row["item"]])),
-                         "year": str(rules.YEARS.get(number, "")) if year in ("", "9999") or year < "1978" else year, "lat": lat, "lon": lon, "note": rules.REMOVED.get(number) or (number in rules.MEMORY and "記憶の地の候補") or (number in rules.WAITING and "待つ地の候補") or ""}
+                         "year": str(rules.YEARS.get(number, "" if year == "9999" or year < "1978" else year)), "lat": lat, "lon": lon, "note": rules.REMOVED.get(number) or (number in rules.MEMORY and "記憶の地") or (number in rules.WAITING and "待つ地") or ""}
     return sites
 
 
@@ -133,10 +133,25 @@ def country_names():
     return names
 
 
+QUIET = "ここは、いま静けさを待っている。灯をひとつ、置いていく。"
+
+
+def kind_of(number):
+    return "memory" if number in rules.MEMORY else "waiting" if number in rules.WAITING else "normal"
+
+
+def hush(source, number):
+    """記憶の地と待つ地は、お金の対象にしない"""
+    kind = kind_of(number)
+    if kind != "normal":
+        source.update(shape="cenotaph" if kind == "memory" else "lantern", ruinText="" if kind == "memory" else QUIET, restoredText="", projects=[])
+
+
 def facts(site, names):
     """記録帳に載せる事実"""
+    number = site["number"]
     codes = [] if site["number"] == 724 else site["countries"].split("/") if site["countries"] else ["NL"]
-    return {"number": site["number"], "year": int(site["year"] or 0), "place": "・".join(names.get("NL", "オランダ") if c == "NL" else names[c] for c in codes if c in names or c == "NL")}
+    return {"number": number, "kind": kind_of(number), "year": int(site["year"] or 0), "place": rules.PLACE_NAMES.get(number) or "・".join(names.get("NL", "オランダ") if c == "NL" else names[c] for c in codes if c in names or c == "NL")}
 
 
 def rows_of(area_id, sites):
@@ -150,7 +165,7 @@ def rows_of(area_id, sites):
     area = AREAS[area_id]
     dx, dy = 8 / area.lon_scale, 8 / area.lat_scale
     for number, site in sites.items():
-        if site["note"] or rules.area_of(site) != area_id:
+        if number in rules.REMOVED or rules.area_of(site) != area_id:
             continue
         lat, lon = rules.POSITION.get(number, (site["lat"], site["lon"]))
         lon += 360 if lon < area.west - 20 and area.east > 180 else 0
@@ -170,7 +185,7 @@ def make_area(area_id, sites, land_path):
     used, heritages = collections.Counter(), []
     for number, name, kind, district, lat, lon in rows_of(area_id, sites):
         site = sites[number]
-        assert not site["note"], (number, site["note"])
+        assert number not in rules.REMOVED, (number, site["note"])
         assert area.south < lat < area.north and area.west < lon < area.east, (number, lat, lon)
         if number in rules.HANDMADE:
             source = dict(world[rules.HANDMADE[number]], region=district)
@@ -178,11 +193,12 @@ def make_area(area_id, sites, land_path):
         else:
             small, middle, large, ruin, restored = types[kind]
             k = used[kind]
-            used[kind] += 1
+            used[kind] += kind_of(number) == "normal"
             source = {"id": f"w{number}", "name": name, "region": district, "category": "natural" if kind in NATURAL else "cultural", "shape": kind,
                       "lat": 0, "lon": 0, "ruinText": ruin[k % len(ruin)], "restoredText": restored[k % len(restored)],
                       "projects": make_projects(number, (small, middle, large))}
         source.update(lat=round(lat, 3), lon=round(lon - 360 if lon > 180 else lon, 3), **facts(site, countries))
+        hush(source, number)
         heritages.append(source)
     start = rules.START[area_id]
     heritages.sort(key=lambda row: row["number"] != start if area_id != "east_asia" else 0)
@@ -250,11 +266,20 @@ def make_atlas():
 def mark_world(sites):
     """手作りの28件にも、記録帳に載せる事実を書き込む"""
     path, countries = MAPS / "world" / "Heritage.json", country_names()
-    text = re.sub(r' "number": \d+, "year": \d+, "place": "[^"]*",', "", path.read_text(encoding="utf-8"))
+    text = re.sub(r' "number": \d+,(?: "kind": "\w+",)? "year": \d+, "place": "[^"]*",', "", path.read_text(encoding="utf-8"))
     for number, key in rules.HANDMADE.items():
         fact = json.dumps(facts(sites[number], countries), ensure_ascii=False)[1:-1]
         assert f'{{ "id": "{key}",' in text, key
         text = text.replace(f'{{ "id": "{key}",', f'{{ "id": "{key}", {fact},')
+    for number, key in rules.HANDMADE.items():
+        if kind_of(number) == "normal":
+            continue
+        row = next(row for row in json.loads(text)["heritages"] if row["id"] == key)
+        hush(row, number)
+        start = text.index(f'{{ "id": "{key}",')
+        end = json.JSONDecoder().raw_decode(text, start)[1]
+        text = text[:start] + json.dumps(row, ensure_ascii=False) + text[end:]
+        text = text.replace(f'{{"id": "{key}",', f'{{ "id": "{key}",')
     path.write_text(text, encoding="utf-8")
 
 

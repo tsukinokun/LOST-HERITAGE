@@ -111,7 +111,8 @@ namespace LostHeritage {
             state.month         = saved.month;
             state.totalYears    = saved.totalYears;
             state.torchNode     = findNode(saved.torch);
-            Require(data.board.Node(state.torchNode).heritage >= 0, "the torch is not on a heritage");
+            const i32 torch     = data.board.Node(state.torchNode).heritage;
+            Require(torch >= 0 && data.heritages.Rows()[static_cast<u32>(torch)].kind == HeritageKind::Normal, "the torch is not on a heritage");
             for(const SavedPlayer& player : saved.players) {
                 Require(player.style >= 0 && player.style <= static_cast<i32>(CpuStyle::Trickster), "a CPU style is out of range");
                 PlayerState restored;

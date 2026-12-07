@@ -20,7 +20,13 @@ namespace LostHeritage {
     }
 
     template <class Archive>
+    void load(Archive& archive, MemoryData& m) {
+        archive(make_nvp("text", m.text), make_nvp("question", m.question), make_nvp("source", m.source));
+    }
+
+    template <class Archive>
     void load(Archive& archive, HeritageData& h) {
+        std::string kind;
         archive(make_nvp("name", h.name),
                 make_nvp("region", h.region),
                 make_nvp("category", h.category),
@@ -32,7 +38,11 @@ namespace LostHeritage {
                 make_nvp("projects", h.projects),
                 make_nvp("number", h.number),
                 make_nvp("year", h.year),
-                make_nvp("place", h.place));
+                make_nvp("place", h.place),
+                make_nvp("kind", kind));
+        if(kind != "normal" && kind != "memory" && kind != "waiting")
+            throw std::runtime_error("unknown kind '" + kind + "'");
+        h.kind = kind == "memory" ? HeritageKind::Memory : kind == "waiting" ? HeritageKind::Waiting : HeritageKind::Normal;
     }
 
     template <class Archive>
@@ -151,8 +161,10 @@ namespace LostHeritage {
             const std::string where = "heritage '" + heritage.id + "': ";
             if(heritage.position.lat < -90.0 || heritage.position.lat > 90.0 || heritage.position.lon < -180.0 || heritage.position.lon > 180.0)
                 return where + "lat/lon is out of range";
-            if(heritage.projects.empty())
+            if(heritage.kind == HeritageKind::Normal && heritage.projects.empty())
                 return where + "it has no projects";
+            if(heritage.kind != HeritageKind::Normal && !heritage.projects.empty())
+                return where + "a place of memory or waiting must not have projects";
             std::set<std::string> ids;
             for(const ProjectData& project : heritage.projects) {
                 if(!ids.insert(project.id).second)
@@ -235,8 +247,9 @@ namespace LostHeritage {
             if(!heritages.Append(pageFolder + "/Heritage.json", "heritages"))
                 return fail(heritages.Error());
             for(std::size_t h = sites.size(); h < heritages.Rows().size(); ++h) sites.push_back({heritages.Rows()[h].id, heritages.Rows()[h].position, static_cast<i32>(i)});
-            if(!heritages.Find(page.startHeritage))
-                return fail(pageFolder + "/Map.json: startHeritage '" + page.startHeritage + "' does not exist");
+            const HeritageData* start = heritages.Find(page.startHeritage);
+            if(!start || start->kind != HeritageKind::Normal)
+                return fail(pageFolder + "/Map.json: startHeritage '" + page.startHeritage + "' does not exist or cannot be restored");
             if(!routes.Append(pageFolder + "/Board.json", "routes"))
                 return fail(routes.Error());
         }
@@ -254,6 +267,13 @@ namespace LostHeritage {
         for(const HeritageData& heritage : heritages.Rows()) {
             if(const std::string reason = ValidateHeritage(heritage); !reason.empty())
                 return fail(reason);
+        }
+
+        if(!memories.Load(folder + "/Memories.json", "memories"))
+            return fail(memories.Error());
+        for(const HeritageData& heritage : heritages.Rows()) {
+            if(heritage.kind == HeritageKind::Memory && !MemoryOf(heritage))
+                return fail("heritage '" + heritage.id + "': Memories.json has no row for it");
         }
 
         regions.clear();

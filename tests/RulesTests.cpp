@@ -138,7 +138,7 @@ TEST(RealDataIsValid) {
 
 TEST(EastAsiaIsValid) {
     const GameData& data = EastAsia();
-    CHECK(data.heritages.Rows().size() == 111);
+    CHECK(data.heritages.Rows().size() == 114);
     std::set<std::string> ids, names;
     for(u32 i = 0; i < data.board.NodeCount(); ++i) CHECK(ids.insert(data.board.Node(i).id).second);
     for(const HeritageData& heritage : data.heritages.Rows()) {
@@ -154,7 +154,9 @@ TEST(EveryMapIsValid) {
     GameData atlas;
     CHECK(atlas.Load("Assets", kAtlas));
     CHECK(atlas.pages.size() == 15 && atlas.IsAtlas());
-    CHECK(atlas.heritages.Rows().size() > 1200);
+    CHECK(atlas.heritages.Rows().size() == 1273);
+    const auto count = [&](HeritageKind kind) { return std::count_if(atlas.heritages.Rows().begin(), atlas.heritages.Rows().end(), [kind](const HeritageData& row) { return row.kind == kind; }); };
+    CHECK(count(HeritageKind::Memory) == 20 && count(HeritageKind::Waiting) == 47);
     std::set<i32> numbers;
     for(const MapPage& page : atlas.pages) {
         const GameData        data = LoadMap(page.map.id.c_str());
@@ -185,6 +187,67 @@ TEST(JournalRemembersAcrossMatches) {
     CHECK(loaded.Find(1).visits == 0 && loaded.Find(1).percent == 100 && loaded.Find(2).visits == 0);
     CHECK(loaded.Read("") && loaded.Find(688).visits == 0);
     for(const char* broken : {"{", "[]", "{\"version\": 99, \"entries\": []}", "{\"version\": 1, \"entries\": [{\"number\": \"x\"}]}"}) CHECK(!loaded.Read(broken) && loaded.Find(1).percent == 0);
+}
+
+TEST(JournalKeepsCardsAndReadsTheOldFormat) {
+    Journal journal;
+    CHECK(journal.GiveCard(775) && !journal.GiveCard(775));
+    journal.Hear(26);
+    Journal loaded;
+    CHECK(loaded.Read(journal.Write()));
+    CHECK(loaded.Find(775).card && !loaded.Find(775).heard && loaded.Find(26).heard && !loaded.Find(26).card);
+    CHECK(loaded.Read("{\"version\": 1, \"entries\": [{\"number\": 688, \"visits\": 3, \"percent\": 100, \"day\": \"2026.1.2\"}]}"));
+    CHECK(loaded.Find(688).visits == 3 && loaded.Find(688).percent == 100 && !loaded.Find(688).card && !loaded.Find(775).card);
+}
+
+// 記憶の地と待つ地では、聴いても進んでも、お金も順番も変わらない
+TEST(QuietPlacesNeverTouchMoney) {
+    const GameData& data = EastAsia();
+    const u32       dome = *data.heritages.IndexOf("w775");
+    MatchState      state = Match(data, kTwoPlayers, 3, 1).State();
+    const auto      land  = [&](const GameData& on, MatchState from, u32 node) {
+        from.phase           = Phase::AwaitMove;
+        from.dice            = 1;
+        from.path            = {on.board.GetGraph().Links(node).front().to};
+        from.players[0].node = from.path.front();
+        Match match(on, from);
+        CHECK(match.Submit(StepTo{node}).accepted && match.Submit(ConfirmMove{}).accepted);
+        return match;
+    };
+    for(const bool listen : {true, false}) {
+        for(const i32 shadow : {-1, 0, 1}) {
+            state.shadowPlayer = shadow;
+            Match match        = land(data, state, dome);
+            CHECK(match.State().phase == Phase::AwaitListen && !match.Submit(RollDice{}).accepted && !match.Submit(EndInvest{}).accepted);
+            const CommandResult result = match.Submit(Listen{listen});
+            CHECK(result.accepted && match.State().currentPlayer == 1 && !match.Submit(Listen{listen}).accepted);
+            CHECK(HasEvent(result, EventType::MemoryHeard) == listen && HasEvent(result, EventType::ShadowLeft) == (listen && shadow == 0));
+            CHECK(match.State().shadowPlayer == (listen && shadow == 0 ? -1 : shadow));
+            // 聴かずに進んだときの影のいたずらは、どのマスでも同じ
+            if(listen || shadow != 0)
+                CHECK(match.State().players[0].cash == state.players[0].cash && match.TotalAssets(0) == state.players[0].cash);
+        }
+    }
+    CHECK(Match(data, state).RestorationPercent(dome) == 0 && Match(data, state).SoleRestorer(dome) == -1);
+
+    MatchState  world    = Match(RealData(), kTwoPlayers, 3, 1).State();
+    const u32   timbuktu = *RealData().heritages.IndexOf("timbuktu");
+    const Match passed   = land(RealData(), world, timbuktu);
+    CHECK(passed.State().currentPlayer == 1 && passed.State().players[0].cash == world.players[0].cash);
+    // 灯は、修復できる遺産にだけともる
+    for(Tsukino::u64 seed = 0; seed < 200; ++seed) CHECK(RealData().heritages.Rows()[Match(RealData(), kTwoPlayers, 3, seed).State().torchNode].kind == HeritageKind::Normal);
+}
+
+// 記憶のカードは、すべて修復され、人が1つでも持っているときだけ
+TEST(CardsGoToPeopleWhoRestored) {
+    MatchState state = Match(RealData(), {{"A", false}, {"B", true}}, 3, 1).State();
+    CHECK(!Match(RealData(), state).EarnsCard(0) && !Match(RealData(), state).EarnsCard(*RealData().heritages.IndexOf("timbuktu")));
+    std::fill(state.owners[0].begin(), state.owners[0].end(), 1);
+    CHECK(!Match(RealData(), state).EarnsCard(0));
+    state.owners[0][0] = 0;
+    CHECK(Match(RealData(), state).EarnsCard(0));
+    state.owners[0][1] = -1;
+    CHECK(!Match(RealData(), state).EarnsCard(0));
 }
 
 TEST(RestoredWorldCanEndTheJourney) {

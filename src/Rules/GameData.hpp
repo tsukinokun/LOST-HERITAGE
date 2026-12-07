@@ -22,6 +22,21 @@ namespace LostHeritage {
         Tsukino::i32 yieldPercent = 0;    // 年末に入る収益（費用に対する百分率）
     };
 
+    //! 遺産の扱いです。
+    enum class HeritageKind {
+        Normal,     // 修復に投資できる
+        Memory,     // 記憶の地。お金の対象にせず、立ち止まって聴く
+        Waiting,    // 待つ地。いま争いの中にある所。お金の対象にせず、灯を置いていく
+    };
+
+    //! 記憶の地で聴く話です。
+    struct MemoryData {
+        std::string id;          // 世界遺産の番号
+        std::string text;        // 起きたこと
+        std::string question;    // 答えの無い問い
+        std::string source;      // 出典
+    };
+
     //! 世界遺産1件です。
     struct HeritageData {
         std::string              id;              // 一度決めたら変えない id（セーブの鍵になる）
@@ -36,6 +51,7 @@ namespace LostHeritage {
         i32                      number = 0;      // 世界遺産の番号（地図が違っても同じ）
         i32                      year   = 0;      // 登録年（わからなければ 0）
         std::string              place;           // ある国
+        HeritageKind             kind = HeritageKind::Normal;    // 扱い
 
         //! 全事業の費用の合計を返します。
         //! @return 費用の合計（万）
@@ -161,6 +177,7 @@ namespace LostHeritage {
         Tsukino::IO::DataTable<HeritageData>   heritages;    // 世界遺産
         Tsukino::IO::DataTable<CardData>       cards;        // カード
         Tsukino::IO::DataTable<WorldEventData> events;       // 世界の出来事
+        Tsukino::IO::DataTable<MemoryData>     memories;     // 記憶の地の話
         std::vector<std::string>               regions;      // 地域（遺産の表に出てくる順）
         MapData                                map;          // 地図（全世界の盤なら、開始地点のある地図の物。id と名前だけ違う）
         std::vector<MapPage>                   pages;        // 盤に並べる地図（地域の盤なら1枚）
@@ -173,6 +190,11 @@ namespace LostHeritage {
         //! @param  [in] mapId  地図の id
         //! @return 読めて、内容にも誤りが無ければ true。
         bool Load(const std::string& assets, const std::string& mapId);
+
+        //! 記憶の地の話を返します。
+        //! @param  [in] heritage 遺産
+        //! @return 話（記憶の地でなければ null）
+        [[nodiscard]] const MemoryData* MemoryOf(const HeritageData& heritage) const { return heritage.kind == HeritageKind::Memory ? memories.Find(std::to_string(heritage.number)) : nullptr; }
 
         //! 全世界の盤かを返します。
         //! @return 全世界の盤なら true
