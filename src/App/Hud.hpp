@@ -88,6 +88,11 @@ namespace LostHeritage {
         //! @return このフレームに押されたら true
         [[nodiscard]] bool IsTagClicked(Tsukino::ECS::Scene& scene) const;
 
+        //! 手帳や紙の上に、マウスがあるかを返します。
+        //! @param  [in] scene シーン
+        //! @return 上にあれば true
+        [[nodiscard]] bool IsPointed(Tsukino::ECS::Scene& scene) const;
+
         //! 世界の修復度を変えます。器の欠片が、金で継がれていきます。
         //! @param  [in] scene シーン
         //! @param  [in] ratio 修復度（0〜1）

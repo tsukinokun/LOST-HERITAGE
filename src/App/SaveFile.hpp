@@ -19,6 +19,9 @@ namespace LostHeritage::SaveFile {
     //! @return 記録（無ければ空）
     [[nodiscard]] std::string ReadMatch();
 
+    //! 読めない旅の記録の写しを、match_broken.json に残します。
+    void KeepBrokenMatch();
+
     //! 旅の記録を消します。
     void DeleteMatch();
 
@@ -29,6 +32,22 @@ namespace LostHeritage::SaveFile {
     //! 旅の記録帳を読みます。壊れていれば、写しを残して空の記録帳から始めます。
     //! @return 記録帳
     [[nodiscard]] Journal ReadJournal();
+
+    //! タイトルで選んだ旅のしたくです。
+    struct Preparation {
+        std::string map     = "east_asia";    // 旅先の地図の id
+        std::string mapName = "東アジア";     // 旅先の地図の名前
+        int         humans  = 1;              // 人の数
+        int         years   = 3;              // 年数
+    };
+
+    //! 旅のしたくを書きます。
+    //! @param  [in] preparation 旅のしたく
+    void WritePreparation(const Preparation& preparation);
+
+    //! 旅のしたくを読みます。
+    //! @return 旅のしたく（無いか、壊れていれば既定の値）
+    [[nodiscard]] Preparation ReadPreparation();
 
     //! 音量を書きます。
     //! @param  [in] percent 音量（0〜100）

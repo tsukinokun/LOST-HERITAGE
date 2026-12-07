@@ -9,7 +9,9 @@
 #include "App/Landmarks.hpp"
 #include "App/TitleScene.hpp"
 
+#include <Tsukino/Core/Input/InputSystem.hpp>
 #include <Tsukino/Core/Log.hpp>
+#include <Tsukino/Core/Window.hpp>
 #include <Tsukino/EngineIntegration/EngineAPI.hpp>
 #include <Tsukino/EngineIntegration/EngineIntegration.hpp>
 
@@ -100,11 +102,16 @@ int main(int argc, char* argv[]) {
         api.ChangeScene(std::make_unique<LostHeritage::TitleScene>());
 
     const long long maxFrames = ReadOption(argc, argv, "--frames=", -1);
+    bool            fullscreen = false;
     auto            last      = std::chrono::steady_clock::now();
     for(long long frame = 0; api.ProcessMessages() && (maxFrames < 0 || frame < maxFrames); ++frame) {
         const auto  now       = std::chrono::steady_clock::now();
         const float deltaTime = std::min(std::chrono::duration<float>(now - last).count(), 1.0f / 15.0f);
         last                  = now;
+        if(engine.GetContext().inputSystem->IsKeyPressed(Tsukino::Input::KeyCode::F11)) {
+            fullscreen = !fullscreen;
+            engine.GetContext().window->SetFullscreen(fullscreen);
+        }
         api.Update(deltaTime);
         api.Render();
     }

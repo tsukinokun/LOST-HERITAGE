@@ -104,8 +104,11 @@ namespace LostHeritage {
             auto& line     = registry.GetComponent<SpriteComponent>(scrap.underline);
             line.tintColor = kPen;
             line.fillMode  = SpriteFillMode::Horizontal;
+            registry.AddComponent<PointerTargetComponent>(scrap.paper);
             m_scraps.push_back(scrap);
         }
+        // マウスが紙の上にあるかを見る
+        for(const auto entity : {m_page, m_torchTape, m_calendar, m_bowlTape}) registry.AddComponent<PointerTargetComponent>(entity);
         Update(scene, 0.0f, 0.0f);
     }
 
@@ -115,7 +118,9 @@ namespace LostHeritage {
     void Hud::Update(Scene& scene, float overview, float deltaTime) {
         auto& registry = scene.GetRegistry();
         m_time += deltaTime;
-        const float2 away(-460.0f * overview, 0.0f);
+        // 大きく引いたら、左の紙をすっかり外へ逃がす。中途半端に残すと地図が見えない
+        const float  aside = std::clamp((overview - 0.33f) * 6.0f, 0.0f, 1.0f);
+        const float2 away(-460.0f * aside, 0.0f);
 
         // 手番の紙だけが滑り出て、下線が走る
         const int frame = static_cast<int>(m_time * 4.0f) % 3;
@@ -257,6 +262,18 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     bool Hud::IsTagClicked(Scene& scene) const {
         return m_tagOn && scene.GetRegistry().GetComponent<PointerTargetComponent>(m_tag).clicked;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 手帳や紙の上に、マウスがあるかを返します。
+    //----------------------------------------------------------------------------
+    bool Hud::IsPointed(Scene& scene) const {
+        auto& registry = scene.GetRegistry();
+        for(const auto entity : {m_page, m_torchTape, m_calendar, m_bowlTape, m_tag}) {
+            if(registry.GetComponent<PointerTargetComponent>(entity).hovered)
+                return true;
+        }
+        return std::any_of(m_scraps.begin(), m_scraps.end(), [&](const Scrap& scrap) { return registry.GetComponent<PointerTargetComponent>(scrap.paper).hovered; });
     }
 
     //----------------------------------------------------------------------------

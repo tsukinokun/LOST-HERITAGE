@@ -64,6 +64,11 @@ namespace LostHeritage {
         grade.tint       = hlslpp::float3(0.80f, 0.72f, 0.60f);
         m_camera         = AddCamera(m_scene, hlslpp::float3(0, 12, -20), hlslpp::float3(0, 0, 0));
 
+        const SaveFile::Preparation last = SaveFile::ReadPreparation();
+        m_map     = last.map;
+        m_mapName = last.mapName;
+        m_humans  = last.humans;
+        m_years   = last.years;
         m_volume = SaveFile::ReadVolume();
         GetEngineContext(m_scene).audioManager->SetMasterVolume(static_cast<float>(m_volume) / 100.0f);
         m_sound.Load(m_scene);
@@ -83,6 +88,8 @@ namespace LostHeritage {
             if(const auto state = ReadSave(*data, text, error))
                 m_saveNote = data->map.name + "　" + std::to_string(state->year) + "年目 " + std::to_string(state->month) + "月　全" + std::to_string(state->totalYears) + "年";
             else
+                m_saveBroken = true;
+            if(m_saveBroken)
                 Tsukino::Core::Log::Warn("The saved match cannot be loaded: " + error);
         }
 
@@ -134,7 +141,7 @@ namespace LostHeritage {
             };
         };
         std::vector<Choice> choices;
-        choices.push_back({"つづきから", m_saveNote.empty() ? "旅の記録はありません" : m_saveNote, !m_saveNote.empty(), false, [this] { m_next = Next::Continue; }});
+        choices.push_back({"つづきから", m_saveBroken ? "前の旅の記録は、今の盤では読めません" : m_saveNote.empty() ? "旅の記録はありません" : m_saveNote, !m_saveNote.empty(), false, [this] { m_next = Next::Continue; }});
         choices.push_back({"旅先　" + m_mapName, "地図からえらぶ", true, false, [this] {
                                m_menu.Clear(m_scene);
                                m_journeyView.OpenMaps(m_scene, m_sound, m_journal, m_map);
@@ -159,7 +166,7 @@ namespace LostHeritage {
                            })});
         choices.push_back({"終わる", "", true, false, [this] { GetEngineContext(m_scene).window->RequestClose(); }});
         m_menu.Show(m_scene, PanelLook::Tags, "旅のしたく", "", "", std::move(choices), {"新しい旅に出る", "", true, false, [this] {
-                        if(m_saveNote.empty())
+                        if(m_saveNote.empty() && !m_saveBroken)
                             m_next = Next::NewMatch;
                         else
                             ShowConfirm();
@@ -171,8 +178,8 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     void TitleScene::ShowConfirm() {
         std::vector<Choice> choices;
-        choices.push_back({"新しい旅に出る", "前の旅の記録は消えます", true, false, [this] { m_next = Next::NewMatch; }});
-        m_menu.Show(m_scene, PanelLook::Tags, "前の旅の記録があります", m_saveNote, "", std::move(choices), {"やめる", "", true, false, [this] { ShowMenu(); }});
+        choices.push_back({"新しい旅に出る", m_saveBroken ? "読めない記録は、写しを残しておきます" : "前の旅の記録は消えます", true, false, [this] { m_next = Next::NewMatch; }});
+        m_menu.Show(m_scene, PanelLook::Tags, "前の旅の記録があります", m_saveBroken ? "今の盤では読めません" : m_saveNote, "", std::move(choices), {"やめる", "", true, false, [this] { ShowMenu(); }});
     }
 
     //----------------------------------------------------------------------------
@@ -230,6 +237,11 @@ namespace LostHeritage {
             m_sound.Play(m_scene, Se::Select);
         }
         if(m_turn.Update(m_scene, deltaTime)) {
+            if(m_next == Next::NewMatch) {
+                SaveFile::WritePreparation({m_map, m_mapName, m_humans, m_years});
+                if(m_saveBroken)
+                    SaveFile::KeepBrokenMatch();
+            }
             MatchOptions options;
             options.humans   = m_humans;
             options.years    = m_years;

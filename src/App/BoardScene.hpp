@@ -157,6 +157,10 @@ namespace LostHeritage {
         //! @return 選べれば true
         [[nodiscard]] bool IsReachable(u32 node) const;
 
+        //! 進む先のどれかが、画面の外か、紙の下に隠れているかを返します。
+        //! @return 隠れていれば true
+        [[nodiscard]] bool IsTargetHidden();
+
         //! 進む先がすべて入る、見渡し方を求めます。
         //! @param  [in] page 地図1枚を見渡すときの、真ん中の位置と高さの倍率（y）
         //! @return 真ん中の位置と高さの倍率（y）
@@ -209,6 +213,9 @@ namespace LostHeritage {
 
         //! 一休みの画面を出します。
         void ShowPausePanel();
+
+        //! 操作の一覧を開きます。
+        void OpenHelp();
 
         //! 決算の演出を予約します。
         //! @param  [in]     events 起きたこと
@@ -286,6 +293,9 @@ namespace LostHeritage {
         float                       m_zoom = 0.0f;              // 0 で手番のコマ、1 で世界全体
         float                       m_pull = 0.0f;              // ホイールで引いた量（0〜1）
         hlslpp::float3              m_sky{0.0f, -1.0f, 0.0f};   // 見渡すときの、真ん中の位置と高さの倍率（y。まだ決めていなければ負）
+        bool                        m_pulled = false;           // この移動で、人がホイールを動かしたか
+        float                       m_lower = 0.0f;             // 1 で、コマを少し上に映す
+        bool                        m_turnBack = false;         // 一気に進んでいる途中で、戻る操作をしたか
         std::vector<u32>            m_enlarged;                 // 大きさや明るさを変えて見せているマス
         std::vector<Entity>         m_flags;                    // 行き先の旗（使い回す）
         Tsukino::Asset::AssetHandle m_flagModel{};              // 旗の形
@@ -313,6 +323,8 @@ namespace LostHeritage {
         std::vector<u32>       m_newCards;            // 今の操作でもらったカード（遺産の番号）
         LedgerView             m_ledger;              // 成績表
         PageTurn               m_turn;                // 場面の切り替え
+        Notebook               m_help;                // 操作の一覧
+        bool                   m_closeHelp = false;   // 操作の一覧を閉じるか
         bool                   m_paused  = false;     // 一休みしているか
         bool                   m_toTitle = false;     // タイトルへ戻るか
         float                  m_worldRatio = 0.0f;   // 見せている世界の修復度（0〜1）

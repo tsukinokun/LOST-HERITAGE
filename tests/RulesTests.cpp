@@ -575,6 +575,23 @@ TEST(SaveAndLoadContinuesTheSameMatch) {
     CHECK(Summary(original) == Summary(loaded));
 }
 
+TEST(SaveKeepsTheChoiceToLinger) {
+    MatchState state = Match(RealData(), kTwoPlayers, 3, 1).State();
+    state.lingering  = true;
+    std::string text = WriteSave(RealData(), state), error;
+    const auto  kept = ReadSave(RealData(), text, error);
+    CHECK(kept && kept->lingering);
+
+    // 前の形式の記録も読める
+    const auto version = text.find("\"version\": 3");
+    const auto line    = text.find("\"lingering\": true,");
+    CHECK(version != std::string::npos && line != std::string::npos);
+    text.erase(line, std::string("\"lingering\": true,").size());
+    text.replace(version, std::string("\"version\": 3").size(), "\"version\": 2");
+    const auto old = ReadSave(RealData(), text, error);
+    CHECK(old && !old->lingering);
+}
+
 TEST(BrokenSaveIsRejected) {
     const std::string text   = WriteSave(RealData(), Match(RealData(), kTwoPlayers, 3, 1).State());
     const auto        broken = [&](const std::string& from, const std::string& to) {
@@ -589,7 +606,7 @@ TEST(BrokenSaveIsRejected) {
     broken("\"month\": 1", "\"month\": 13");
     broken("\"currentPlayer\": 0", "\"currentPlayer\": 2");
     broken("\"world\"", "\"east_asia\"");
-    broken("\"version\": 2", "\"version\": 99");
+    broken("\"version\": 3", "\"version\": 99");
     broken("{", "");
     std::string error;
     CHECK(!ReadSave(RealData(), "", error));

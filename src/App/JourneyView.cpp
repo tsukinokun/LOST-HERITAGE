@@ -79,7 +79,7 @@ namespace LostHeritage {
         auto& sprite         = scene.GetRegistry().GetComponent<SpriteComponent>(m_mark);
         sprite.tintColor     = kRed;
         sprite.raycastTarget = false;
-        m_notebook.Tape(scene, "もどる（Esc）", float2(-470, 284), 170, [this] { m_canceled = true; });
+        m_notebook.Tape(scene, "もどる（Esc・右クリック）", float2(-420, 284), 270, [this] { m_canceled = true; });
     }
 
     //----------------------------------------------------------------------------
@@ -118,7 +118,7 @@ namespace LostHeritage {
         }
         m_notebook.Write(scene, "A・D／左右の矢印：1年ずつ（押し続けると速く）", float2(60, 196), kPencil, 0.46f);
         m_notebook.Tape(scene, "決める（Enter）", float2(440, 270), 200, [this] { m_done = true; });
-        m_notebook.Tape(scene, "もどる（Esc）", float2(-470, 284), 170, [this] { m_canceled = true; });
+        m_notebook.Tape(scene, "もどる（Esc・右クリック）", float2(-420, 284), 270, [this] { m_canceled = true; });
         SetYears(scene, years);
     }
 

@@ -58,6 +58,7 @@ namespace LostHeritage {
         Tsukino::ECS::Entity              m_camera{};                   // カメラ
         std::vector<Tsukino::ECS::Entity> m_lights;                     // 色の戻る範囲
         std::string                       m_saveNote;                   // 記録の説明（続けられなければ空）
+        bool                              m_saveBroken = false;         // 記録はあるが、読めないか
         Next                              m_next   = Next::None;        // 行き先
         int                               m_humans = 1;                 // 人の数
         int                               m_years  = 3;                 // 年数

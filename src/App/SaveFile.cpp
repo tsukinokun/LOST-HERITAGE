@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
+#include <sstream>
 
 // 名前空間 : LostHeritage::SaveFile
 namespace LostHeritage::SaveFile {
@@ -68,6 +69,13 @@ namespace LostHeritage::SaveFile {
     }
 
     //----------------------------------------------------------------------------
+    //! 読めない旅の記録の写しを残します。
+    //----------------------------------------------------------------------------
+    void KeepBrokenMatch() {
+        Write("match_broken.json", ReadMatch());
+    }
+
+    //----------------------------------------------------------------------------
     //! 旅の記録を消します。
     //----------------------------------------------------------------------------
     void DeleteMatch() {
@@ -94,6 +102,26 @@ namespace LostHeritage::SaveFile {
             Write("journal_broken.json", text);
         }
         return journal;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 旅のしたくを書きます。
+    //----------------------------------------------------------------------------
+    void WritePreparation(const Preparation& preparation) {
+        Write("preparation.txt", preparation.map + "\n" + preparation.mapName + "\n" + std::to_string(preparation.humans) + "\n" + std::to_string(preparation.years) + "\n");
+    }
+
+    //----------------------------------------------------------------------------
+    //! 旅のしたくを読みます。
+    //----------------------------------------------------------------------------
+    Preparation ReadPreparation() {
+        Preparation        read;
+        std::istringstream stream(Read("preparation.txt"));
+        if(!std::getline(stream, read.map) || !std::getline(stream, read.mapName) || !(stream >> read.humans >> read.years))
+            return {};
+        const bool ok = read.map.find_first_not_of("abcdefghijklmnopqrstuvwxyz_") == std::string::npos && FileSystem::Exists(Path("Assets/Maps/" + read.map + "/Map.json"))
+                        && read.humans >= 0 && read.humans <= 4 && read.years >= 1 && read.years <= 100;
+        return ok ? read : Preparation{};
     }
 
     //----------------------------------------------------------------------------

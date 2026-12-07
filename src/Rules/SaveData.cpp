@@ -17,7 +17,7 @@ namespace LostHeritage {
     using cereal::make_nvp;
 
     namespace {
-        constexpr i32 kVersion = 2;    // 記録の形式の番号。読めなくなる変更をしたら上げる
+        constexpr i32 kVersion = 3;    // 記録の形式の番号。読めなくなる変更をしたら上げる
 
         //! 記録するプレイヤー1人です。
         struct SavedPlayer {
@@ -55,6 +55,7 @@ namespace LostHeritage {
             i32                         year = 1, month = 1, totalYears = 1;
             u32                         currentPlayer = 0;
             i32                         shadowPlayer  = -1;
+            bool                        lingering     = false;    // すべて修復した後も、旅を続けると決めたか（3番の形式から）
             std::string                 torch;
             Tsukino::Core::Math::Random random;
             std::vector<SavedPlayer>    players;
@@ -67,6 +68,8 @@ namespace LostHeritage {
                     throw std::runtime_error("the version is not supported");
                 if(version >= 2)
                     archive(make_nvp("map", map));
+                if(version >= 3)
+                    archive(make_nvp("lingering", lingering));
                 archive(make_nvp("year", year), make_nvp("month", month), make_nvp("totalYears", totalYears), make_nvp("currentPlayer", currentPlayer),
                         make_nvp("shadowPlayer", shadowPlayer), make_nvp("torch", torch), make_nvp("random", random), make_nvp("players", players),
                         make_nvp("projects", projects));
@@ -107,6 +110,7 @@ namespace LostHeritage {
             state.random        = saved.random;
             state.currentPlayer = saved.currentPlayer;
             state.shadowPlayer  = saved.shadowPlayer;
+            state.lingering     = saved.lingering;
             state.year          = saved.year;
             state.month         = saved.month;
             state.totalYears    = saved.totalYears;
@@ -153,6 +157,7 @@ namespace LostHeritage {
         saved.totalYears    = state.totalYears;
         saved.currentPlayer = state.currentPlayer;
         saved.shadowPlayer  = state.shadowPlayer;
+        saved.lingering     = state.lingering;
         saved.torch         = data.board.Node(state.torchNode).id;
         saved.random        = state.random;
         for(const PlayerState& player : state.players) {

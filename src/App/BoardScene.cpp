@@ -12,6 +12,7 @@
 #include "App/TitleScene.hpp"
 #include "Rules/SaveData.hpp"
 
+#include <Tsukino/Audio/AudioManager.hpp>
 #include <Tsukino/BuiltIn/ECS/Camera/CameraUtility.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/BloomComponent.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/CameraComponent.hpp>
@@ -60,6 +61,7 @@ namespace LostHeritage {
         constexpr float kTileHeight    = 0.14f;     // マスの上面の高さ
         constexpr float kPickRadius    = 64.0f;     // クリックを受け取る、マスからの距離（高さ720の画面での画素）
         constexpr float kPullStep      = 0.14f;     // ホイール1目盛りで引く量
+        constexpr float kAutoPull      = 0.30f;     // 進む先を見せるために、ひとりでに引く量の上限
         constexpr float kFastForward   = 3.0f;      // 早送りの速さ
 
         // 建物はマスの奥に立てる（手前のコマと重ならない）
@@ -149,7 +151,7 @@ namespace LostHeritage {
                 m_options.map = map;
         }
         if(!m_data.Load("Assets", m_options.map)) {
-            CreateUIText(m_scene, "データを読み込めませんでした\n" + m_data.error, hlslpp::float2(40, 40), kPaper);
+            CreateUIText(m_scene, "データを読み込めませんでした（Esc：タイトルへ）\n" + m_data.error, hlslpp::float2(40, 40), kPaper);
             return;
         }
 
@@ -163,8 +165,10 @@ namespace LostHeritage {
             std::string error;
             if(auto state = ReadSave(m_data, SaveFile::ReadMatch(), error))
                 m_match = std::make_unique<Match>(m_data, std::move(*state));
-            else
+            else {
                 Tsukino::Core::Log::Warn("The saved match cannot be loaded: " + error + " (starting a new match)");
+                SaveFile::KeepBrokenMatch();
+            }
         }
         if(!m_match) {
             Tsukino::Core::Log::Info("Match seed: " + std::to_string(m_options.seed));
@@ -456,7 +460,11 @@ namespace LostHeritage {
     void BoardScene::OnUpdate(EngineAPI& api, float deltaTime) {
         m_time += deltaTime;
         const auto& input = *GetEngineContext(m_scene).inputSystem;
+        if(!m_match && input.IsKeyPressed(KeyCode::Escape))
+            m_toTitle = true;
         if(m_match && !m_turn.IsCovering()) {
+            // 一休みから戻る操作が、そのまま次の操作にならないようにする
+            const bool resting = m_paused, reading = m_journalView.IsOpen() || m_help.IsOpen();
             const bool ended = m_match->State().phase == Phase::MatchEnd;
             m_sound.SetQuiet(m_memoryView.IsOpen());
             m_sound.Update(m_scene, m_worldRatio, deltaTime);
@@ -464,6 +472,13 @@ namespace LostHeritage {
                 m_journalView.Update(m_scene, deltaTime);
                 if(!m_journalView.IsOpen())
                     ShowPausePanel();
+            } else if(m_help.IsOpen()) {
+                m_help.Update(m_scene, deltaTime);
+                if(m_closeHelp || input.IsKeyPressed(KeyCode::Escape) || input.IsKeyPressed(KeyCode::Space) || Keys::IsBackPressed(input)) {
+                    m_help.Close(m_scene);
+                    m_sound.Play(m_scene, Se::Select);
+                    ShowPausePanel();
+                }
             } else if(input.IsKeyPressed(KeyCode::Escape) && !ended && !m_memoryView.IsOpen() && !m_cardView.IsOpen()) {
                 m_paused    = !m_paused;
                 m_viewDirty = true;
@@ -472,18 +487,21 @@ namespace LostHeritage {
                     ShowPausePanel();
             }
             if(m_paused) {
-                if(!m_journalView.IsOpen())
+                if(resting && !reading && !m_journalView.IsOpen() && !m_help.IsOpen())
                     m_panel.Update(m_scene);
             } else if(m_cardView.IsOpen()) {
                 m_cardView.Update(m_scene, deltaTime);
             } else {
+                // 一気に進んでいる途中でも、戻る操作を受け取る
+                if(!m_walk.empty() && Keys::IsBackPressed(input))
+                    m_turnBack = true;
                 // F を押している間は早送りする
                 m_sequencer.Update(deltaTime * (input.IsKeyDown(KeyCode::F) ? kFastForward : 1.0f));
                 if(ended && !m_sequencer.IsBusy() && (input.IsKeyPressed(KeyCode::Space) || input.IsKeyPressed(KeyCode::Enter) || input.IsKeyPressed(KeyCode::LButton)))
                     m_toTitle = true;
             }
             // 演出が終わってから、次の操作を受け付ける
-            if(!m_paused && !m_sequencer.IsBusy() && !m_cardView.IsOpen()) {
+            if(!m_paused && !resting && !m_sequencer.IsBusy() && !m_cardView.IsOpen()) {
                 if(m_viewDirty)
                     RefreshView();
                 if(m_match->State().phase == Phase::AwaitRoulette) {
@@ -824,12 +842,13 @@ namespace LostHeritage {
     void BoardScene::HandleMove(bool confirm) {
         const auto&       input = *GetEngineContext(m_scene).inputSystem;
         const MatchState& state = m_match->State();
-        if(Keys::IsBackPressed(input) && state.path.size() > 1) {
+        if((Keys::IsBackPressed(input) || m_turnBack) && state.path.size() > 1) {
             // 一気に進んだ分は、まとめて戻る
             m_undo = m_jump > 0 && m_jump < state.path.size() ? m_jump : state.path.size() - 1;
             m_jump = 0;
             m_walk.clear();
         }
+        m_turnBack = false;
         if(m_undo > 0) {
             if(state.path.size() > m_undo)
                 Submit(StepBack{});
@@ -851,7 +870,7 @@ namespace LostHeritage {
             return;
         }
         i32 node = NeighborFromArrowKeys();
-        if(node < 0 && input.IsKeyPressed(KeyCode::LButton))
+        if(node < 0 && input.IsKeyPressed(KeyCode::LButton) && !m_hud.IsPointed(m_scene))
             node = PickTarget();
         if(node < 0)
             return;
@@ -1064,6 +1083,7 @@ namespace LostHeritage {
         if(!IsChoosingWay()) {
             m_walk.clear();
             m_jump = m_undo = 0;
+            m_turnBack = false;
         } else if(state.StepsLeft() > 0 && m_walk.empty() && m_undo == 0) {
             m_ways = m_data.board.PathsExactly(state.path.back(), static_cast<u32>(state.StepsLeft()), state.path.size() > 1 ? static_cast<i32>(state.path[state.path.size() - 2]) : -1);
         }
@@ -1095,7 +1115,14 @@ namespace LostHeritage {
                        state.phase == Phase::MatchEnd ? ""
                                                       : "灯　" + NodeName(state.torchNode) + "まで "
                                                             + std::to_string(m_data.board.Distance(m_match->Current().node, state.torchNode)) + " マス");
-        if(mine && state.phase == Phase::AwaitAction && m_pendingCard < 0)
+        if(m_rolling) {
+            // 振っている途中で一休みしたときは、その続きに戻す
+            m_hud.SetTag(m_scene, m_dice.IsShaking() ? "" : "止める！", "Space");
+            m_hud.SetGuide(m_scene, m_dice.IsShaking() ? "離すと放る" : "Space／クリック：サイコロを止める");
+        } else if(mine && state.phase == Phase::AwaitRoulette && m_roulette.IsOpen()) {
+            m_hud.SetTag(m_scene, m_roulette.IsSpinning() ? "止める！" : "", "Space");
+            m_hud.SetGuide(m_scene, "Space／クリック：ルーレットを止める");
+        } else if(mine && state.phase == Phase::AwaitAction && m_pendingCard < 0)
             m_hud.SetTag(m_scene, "サイコロを振る", "Space");
         else if(mine && state.phase == Phase::AwaitMove && state.StepsLeft() == 0)
             m_hud.SetTag(m_scene, "ここに止まる", "Enter");
@@ -1255,11 +1282,61 @@ namespace LostHeritage {
                                m_panel.Clear(m_scene);
                                m_journalView.Open(m_scene, m_sound, m_journal);
                            }});
+        choices.push_back({"操作を見る", "", true, false, [this] {
+                               m_panel.Clear(m_scene);
+                               OpenHelp();
+                           }});
+        const int volume = SaveFile::ReadVolume();
+        choices.push_back({"音量　" + std::to_string(volume) + "%", "", true, false, [this, volume] {
+                               const int next = volume >= 100 ? 0 : std::min(100, volume + 20);
+                               GetEngineContext(m_scene).audioManager->SetMasterVolume(static_cast<float>(next) / 100.0f);
+                               SaveFile::WriteVolume(next);
+                               m_sound.Play(m_scene, Se::Select);
+                               ShowPausePanel();
+                           }});
         m_panel.Show(m_scene, PanelLook::Tags, "一休み", "", "", std::move(choices), {"旅に戻る", "", true, false, [this] {
                          m_paused    = false;
                          m_viewDirty = true;
                          m_panel.Clear(m_scene);
                      }});
+    }
+
+    //----------------------------------------------------------------------------
+    //! 操作の一覧を開きます。
+    //----------------------------------------------------------------------------
+    void BoardScene::OpenHelp() {
+        //! 操作の1行です。
+        struct Line {
+            const char* key;
+            const char* text;
+        };
+        constexpr Line kMove[]  = {{"Space", "押している間振り、離すと放る。もう一度で止める"},
+                                   {"旗をクリック", "ちょうど止まれる所まで、一気に進む"},
+                                   {"明るいマスをクリック", "1歩進む"},
+                                   {"WASD・矢印", "その向きへ1歩進む"},
+                                   {"右クリック・Backspace", "戻る（一気に進んだ分はまとめて）"},
+                                   {"Enter", "ここに止まる"}};
+        constexpr Line kOther[] = {{"ホイール", "進む先を選ぶ間、引いたり寄ったりする"},
+                                   {"Tab", "押している間、地図を見渡す"},
+                                   {"F", "押している間、早送りする"},
+                                   {"数字キー", "手札や事業を選ぶ"},
+                                   {"F11", "全画面にする"},
+                                   {"Esc", "一休みする"}};
+        m_closeHelp = false;
+        m_sound.Play(m_scene, Se::Card);
+        m_help.Turn(m_scene);
+        const auto page = [this](const char* title, const auto& lines, float x) {
+            m_help.Write(m_scene, title, hlslpp::float2(x, -240), kPen, 1.0f, Paper::Align::Left, 0, true);
+            float y = -170.0f;
+            for(const Line& line : lines) {
+                m_help.Write(m_scene, line.key, hlslpp::float2(x, y), kRed, 0.6f);
+                m_help.Write(m_scene, line.text, hlslpp::float2(x + 14.0f, y + 30.0f), kPen, 0.54f, Paper::Align::Left, 460);
+                y += 72.0f;
+            }
+        };
+        page("進む", kMove, -520.0f);
+        page("見る・選ぶ", kOther, 60.0f);
+        m_help.Tape(m_scene, "閉じる（Esc）", hlslpp::float2(470, 284), 170, [this] { m_closeHelp = true; });
     }
 
     //----------------------------------------------------------------------------
@@ -1532,6 +1609,28 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
+    //! 進む先のどれかが、画面の外か、紙の下に隠れているかを返します。
+    //----------------------------------------------------------------------------
+    bool BoardScene::IsTargetHidden() {
+        auto&                registry = m_scene.GetRegistry();
+        EngineContext&       context  = GetEngineContext(m_scene);
+        const auto&          lens     = registry.GetComponent<CameraComponent>(m_camera);
+        const hlslpp::float2 screen(static_cast<float>(context.window->GetWidth()), static_cast<float>(context.window->GetHeight()));
+        const auto           targets = Targets();
+        return std::any_of(targets.begin(), targets.end(), [&](u32 node) {
+            // 地図の反対の端や、空路のはるか先は、少し引いただけでは入らない
+            const hlslpp::float3 away = m_nodePositions[node] - m_focus;
+            if(std::abs(float(away.x)) > 60.0f || std::abs(float(away.z)) > 40.0f)
+                return false;
+            hlslpp::float2 pixel(0, 0);
+            if(!CameraUtility::WorldToScreenPoint(lens, m_nodePositions[node], screen, pixel))
+                return true;
+            const auto at = GetUICanvas(registry).ToUI(pixel);
+            return float(at.x) < 40.0f || float(at.x) > 1240.0f || float(at.y) < 50.0f || float(at.y) > 585.0f || (float(at.x) < 330.0f && float(at.y) < 480.0f);
+        });
+    }
+
+    //----------------------------------------------------------------------------
     //! 明るいマスと旗を、引いて見ても狙える大きさにし、選んでいる道を光らせます。
     //----------------------------------------------------------------------------
     void BoardScene::AnimateReachable() {
@@ -1553,7 +1652,7 @@ namespace LostHeritage {
             return;
         const auto&          lens    = registry.GetComponent<CameraComponent>(m_camera);
         const hlslpp::float3 eye     = registry.GetComponent<TransformComponent>(m_camera).position;
-        const i32            hovered = PickTarget();
+        const i32            hovered = m_hud.IsPointed(m_scene) ? -1 : PickTarget();
         const float          pixel   = std::tan(lens.fov * 3.14159f / 360.0f) / 360.0f;    // 距離 1 での、1画素の大きさ
         for(const auto& link : m_data.board.GetGraph().Links(m_match->Current().node)) {
             if(!IsReachable(link.to))
@@ -1611,12 +1710,19 @@ namespace LostHeritage {
 
         // Tab の間と試合の終わりは世界全体を見渡す。投資するときは遺産に寄る
         const bool ended    = !m_sequencer.IsBusy() && m_match->State().phase == Phase::MatchEnd;
-        const bool overview = ended || context.inputSystem->IsKeyDown(KeyCode::Tab);
+        const bool overview = ended || (!m_paused && !m_memoryView.IsOpen() && context.inputSystem->IsKeyDown(KeyCode::Tab));
         // 進む先を選ぶ間は、ホイールで引いたまま選べる
-        if(!IsChoosingWay())
-            m_pull = 0.0f;
-        else if(!m_paused)
-            m_pull = std::clamp(m_pull - context.inputSystem->GetWheelDelta() * kPullStep, 0.0f, 1.0f);
+        if(!IsChoosingWay()) {
+            m_pull   = 0.0f;
+            m_pulled = false;
+        } else if(!m_paused) {
+            const float wheel = context.inputSystem->GetWheelDelta();
+            m_pulled          = m_pulled || wheel != 0.0f;
+            m_pull            = std::clamp(m_pull - wheel * kPullStep, 0.0f, 1.0f);
+            // 人が動かすまでは、進む先が見えるところまで、ひとりでに少し引く
+            if(!m_pulled && m_pull < kAutoPull && m_zoom > m_pull - 0.03f && m_walk.empty() && !m_sequencer.IsBusy() && IsTargetHidden())
+                m_pull += deltaTime * 0.5f;
+        }
         m_zoom              = Damp(m_zoom, overview ? 1.0f : m_pull, ended ? 1.2f : 6.0f, deltaTime);
         m_close             = Damp(m_close, m_panel.IsOpen() && m_match->State().phase == Phase::AwaitInvest ? 1.0f : 0.0f, 4.0f, deltaTime);
 
@@ -1627,7 +1733,9 @@ namespace LostHeritage {
         m_focus = hlslpp::float3(Damp(float(m_focus.x), float(target.x), 4.0f, deltaTime), 0.3f, Damp(float(m_focus.z), float(target.z), 4.0f, deltaTime));
 
         // 投資の画面が右に出るので、寄るときは遺産を左へ寄せる
-        const hlslpp::float3 subject = m_focus + hlslpp::float3(2.4f, 0.0f, 0.6f) * m_close;
+        const hlslpp::float3 subject = m_focus + hlslpp::float3(2.4f, 0.0f, 0.6f) * m_close - hlslpp::float3(0.0f, 0.0f, 2.0f) * m_lower;
+        // 進む先を選ぶ間は、下が手帳に隠れるので、コマを少し上に映す
+        m_lower = Damp(m_lower, IsChoosingWay() ? 1.0f : 0.0f, 4.0f, deltaTime);
         const bool           wraps   = m_data.pages.front().map.Wraps();
         const Atlas::Page&   page    = m_world.Pages()[m_world.PageAt(float(m_focus.x), float(m_focus.z))];
         hlslpp::float3       wide(page.x, page.height, page.z);
@@ -1682,8 +1790,12 @@ namespace LostHeritage {
             hlslpp::float2 pixel(0, 0);
             const bool     visible  = CameraUtility::WorldToScreenPoint(lens, m_nodePositions[i] + hlslpp::float3(0, 0, -1.2f), screen, pixel);
             const auto     position = GetUICanvas(registry).ToUI(pixel);
-            const Box      box{float(position.x), float(position.y), m_labelWidths[i]};
-            if(!visible || box.x < -100.0f || box.x > 1380.0f || box.y < 0.0f || box.y > 720.0f || std::any_of(placed.begin(), placed.end(), [&](const Box& other) {
+            // 画面の端では、名前が切れないように内側へ寄せる
+            const float margin = m_labelWidths[i] + 6.0f;
+            const float edge   = float(GetUICanvas(registry).ToUI(hlslpp::float2(0, 0)).x);
+            const bool  inside = float(position.x) > edge && float(position.x) < 1280.0f - edge;
+            const Box   box{inside ? std::clamp(float(position.x), edge + margin, std::max(edge + margin, 1280.0f - edge - margin)) : float(position.x), float(position.y), m_labelWidths[i]};
+            if(!visible || !inside || box.y < 0.0f || box.y > 720.0f || std::any_of(placed.begin(), placed.end(), [&](const Box& other) {
                    return std::abs(box.x - other.x) < box.halfWidth + other.halfWidth && std::abs(box.y - other.y) < 18.0f;
                }))
                 continue;

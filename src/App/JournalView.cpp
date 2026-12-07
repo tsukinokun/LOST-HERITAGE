@@ -65,7 +65,8 @@ namespace LostHeritage {
             ShowRegion(scene);
         else
             ShowContents(scene);
-        m_notebook.Tape(scene, m_heritage || m_region >= 0 || m_chapter != Chapter::Places ? "もどる（Esc）" : "閉じる（Esc）", float2(-470, 284), 170, [this, &scene] { Back(scene); });
+        const bool inside = m_heritage || m_region >= 0 || m_chapter != Chapter::Places;
+        m_notebook.Tape(scene, inside ? "もどる（Esc・右クリック）" : "閉じる（Esc）", float2(inside ? -420.0f : -470.0f, 284), inside ? 270.0f : 170.0f, [this, &scene] { Back(scene); });
     }
 
     //----------------------------------------------------------------------------
