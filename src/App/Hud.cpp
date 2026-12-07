@@ -4,28 +4,26 @@
 //----------------------------------------------------------------------------
 #include "App/Hud.hpp"
 
+#include "App/Paper.hpp"
 #include "App/Style.hpp"
 
 #include <Tsukino/BuiltIn/ECS/Component/FontComponent.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/PointerTargetComponent.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/SpriteComponent.hpp>
-#include <Tsukino/BuiltIn/ECS/Component/TransformComponent.hpp>
-#include <Tsukino/BuiltIn/ECS/Component/UIMotionComponent.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/UIRectComponent.hpp>
 #include <Tsukino/Core/Math/Easing.hpp>
-#include <Tsukino/EngineIntegration/Scene/SceneHelpers.hpp>
 
 #include <algorithm>
 #include <cmath>
 
 // 名前空間 : LostHeritage
 namespace LostHeritage {
-    using namespace Tsukino::EngineIntegration;
     using namespace Tsukino::BuiltIn::ECS;
     using hlslpp::float2;
     using hlslpp::float4;
     using Tsukino::Core::Math::Easing::Damp;
     using Tsukino::ECS::Scene;
+    using namespace Paper;
 
     namespace {
         constexpr float kScrapTilt[4] = {-0.030f, 0.018f, -0.012f, 0.034f};    // 紙片の傾き
@@ -46,10 +44,6 @@ namespace LostHeritage {
             return at;
         }
 
-        //! 揺れて止まる動きです。0 から始まり、しだいに収まります。
-        float Wobble(float time, float speed, float decay) {
-            return std::sin(time * speed) * std::exp(-time * decay);
-        }
     }    // namespace
 
     //----------------------------------------------------------------------------
@@ -58,10 +52,10 @@ namespace LostHeritage {
     void Hud::Create(Scene& scene, Tsukino::u32 players) {
         // 伝言の紙。下の端は画面の外にある
         m_page      = Picture(scene, "Page", float2(512, 681), float2(830, 150), 0, entt::null);
-        m_message   = Write(scene, float2(-362, -26), kPen, 0.8f, 2, m_page, false, 0);
-        m_guide     = Write(scene, float2(-360, 12), kPencil, 0.48f, 2, m_page, false, 0);
+        m_message   = Write(scene, "", float2(-362, -26), kPen, 0.8f, 2, m_page, false, Align::Left);
+        m_guide     = Write(scene, "", float2(-360, 12), kPencil, 0.48f, 2, m_page, false, Align::Left);
         m_torchTape = Picture(scene, "Tape0", float2(724, 606), float2(330, 30), 3, entt::null);
-        m_torchText = Write(scene, float2(0, 0), kPen, 0.54f, 4, m_torchTape, false, 1);
+        m_torchText = Write(scene, "", float2(0, 0), kPen, 0.54f, 4, m_torchTape, false, Align::Center);
         auto& registry = scene.GetRegistry();
         registry.GetComponent<FontComponent>(m_message).maxWidth   = 730.0f;
         registry.GetComponent<FontComponent>(m_guide).maxWidth     = 730.0f;
@@ -70,30 +64,30 @@ namespace LostHeritage {
         // 荷札。紐は伝言の紙の下へもぐる
         m_string  = Picture(scene, "String", float2(985, 668), float2(22, 154), -1, entt::null);
         m_tag     = Picture(scene, "Tag", float2(1010, 636), float2(280, 95), 5, entt::null);
-        m_tagText = Write(scene, float2(128, -14), kPen, 0.75f, 6, m_tag, false, 1);
-        m_tagKey  = Write(scene, float2(128, 16), kRed, 0.45f, 6, m_tag, true, 1);
+        m_tagText = Write(scene, "", float2(128, -14), kPen, 0.75f, 6, m_tag, false, Align::Center);
+        m_tagKey  = Write(scene, "", float2(128, 16), kRed, 0.45f, 6, m_tag, true, Align::Center);
         registry.GetComponent<UIRectComponent>(m_tag).pivot    = float2(0.125f, 0.5f);    // 穴
         registry.GetComponent<UIRectComponent>(m_string).pivot = float2(0.5f, 0.0f);
         registry.AddComponent<PointerTargetComponent>(m_tag);
 
         // 暦
         m_calendar  = Picture(scene, "Calendar", float2(92, 98), float2(150, 175), 3, entt::null);
-        m_yearText  = Write(scene, float2(-2, -34), kRed, 0.5f, 4, m_calendar, true, 1);
-        m_monthText = Write(scene, float2(-2, 12), kPen, 1.75f, 4, m_calendar, true, 1);
-        m_totalText = Write(scene, float2(-2, 54), kPencil, 0.42f, 4, m_calendar, false, 1);
+        m_yearText  = Write(scene, "", float2(-2, -34), kRed, 0.5f, 4, m_calendar, true, Align::Center);
+        m_monthText = Write(scene, "", float2(-2, 12), kPen, 1.75f, 4, m_calendar, true, Align::Center);
+        m_totalText = Write(scene, "", float2(-2, 54), kPencil, 0.42f, 4, m_calendar, false, Align::Center);
         m_sheet     = Picture(scene, "CalendarSheet", float2(92, 98), float2(150, 175), 6, entt::null);
-        m_sheetText = Write(scene, float2(-2, 12), kPen, 1.75f, 7, m_sheet, true, 1);
+        m_sheetText = Write(scene, "", float2(-2, 12), kPen, 1.75f, 7, m_sheet, true, Align::Center);
 
         // 器
         m_bowl     = Picture(scene, "Bowl", float2(248, 84), float2(146, 146), 2, entt::null);
         m_bowlTape = Picture(scene, "Tape1", float2(254, 168), float2(156, 28), 3, entt::null);
-        m_bowlText = Write(scene, float2(0, 0), kPen, 0.45f, 4, m_bowlTape, false, 1);
+        m_bowlText = Write(scene, "", float2(0, 0), kPen, 0.45f, 4, m_bowlTape, false, Align::Center);
         registry.GetComponent<SpriteComponent>(m_bowl).uvRect = float4(0.0f, 0.0f, 0.2f, 0.5f);
 
         // 判子
         m_stampPaper = Picture(scene, "CalendarSheet", float2(640, 96), float2(132, 148), 3, entt::null);
         m_stamp      = Picture(scene, "Postmark", float2(-2, 6), float2(112, 112), 4, m_stampPaper);
-        m_stampText  = Write(scene, float2(-2, 4), kRed, 1.5f, 5, m_stampPaper, true, 1);
+        m_stampText  = Write(scene, "", float2(-2, 4), kRed, 1.5f, 5, m_stampPaper, true, Align::Center);
         registry.GetComponent<SpriteComponent>(m_stamp).tintColor = kRed;
 
         for(Tsukino::u32 i = 0; i < players; ++i) {
@@ -102,10 +96,10 @@ namespace LostHeritage {
             scrap.paper     = Picture(scene, "Scrap" + std::to_string(i % 4), float2(kScrapX[i % 4], kScrapY[i % 4]), float2(310, 78), order - 10, entt::null);
             scrap.thumb     = Picture(scene, "Thumb", float2(-82, -3), float2(40, 40), order - 9, scrap.paper);
             scrap.underline = Picture(scene, "Underline", float2(16, -2), float2(160, 12), order - 9, scrap.paper);
-            scrap.name      = Write(scene, float2(-58, -18), kPen, 0.5f, order - 8, scrap.paper, false, 0);
-            scrap.cash      = Write(scene, float2(-58, 11), kPen, 0.58f, order - 8, scrap.paper, true, 0);
-            scrap.detail    = Write(scene, float2(128, 13), kPencil, 0.42f, order - 8, scrap.paper, false, 2);
-            scrap.mark      = Write(scene, float2(132, -18), kRed, 0.42f, order - 8, scrap.paper, false, 2);
+            scrap.name      = Write(scene, "", float2(-58, -18), kPen, 0.5f, order - 8, scrap.paper, false, Align::Left);
+            scrap.cash      = Write(scene, "", float2(-58, 11), kPen, 0.58f, order - 8, scrap.paper, true, Align::Left);
+            scrap.detail    = Write(scene, "", float2(128, 13), kPencil, 0.42f, order - 8, scrap.paper, false, Align::Right);
+            scrap.mark      = Write(scene, "", float2(132, -18), kRed, 0.42f, order - 8, scrap.paper, false, Align::Right);
             registry.GetComponent<SpriteComponent>(scrap.thumb).uvRect = float4(0.25f * static_cast<float>(i % 4), 0.0f, 0.25f * static_cast<float>(i % 4 + 1), 1.0f);
             auto& line     = registry.GetComponent<SpriteComponent>(scrap.underline);
             line.tintColor = kPen;
@@ -279,49 +273,6 @@ namespace LostHeritage {
         const float left  = 0.2f * static_cast<float>(stage % 5);
         const float upper = 0.5f * static_cast<float>(stage / 5);
         scene.GetRegistry().GetComponent<SpriteComponent>(m_bowl).uvRect = float4(left, upper, left + 0.2f, upper + 0.5f);
-    }
-
-    //----------------------------------------------------------------------------
-    //! 画像を置きます。
-    //----------------------------------------------------------------------------
-    Hud::Entity Hud::Picture(Scene& scene, const std::string& name, const float2& center, const float2& size, int order, Entity parent) {
-        const Entity entity   = CreateUIPanel(scene, center, size, float4(1, 1, 1, 1), parent, order);
-        auto&        registry = scene.GetRegistry();
-        auto&        sprite   = registry.GetComponent<SpriteComponent>(entity);
-        sprite.textureHandle  = LoadAsset(scene, "Assets/UI/" + name + ".png");
-        registry.GetComponent<UIRectComponent>(entity).pivot = float2(0.5f, 0.5f);
-        registry.AddComponent<UIMotionComponent>(entity);
-        return entity;
-    }
-
-    //----------------------------------------------------------------------------
-    //! 文字を書きます。
-    //----------------------------------------------------------------------------
-    Hud::Entity Hud::Write(Scene& scene, const float2& position, const float4& color, float scale, int order, Entity parent, bool title, int align) {
-        const Entity entity  = CreateUIText(scene, "", position, color, parent, order, float2(0, 0), scale);
-        auto&        font    = scene.GetRegistry().GetComponent<FontComponent>(entity);
-        font.fontHandle      = LoadAsset(scene, title ? "Assets/Fonts/Title.dfont" : "Assets/Fonts/Hand.dfont");
-        font.horizontalAlign = static_cast<HorizontalAlign>(align);
-        font.verticalAlign   = VerticalAlign::Middle;
-        scene.GetRegistry().AddComponent<UIMotionComponent>(entity);
-        return entity;
-    }
-
-    //----------------------------------------------------------------------------
-    //! 文字を書き換えます。
-    //----------------------------------------------------------------------------
-    void Hud::SetText(Scene& scene, Entity entity, const std::string& text) {
-        scene.GetRegistry().GetComponent<FontComponent>(entity).text = text;
-    }
-
-    //----------------------------------------------------------------------------
-    //! ずれ・傾き・大きさを変えます。
-    //----------------------------------------------------------------------------
-    void Hud::Pose(Scene& scene, Entity entity, const float2& offset, float rotation, float scale) {
-        auto& motion    = scene.GetRegistry().GetComponent<UIMotionComponent>(entity);
-        motion.offset   = offset;
-        motion.rotation = rotation;
-        motion.scale    = float2(scale, scale);
     }
 
 }    // namespace LostHeritage

@@ -4,105 +4,285 @@
 //----------------------------------------------------------------------------
 #include "App/ChoicePanel.hpp"
 
+#include "App/Paper.hpp"
 #include "App/Style.hpp"
 
-#include <Tsukino/BuiltIn/ECS/Component/FontComponent.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/PointerTargetComponent.hpp>
+#include <Tsukino/BuiltIn/ECS/Component/SpriteComponent.hpp>
+#include <Tsukino/BuiltIn/ECS/Component/UIRectComponent.hpp>
 #include <Tsukino/Core/Input/InputSystem.hpp>
+#include <Tsukino/Core/Math/Easing.hpp>
 #include <Tsukino/EngineIntegration/EngineContext.hpp>
 #include <Tsukino/EngineIntegration/Scene/SceneHelpers.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <utility>
 
 // 名前空間 : LostHeritage
 namespace LostHeritage {
     using namespace Tsukino::EngineIntegration;
     using namespace Tsukino::BuiltIn::ECS;
-    using Tsukino::Core::Math::Color::FromSrgb8;
-    using Tsukino::ECS::Entity;
+    using hlslpp::float2;
+    using hlslpp::float4;
+    using Tsukino::ECS::Scene;
     using Tsukino::Input::KeyCode;
+
+    namespace {
+        constexpr int kOrder = 60;    // 重なりの順（ルーレットや成績表より手前）
+
+        const float4 kFaded(0.62f, 0.60f, 0.57f, 1.0f);    // 選べない物に掛ける色
+
+        //! 文を全角 letters 文字ごとに折り返します。全角の空白でも折り返します。
+        std::string Wrap(const std::string& text, int letters) {
+            std::string out;
+            int         count = 0;
+            for(std::size_t at = 0; at < text.size();) {
+                std::size_t next = at + 1;
+                while(next < text.size() && (static_cast<unsigned char>(text[next]) & 0xC0) == 0x80) ++next;
+                const std::string letter = text.substr(at, next - at);
+                at                       = next;
+                if(letter == "　" || count >= letters * 2) {
+                    out += '\n';
+                    count = 0;
+                    if(letter == "　")
+                        continue;
+                }
+                out += letter;
+                count += letter.size() > 1 ? 2 : 1;
+            }
+            return out;
+        }
+    }    // namespace
 
     //----------------------------------------------------------------------------
     //! 画面を出します。
     //----------------------------------------------------------------------------
-    void ChoicePanel::Show(Tsukino::ECS::Scene&  scene,
-                           const hlslpp::float2& position,
-                           const std::string&    title,
-                           const std::string&    value,
-                           const std::string&    note,
-                           std::vector<Choice>   choices,
-                           Choice                last) {
+    void ChoicePanel::Show(Scene&              scene,
+                           PanelLook           look,
+                           const std::string&  title,
+                           const std::string&  value,
+                           const std::string&  note,
+                           std::vector<Choice> choices,
+                           Choice              last) {
         Clear(scene);
-        constexpr float kRow   = 60.0f;
-        const float     height = 176.0f + kRow * static_cast<float>(choices.size());
-        const Entity    panel  = CreateUIPanel(scene, position, hlslpp::float2(464, height), kInk, entt::null, 10);
-        m_parts.push_back(panel);
-        const auto text = [&](const std::string& words, float x, float y, const hlslpp::float4& color, float scale) {
-            m_parts.push_back(CreateUIText(scene, words, hlslpp::float2(x, y), color, panel, 12, hlslpp::float2(0, 0), scale));
-            return m_parts.back();
-        };
-        const auto button = [&](float y, float size, bool enabled) {
-            m_buttons.push_back(CreateUIPanel(scene,
-                                              hlslpp::float2(16, y),
-                                              hlslpp::float2(432, size),
-                                              enabled ? FromSrgb8(64, 62, 58, 0.95f) : FromSrgb8(38, 38, 40, 0.95f),
-                                              panel,
-                                              11,
-                                              enabled));
-            m_parts.push_back(m_buttons.back());
-        };
-
-        text(title, 24, 14, kPaper, 0.8f);
-        text(value, 24, 50, kGold, 0.55f);
-        text(note, 24, 80, kDim, 0.5f);
-        for(std::size_t i = 0; i < choices.size(); ++i) {
-            const Choice& choice = choices[i];
-            const float   y      = 112.0f + kRow * static_cast<float>(i);
-            button(y, 54, choice.enabled);
-            text(std::to_string(i + 1) + ". " + choice.label, 28, y + 4, choice.enabled ? kPaper : kDim, 0.55f);
-            text(choice.detail, 44, y + 30, choice.gold ? kGold : kDim, 0.45f);
+        // 同じ画面を作り直すだけなら、もう一度滑りこませない
+        if(m_title != title || m_look != look)
+            m_time = 0.0f;
+        m_title = title;
+        m_look  = look;
+        for(Choice& choice : choices) {
+            Item item;
+            item.choice = std::move(choice);
+            m_items.push_back(std::move(item));
         }
-        button(height - 52, 40, last.enabled);
-        const Entity end = text(last.label, 232, height - 46, kPaper, 0.55f);
-        scene.GetRegistry().GetComponent<FontComponent>(end).horizontalAlign = HorizontalAlign::Center;
+        if(look == PanelLook::Tickets)
+            LayTickets(scene, title, value, note);
+        else if(look == PanelLook::Postcards)
+            LayPostcards(scene, title, note);
+        else
+            LayTags(scene, title, value);
 
-        m_choices = std::move(choices);
-        m_choices.push_back(std::move(last));
+        auto& registry = scene.GetRegistry();
+        Item  end;
+        end.choice = std::move(last);
+        if(!end.choice.label.empty()) {
+            end.body = Paper::Picture(scene, "Tag", float2(1010, 636), float2(280, 95), kOrder + 20);
+            end.tilt = 0.035f;
+            m_parts.push_back(end.body);
+            m_parts.push_back(Paper::Write(scene, end.choice.label, float2(128, -14), kPen, 0.75f, kOrder + 21, end.body, false, Paper::Align::Center, 200.0f));
+            m_parts.push_back(Paper::Write(scene, "Enter", float2(128, 16), kRed, 0.45f, kOrder + 21, end.body, true, Paper::Align::Center));
+            registry.GetComponent<UIRectComponent>(end.body).pivot = float2(0.125f, 0.5f);    // 穴
+        }
+        m_items.push_back(std::move(end));
+        for(const Item& item : m_items) {
+            if(item.body == entt::null)
+                continue;
+            if(item.choice.enabled) {
+                registry.AddComponent<PointerTargetComponent>(item.body);
+            } else if(!item.choice.done) {
+                registry.GetComponent<SpriteComponent>(item.body).tintColor = kFaded;
+                if(item.stub != entt::null)
+                    registry.GetComponent<SpriteComponent>(item.stub).tintColor = kFaded;
+            }
+        }
+        Animate(scene, 0.0f);
+    }
+
+    //----------------------------------------------------------------------------
+    //! 手帳の1枚と切符を置きます。
+    //----------------------------------------------------------------------------
+    void ChoicePanel::LayTickets(Scene& scene, const std::string& title, const std::string& value, const std::string& note) {
+        m_base = Paper::Picture(scene, "Sheet", float2(1004, 318), float2(510, 560), kOrder);
+        m_parts.push_back(m_base);
+        m_parts.push_back(Paper::Write(scene, title, float2(-196, -226), kPen, 0.95f, kOrder + 1, m_base, true, Paper::Align::Left, 400.0f));
+        m_parts.push_back(Paper::Write(scene, value, float2(-194, -188), kRed, 0.55f, kOrder + 1, m_base, false, Paper::Align::Left, 400.0f));
+        m_parts.push_back(Paper::Write(scene, note, float2(-194, -156), kPencil, 0.5f, kOrder + 1, m_base, false, Paper::Align::Left, 410.0f));
+        for(std::size_t i = 0; i < m_items.size(); ++i) {
+            Item&             item  = m_items[i];
+            const std::string kind  = std::to_string(i % 3);
+            const float       x     = -38.0f + static_cast<float>((i * 7) % 5) * 4.0f;
+            const float       y     = -98.0f + 68.0f * static_cast<float>(i);
+            const float4      color = item.choice.enabled || item.choice.done ? kPen : kPencil;
+            item.tilt               = static_cast<float>(static_cast<int>(i * 5 % 7) - 3) * 0.007f;
+            item.body               = Paper::Picture(scene, "Ticket" + kind, float2(x, y), float2(386, 62), kOrder + 2, m_base);
+            m_parts.push_back(item.body);
+            m_parts.push_back(Paper::Write(scene, item.choice.label, float2(-172, -14), color, 0.58f, kOrder + 3, item.body, false, Paper::Align::Left, 340.0f));
+            m_parts.push_back(Paper::Write(scene, item.choice.detail, float2(-172, 9), kPencil, 0.45f, kOrder + 3, item.body, false, Paper::Align::Left, 340.0f));
+            if(item.choice.done) {
+                const Entity mark = Paper::Picture(scene, "Postmark", float2(150, 2), float2(62, 62), kOrder + 4, item.body);
+                scene.GetRegistry().GetComponent<SpriteComponent>(mark).tintColor = kRed;
+                m_parts.push_back(mark);
+                m_parts.push_back(Paper::Write(scene, "済", float2(150, 2), kRed, 0.6f, kOrder + 5, item.body, true, Paper::Align::Center));
+                continue;
+            }
+            item.stub = Paper::Picture(scene, "TicketStub" + kind, float2(226, 0), float2(68, 62), kOrder + 4, item.body);
+            m_parts.push_back(item.stub);
+            m_parts.push_back(Paper::Write(scene, std::to_string(i + 1), float2(-3, -2), kRed, 0.8f, kOrder + 5, item.stub, true, Paper::Align::Center));
+        }
+    }
+
+    //----------------------------------------------------------------------------
+    //! 絵葉書を置きます。
+    //----------------------------------------------------------------------------
+    void ChoicePanel::LayPostcards(Scene& scene, const std::string& title, const std::string& note) {
+        const std::size_t count   = m_items.size();
+        const float       size    = count > 5 ? 0.7f : 1.0f;
+        const float       spacing = count > 1 ? std::min(148.0f, 530.0f / static_cast<float>(count - 1)) : 0.0f;
+        const float       middle  = static_cast<float>(count - 1) * 0.5f;
+        const float       center  = 1168.0f - spacing * middle;
+        m_base                    = Paper::Picture(scene, "Scrap1", float2(1080, 176), float2(330, 86), kOrder);
+        m_parts.push_back(m_base);
+        m_parts.push_back(Paper::Write(scene, title, float2(0, -14), kPen, 0.72f, kOrder + 1, m_base, true, Paper::Align::Center, 280.0f));
+        m_parts.push_back(Paper::Write(scene, note, float2(0, 15), kPencil, 0.44f, kOrder + 1, m_base, false, Paper::Align::Center, 280.0f));
+        for(std::size_t i = 0; i < count; ++i) {
+            Item&       item = m_items[i];
+            const float side = static_cast<float>(i) - middle;
+            // 同じ物には、いつも同じ絵を使う
+            std::size_t art = 0;
+            for(const char c : item.choice.label) art = art * 31 + static_cast<unsigned char>(c);
+            const int order = kOrder + 1 + static_cast<int>(i) * 2;
+            item.tilt       = side * 0.045f;
+            item.body       = Paper::Picture(scene, "Postcard" + std::to_string((count > 5 ? i : art) % 4), float2(center + side * spacing, 410.0f + side * side * 5.0f), float2(160.0f * size, 218.0f * size), order);
+            m_parts.push_back(item.body);
+            const auto write = [&](const std::string& text, float x, float y, const float4& color, float scale, bool mincho) {
+                m_parts.push_back(Paper::Write(scene, text, float2(x * size, y * size), color, scale, order + 1, item.body, mincho, Paper::Align::Center, 122.0f * size));
+            };
+            write(std::to_string(i + 1), -60, -84, kRed, 0.6f, true);
+            write(item.choice.label, -10, 24, kPen, 0.55f, false);
+            write(Wrap(item.choice.detail, 9), -10, 68, kPencil, 0.42f, false);
+        }
+    }
+
+    //----------------------------------------------------------------------------
+    //! 荷札を置きます。
+    //----------------------------------------------------------------------------
+    void ChoicePanel::LayTags(Scene& scene, const std::string& title, const std::string& value) {
+        constexpr float kX = 836.0f, kY = 206.0f, kStep = 74.0f;
+        const float     length = kY + kStep * static_cast<float>(m_items.size()) + 20.0f;
+        m_parts.push_back(Paper::Picture(scene, "String", float2(kX, length * 0.5f - 60.0f), float2(22, length), kOrder));
+        m_base = Paper::Picture(scene, "Scrap0", float2(kX + 148.0f, 112), float2(330, 86), kOrder + 1);
+        m_parts.push_back(m_base);
+        m_parts.push_back(Paper::Write(scene, title, float2(6, value.empty() ? -2.0f : -14.0f), kPen, 0.78f, kOrder + 2, m_base, true, Paper::Align::Center, 270.0f));
+        m_parts.push_back(Paper::Write(scene, value, float2(6, 16), kRed, 0.46f, kOrder + 2, m_base, false, Paper::Align::Center, 270.0f));
+        for(std::size_t i = 0; i < m_items.size(); ++i) {
+            Item& item = m_items[i];
+            item.tilt  = static_cast<float>(static_cast<int>(i * 3 % 5) - 2) * 0.012f;
+            item.body  = Paper::Picture(scene, "TagLong", float2(kX, kY + kStep * static_cast<float>(i)), float2(404, 68), kOrder + 2);
+            scene.GetRegistry().GetComponent<UIRectComponent>(item.body).pivot = float2(0.068f, 0.46f);    // 穴
+            m_parts.push_back(item.body);
+            const bool   plain = item.choice.detail.empty();
+            const float4 color = item.choice.enabled ? kPen : kPencil;
+            m_parts.push_back(Paper::Write(scene, std::to_string(i + 1), float2(46, 0), kRed, 0.6f, kOrder + 3, item.body, true, Paper::Align::Center));
+            m_parts.push_back(Paper::Write(scene, item.choice.label, float2(74, plain ? 0.0f : -12.0f), color, 0.62f, kOrder + 3, item.body, false, Paper::Align::Left, 280.0f));
+            m_parts.push_back(Paper::Write(scene, item.choice.detail, float2(74, 10), kPencil, 0.42f, kOrder + 3, item.body, false, Paper::Align::Left, 280.0f));
+        }
     }
 
     //----------------------------------------------------------------------------
     //! 画面を消します。
     //----------------------------------------------------------------------------
-    void ChoicePanel::Clear(Tsukino::ECS::Scene& scene) {
+    void ChoicePanel::Clear(Scene& scene) {
         for(const Entity entity : m_parts) scene.DestroyEntity(entity);
         m_parts.clear();
-        m_buttons.clear();
-        m_choices.clear();
+        m_items.clear();
+        m_base = entt::null;
     }
 
     //----------------------------------------------------------------------------
     //! 操作を受け取り、選ばれた物の処理を呼びます。
     //----------------------------------------------------------------------------
-    bool ChoicePanel::Update(Tsukino::ECS::Scene& scene) {
+    bool ChoicePanel::Update(Scene& scene) {
         auto&       registry = scene.GetRegistry();
         const auto& input    = *GetEngineContext(scene).inputSystem;
-        for(std::size_t i = 0; i < m_choices.size(); ++i) {
-            const bool   last   = i + 1 == m_choices.size();
-            const Entity button = m_buttons[i];
-            bool         chosen = registry.IsValid(button) && registry.HasComponent<PointerTargetComponent>(button)
-                          && registry.GetComponent<PointerTargetComponent>(button).clicked;
+        for(std::size_t i = 0; i < m_items.size(); ++i) {
+            Item&      item   = m_items[i];
+            const bool last   = i + 1 == m_items.size();
+            bool       chosen = item.body != entt::null && registry.HasComponent<PointerTargetComponent>(item.body)
+                          && registry.GetComponent<PointerTargetComponent>(item.body).clicked;
             if(last)
                 chosen = chosen || input.IsKeyPressed(KeyCode::Space) || input.IsKeyPressed(KeyCode::Enter);
             else
                 chosen = chosen || input.IsKeyPressed(static_cast<KeyCode>(static_cast<Tsukino::u32>(KeyCode::D1) + static_cast<Tsukino::u32>(i)));
-            if(chosen && m_choices[i].enabled) {
+            if(chosen && item.choice.enabled) {
+                item.torn = 0.0f;
                 // 処理の中で画面が作り直されてもよいように、取り出してから呼ぶ
-                const auto action = m_choices[i].action;
+                const auto action = item.choice.action;
                 action();
                 return true;
             }
         }
         return false;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 紙や札を動かします。
+    //----------------------------------------------------------------------------
+    void ChoicePanel::Animate(Scene& scene, float deltaTime) {
+        if(!IsOpen()) {
+            m_title.clear();
+            return;
+        }
+        auto& registry = scene.GetRegistry();
+        m_time += deltaTime;
+        const float enter = std::exp(-m_time * 8.0f);
+        if(m_look == PanelLook::Tickets)
+            Paper::Pose(scene, m_base, float2(620.0f * enter, 0.0f), 0.012f + 0.12f * enter);
+        else
+            Paper::Pose(scene, m_base, float2(0.0f, -300.0f * enter), -0.03f);
+
+        for(std::size_t i = 0; i < m_items.size(); ++i) {
+            Item& item = m_items[i];
+            if(item.body == entt::null)
+                continue;
+            const bool hovered = registry.HasComponent<PointerTargetComponent>(item.body) && registry.GetComponent<PointerTargetComponent>(item.body).hovered;
+            item.hover         = Tsukino::Core::Math::Easing::Damp(item.hover, hovered ? 1.0f : 0.0f, 14.0f, deltaTime);
+            if(item.torn >= 0.0f)
+                item.torn += deltaTime;
+            // 1つずつ遅れて出てくる
+            const float order = static_cast<float>(i);
+            const float late  = std::exp(-std::max(0.0f, m_time - 0.05f * order) * 8.0f);
+            const float swing = Paper::Wobble(m_time + 0.1f, 11.0f + order, 2.8f) * 0.1f + std::sin(m_time * 1.6f + order * 1.9f) * 0.008f;
+            if(i + 1 == m_items.size()) {
+                Paper::Pose(scene, item.body, float2(340.0f * late, 60.0f * late), item.tilt + swing - 0.06f * item.hover, 1.0f + 0.05f * item.hover);
+            } else if(m_look == PanelLook::Tickets) {
+                // 切符は紙の間から少し引き出される。半券は、くるくる回って落ちる
+                Paper::Pose(scene, item.body, float2(120.0f * late - 16.0f * item.hover, 0.0f), item.tilt * (1.0f - item.hover), 1.0f + 0.02f * item.hover);
+                if(item.stub != entt::null && item.torn >= 0.0f)
+                    Paper::Pose(scene, item.stub, float2(70.0f * item.torn, -160.0f * item.torn + 900.0f * item.torn * item.torn), item.torn * 5.0f);
+            } else if(m_look == PanelLook::Postcards) {
+                // 絵葉書は束から扇に開き、触ると持ち上がる。使うと上へ飛んでいく
+                const float used = std::max(0.0f, item.torn);
+                Paper::Pose(scene,
+                            item.body,
+                            float2(0.0f, 420.0f * late - 26.0f * item.hover - 900.0f * used * used),
+                            item.tilt * (1.0f - 0.7f * item.hover) * (1.0f - late) + used * 0.8f,
+                            1.0f + 0.08f * item.hover);
+            } else {
+                // 荷札は、穴を軸に上から振れて下りる
+                Paper::Pose(scene, item.body, float2(0.0f, -40.0f * late), item.tilt + swing * 0.6f - late * 1.2f - 0.02f * item.hover, 1.0f + 0.03f * item.hover);
+            }
+        }
     }
 
 }    // namespace LostHeritage

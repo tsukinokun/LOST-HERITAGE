@@ -4,6 +4,7 @@
 //----------------------------------------------------------------------------
 #pragma once
 #include "App/ChoicePanel.hpp"
+#include "App/PageTurn.hpp"
 #include "App/Sound.hpp"
 #include "App/WorldMap.hpp"
 #include "Rules/GameData.hpp"
@@ -46,6 +47,9 @@ namespace LostHeritage {
         WorldMap                          m_world;                      // 地図
         ChoicePanel                       m_menu;                       // メニュー
         Sound                             m_sound;                      // 音
+        PageTurn                          m_turn;                       // 場面の切り替え
+        Tsukino::ECS::Entity              m_paper = entt::null;         // 題の紙
+        Tsukino::ECS::Entity              m_tape  = entt::null;         // 題の紙を留めるテープ
         Tsukino::ECS::Entity              m_camera{};                   // カメラ
         std::vector<Tsukino::ECS::Entity> m_lights;                     // 色の戻る範囲
         std::string                       m_saveNote;                   // 記録の説明（続けられなければ空）

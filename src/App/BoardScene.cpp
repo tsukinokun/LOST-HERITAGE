@@ -5,6 +5,7 @@
 #include "App/BoardScene.hpp"
 
 #include "App/Landmarks.hpp"
+#include "App/Paper.hpp"
 #include "App/SaveFile.hpp"
 #include "App/Style.hpp"
 #include "App/TitleScene.hpp"
@@ -54,10 +55,7 @@ namespace LostHeritage {
 
     namespace {
         constexpr float kTileHeight    = 0.14f;     // マスの上面の高さ
-        constexpr float kLedgerWidth   = 544.0f;    // 成績表の棒の長さ
         constexpr float kFastForward   = 3.0f;      // 早送りの速さ
-
-        const hlslpp::float2 kPanelPosition(800, 88);    // 選ぶ画面の位置
 
         // 建物はマスの奥に立てる（手前のコマと重ならない）
         const hlslpp::float3 kBuildingOffset(0.0f, 0.0f, 1.9f);
@@ -122,6 +120,7 @@ namespace LostHeritage {
         m_scene.AddSystem(std::make_shared<BloomSystem>(), 5);
         AddUICamera(m_scene, hlslpp::float2(1280, 720));
         m_camera = AddCamera(m_scene, hlslpp::float3(0, 30, -30), hlslpp::float3(0, 0, 0));
+        m_turn.Reveal(m_scene);
         GetEngineContext(m_scene).renderer->SetClearColor(0.10f, 0.095f, 0.085f, 1.0f);
 
         const Entity light = AddDirectionalLight(m_scene, hlslpp::float3(0.5f, -1.0f, 0.4f), 6.0f);
@@ -210,6 +209,7 @@ namespace LostHeritage {
         CreateRoutes();
         CreateLandmarks();
 
+        m_dice.Create(m_scene);
         for(u32 i = 0; i < m_match->State().players.size(); ++i) {
             const u32 node = m_match->State().players[i].node;
             m_shownNodes.push_back(node);
@@ -344,10 +344,8 @@ namespace LostHeritage {
         m_hud.Create(m_scene, static_cast<u32>(m_match->State().players.size()));
 
         for(const HeritageData& heritage : m_data.heritages.Rows()) {
-            const Entity label = CreateUIText(m_scene, heritage.name, hlslpp::float2(-1000, -1000), kPaper, entt::null, -1, hlslpp::float2(0, 0), 0.45f);
-            auto&        font  = m_scene.GetRegistry().GetComponent<FontComponent>(label);
-            font.horizontalAlign = HorizontalAlign::Center;
-            font.outlineWidth    = 1.0f;
+            const Entity label = Paper::Write(m_scene, heritage.name, hlslpp::float2(-1000, -1000), kPaper, 0.5f, -1, entt::null, true, Paper::Align::Center);
+            m_scene.GetRegistry().GetComponent<FontComponent>(label).outlineWidth = 1.0f;
             m_labels.push_back(label);
         }
     }
@@ -358,7 +356,7 @@ namespace LostHeritage {
     void BoardScene::OnUpdate(EngineAPI& api, float deltaTime) {
         m_time += deltaTime;
         const auto& input = *GetEngineContext(m_scene).inputSystem;
-        if(m_match) {
+        if(m_match && !m_turn.IsCovering()) {
             const bool ended = m_match->State().phase == Phase::MatchEnd;
             m_sound.Update(m_scene, m_worldRatio, deltaTime);
             if(input.IsKeyPressed(KeyCode::Escape) && !ended) {
@@ -380,16 +378,21 @@ namespace LostHeritage {
             if(!m_paused && !m_sequencer.IsBusy()) {
                 if(m_viewDirty)
                     RefreshView();
-                if(m_match->State().phase != Phase::MatchEnd) {
+                if(m_match->State().phase == Phase::AwaitRoulette) {
+                    HandleRoulette(deltaTime * (input.IsKeyDown(KeyCode::F) ? kFastForward : 1.0f));
+                } else if(m_match->State().phase != Phase::MatchEnd) {
                     if(m_match->Current().isCpu)
                         Submit(m_cpu.Decide(*m_match));
                     else
                         HandleInput();
                 }
             }
-            Animate(deltaTime);
         }
-        if(m_toTitle) {
+        if(m_match)
+            Animate(deltaTime);
+        if(m_toTitle)
+            m_turn.Cover();
+        if(m_turn.Update(m_scene, deltaTime)) {
             m_toTitle = false;
             api.ChangeScene(std::make_unique<TitleScene>());
         }
@@ -407,6 +410,7 @@ namespace LostHeritage {
         }
         Play(result.events);
         m_hud.SetTag(m_scene, "", "");
+        m_hud.SetGuide(m_scene, "");
         m_viewDirty = true;
         Autosave();
     }
@@ -454,12 +458,13 @@ namespace LostHeritage {
                     say(name + " の番です", 0.5f);
                     break;
                 case EventType::DiceRolled:
-                    se(Se::Dice);
-                    m_sequencer.Schedule(delay, [this, event] {
-                        m_diceTime  = 0.5f;
-                        m_diceValue = event.amount;
-                    });
-                    say(name + " はサイコロを振った", 0.6f);
+                    // 人のサイコロは、もう自分で止めてある
+                    if(!m_rolling) {
+                        se(Se::Dice);
+                        m_sequencer.Schedule(delay, [this, faces = m_match->State().diceFaces] { m_dice.Show(faces); });
+                        say(name + " はサイコロを振った", 1.25f);
+                    }
+                    m_rolling = false;
                     say(name + " は " + std::to_string(event.amount) + " を出した", 0.5f);
                     break;
                 case EventType::Stepped:
@@ -469,7 +474,10 @@ namespace LostHeritage {
                     break;
                 case EventType::CashChanged:
                     se(event.amount >= 0 ? Se::Gain : Se::Loss);
-                    say(event.amount >= 0 ? "支援が届いた　+" + Money(event.amount) : "嵐で資材を失った　" + Money(event.amount), 1.0f);
+                    say(event.amount > 0    ? "支援が届いた　+" + Money(event.amount)
+                        : event.amount == 0 ? "嵐をやりすごした"
+                                            : "嵐で資材を失った　" + Money(event.amount),
+                        1.0f);
                     break;
                 case EventType::TorchReached:
                     se(Se::Torch);
@@ -582,6 +590,10 @@ namespace LostHeritage {
             m_sound.Play(m_scene, Se::Select);
             return;
         }
+        if(m_rolling) {
+            HandleDice();
+            return;
+        }
         const auto& input  = *GetEngineContext(m_scene).inputSystem;
         const bool  tag    = m_hud.IsTagClicked(m_scene);
         const bool  decide = tag || input.IsKeyPressed(KeyCode::Space) || input.IsKeyPressed(KeyCode::Enter);
@@ -589,7 +601,7 @@ namespace LostHeritage {
         switch(m_match->State().phase) {
             case Phase::AwaitAction:
                 if(decide && (tag || !m_panel.IsOpen()))
-                    Submit(RollDice{});
+                    StartDice();
                 break;
             case Phase::AwaitMove:
                 if(input.IsKeyPressed(KeyCode::Backspace)) {
@@ -606,6 +618,87 @@ namespace LostHeritage {
                 break;
             default:
                 break;
+        }
+    }
+
+    //----------------------------------------------------------------------------
+    //! サイコロを手に取って振り始めます。
+    //----------------------------------------------------------------------------
+    void BoardScene::StartDice() {
+        m_rolling = true;
+        m_rattle  = 0.0f;
+        m_panel.Clear(m_scene);
+        m_dice.Shake(m_match->State().fixedDice > 0 ? 1 : static_cast<std::size_t>(m_match->State().diceCount));
+        m_hud.SetTag(m_scene, "", "");
+        m_hud.SetGuide(m_scene, "離すと放る");
+        m_hud.Say("手の中で、サイコロが鳴っている");
+    }
+
+    //----------------------------------------------------------------------------
+    //! 振っている・転がっているサイコロの操作を受け取ります。
+    //----------------------------------------------------------------------------
+    void BoardScene::HandleDice() {
+        constexpr float kMinShake = 0.3f;    // 短く押しても、これだけは振る
+        constexpr float kMaxRoll  = 5.0f;    // 押さなければ、この時間で止まる
+        const auto&     input     = *GetEngineContext(m_scene).inputSystem;
+        if(m_dice.IsShaking()) {
+            if(m_dice.Time() >= m_rattle) {
+                m_rattle += 0.4f;
+                m_sound.Play(m_scene, Se::Dice);
+            }
+            const bool held = input.IsKeyDown(KeyCode::Space) || input.IsKeyDown(KeyCode::Enter) || input.IsKeyDown(KeyCode::LButton);
+            if(held || m_dice.Time() < kMinShake)
+                return;
+            m_sound.Play(m_scene, Se::Dice);
+            if(m_match->State().fixedDice > 0)
+                m_dice.Show({m_match->State().fixedDice});
+            else
+                m_dice.Throw(m_match->DiceSpins());
+            m_hud.SetTag(m_scene, "止める！", "Space");
+            m_hud.SetGuide(m_scene, "Space／クリック：サイコロを止める");
+            m_hud.Say("どこで止めようか");
+            return;
+        }
+        const bool press = input.IsKeyPressed(KeyCode::Space) || input.IsKeyPressed(KeyCode::Enter) || input.IsKeyPressed(KeyCode::LButton);
+        if(m_dice.IsRolling() && m_match->State().fixedDice == 0 && (press || m_dice.Time() > kMaxRoll) && m_dice.Stop())
+            m_sound.Play(m_scene, Se::Step);
+        if(!m_dice.IsBusy())
+            Submit(RollDice{m_dice.Stops()});
+    }
+
+    //----------------------------------------------------------------------------
+    //! 回っているルーレットを進め、止める操作を受け取ります。
+    //----------------------------------------------------------------------------
+    void BoardScene::HandleRoulette(float deltaTime) {
+        constexpr float kMaxSpin = 8.0f;    // 押さなければ、この時間で止まる
+        const auto&     input    = *GetEngineContext(m_scene).inputSystem;
+        const bool      cpu      = m_match->Current().isCpu;
+        if(!m_roulette.IsOpen()) {
+            m_roulette.Open(m_scene, m_match->State().roulette, m_match->RouletteSpin(), m_match->RouletteAmounts());
+            if(cpu) {
+                const Command command = m_cpu.Decide(*m_match);
+                if(const auto* stop = std::get_if<StopRoulette>(&command))
+                    m_roulette.StopAt(stop->stop);
+            } else {
+                m_hud.SetTag(m_scene, "止める！", "Space");
+                m_hud.SetGuide(m_scene, "Space／クリック：ルーレットを止める");
+            }
+            m_hud.Say(m_match->State().roulette == RouletteKind::Loss ? "風が強くなってきた……" : "いくら届くだろう");
+        }
+        if(!cpu && m_roulette.IsSpinning()) {
+            const bool press = input.IsKeyPressed(KeyCode::Space) || input.IsKeyPressed(KeyCode::Enter) || input.IsKeyPressed(KeyCode::LButton);
+            if((press || m_roulette.Time() > kMaxSpin) && m_roulette.Stop())
+                m_hud.SetTag(m_scene, "", "");
+        }
+        const auto signals = m_roulette.Update(m_scene, deltaTime);
+        if(signals.tick)
+            m_sound.Play(m_scene, Se::Step);
+        if(signals.settled && m_roulette.IsBest())
+            m_sound.Play(m_scene, Se::Result);
+        if(signals.finished) {
+            const i32 stop = m_roulette.StopCount();
+            m_roulette.Close(m_scene);
+            Submit(StopRoulette{stop});
         }
     }
 
@@ -725,6 +818,8 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     void BoardScene::RebuildPanel() {
         m_panel.Clear(m_scene);
+        if(m_rolling)
+            return;
 
         const MatchState& state = m_match->State();
         if(state.phase != Phase::AwaitAction)
@@ -759,7 +854,7 @@ namespace LostHeritage {
             choices.push_back({project.name, detail, m_match->CanBuy(index, i), owner >= 0, [this, i] { Submit(BuyProject{i}); }});
         }
         const std::string discount = m_match->State().discount > 0 ? "　" + std::to_string(m_match->State().discount) + "% 引き" : "";
-        m_panel.Show(m_scene, kPanelPosition, heritage.name,
+        m_panel.Show(m_scene, PanelLook::Tickets, heritage.name,
                   "修復度 " + std::to_string(percent) + "%" + discount,
                   percent == 100 ? heritage.restoredText : heritage.ruinText,
                   std::move(choices),
@@ -783,7 +878,7 @@ namespace LostHeritage {
                                    m_viewDirty   = true;
                                }});
         }
-        m_panel.Show(m_scene, kPanelPosition, "手札", "", "1つの番に1枚だけ使えます", std::move(choices), {"サイコロを振る", "", true, false, [this] { Submit(RollDice{}); }});
+        m_panel.Show(m_scene, PanelLook::Postcards, "手札", "", "1つの番に1枚だけ使えます", std::move(choices), {"", "", true, false, [this] { StartDice(); }});
     }
 
     //----------------------------------------------------------------------------
@@ -813,7 +908,7 @@ namespace LostHeritage {
         } else {
             for(u32 i = 1; i <= static_cast<u32>(m_data.rules.diceSides); ++i) choices.push_back({std::to_string(i) + " 歩進む", "", true, false, choose(i)});
         }
-        m_panel.Show(m_scene, kPanelPosition, card.name, "", card.text, std::move(choices), {"やめる", "", true, false, [this] {
+        m_panel.Show(m_scene, PanelLook::Postcards, card.name, "", card.text, std::move(choices), {"やめる", "", true, false, [this] {
                                                                      m_pendingCard = -1;
                                                                      m_viewDirty   = true;
                                                                  }});
@@ -838,7 +933,7 @@ namespace LostHeritage {
                                false,
                                [this, sell] { Submit(sell); }});
         }
-        m_panel.Show(m_scene, kPanelPosition, "資金が尽きた",
+        m_panel.Show(m_scene, PanelLook::Tickets, "資金が尽きた",
                   "所持金 " + Money(m_match->Current().cash),
                   "負債が無くなるまで、事業を手放してください",
                   std::move(choices),
@@ -854,56 +949,11 @@ namespace LostHeritage {
     void BoardScene::ShowPausePanel() {
         std::vector<Choice> choices;
         choices.push_back({"タイトルへ戻る", m_options.autosave ? "次は、最後の手番の初めから続けられます" : "この旅は記録されません", true, false, [this] { m_toTitle = true; }});
-        m_panel.Show(m_scene, kPanelPosition, "一休み", "", "", std::move(choices), {"旅に戻る", "", true, false, [this] {
+        m_panel.Show(m_scene, PanelLook::Tags, "一休み", "", "", std::move(choices), {"旅に戻る", "", true, false, [this] {
                          m_paused    = false;
                          m_viewDirty = true;
                          m_panel.Clear(m_scene);
                      }});
-    }
-
-    //----------------------------------------------------------------------------
-    //! 成績表を出します。
-    //----------------------------------------------------------------------------
-    void BoardScene::OpenLedger(const std::string& title, const std::vector<u32>& players, bool ranked) {
-        CloseLedger();
-        const float  height = 92.0f + 74.0f * static_cast<float>(players.size());
-        const Entity panel  = CreateUIPanel(m_scene, hlslpp::float2(340, 130), hlslpp::float2(600, height), FromSrgb8(24, 24, 28, 0.92f), entt::null, 20);
-        m_ledger.push_back(panel);
-        m_ledger.push_back(CreateUIPanel(m_scene, hlslpp::float2(0, 0), hlslpp::float2(600, 1), kGold, panel, 21));
-        m_ledger.push_back(CreateUIText(m_scene, title, hlslpp::float2(28, 18), kPaper, panel, 22, hlslpp::float2(0, 0), 0.9f));
-        for(std::size_t i = 0; i < players.size(); ++i) {
-            const float       y    = 80.0f + 74.0f * static_cast<float>(i);
-            const std::string rank = ranked ? std::to_string(i + 1) + "位　" : "";
-            m_ledger.push_back(CreateUIText(m_scene, rank + m_match->State().players[players[i]].name, hlslpp::float2(28, y), kPaper, panel, 22, hlslpp::float2(0, 0), 0.6f));
-            LedgerRow row;
-            row.text = CreateUIText(m_scene, "", hlslpp::float2(260, y + 2), kPaper, panel, 22, hlslpp::float2(0, 0), 0.55f);
-            m_ledger.push_back(row.text);
-            m_ledger.push_back(CreateUIPanel(m_scene, hlslpp::float2(28, y + 38), hlslpp::float2(kLedgerWidth, 10), FromSrgb8(58, 56, 54), panel, 21));
-            row.bar = CreateUIPanel(m_scene, hlslpp::float2(28, y + 38), hlslpp::float2(0, 10), PlayerColor(players[i]), panel, 22);
-            m_ledger.push_back(row.bar);
-            m_ledgerRows.push_back(row);
-        }
-    }
-
-    //----------------------------------------------------------------------------
-    //! 成績表の1行を書き換えます。
-    //----------------------------------------------------------------------------
-    void BoardScene::SetLedgerRow(std::size_t row, const std::string& text, float ratio, bool jump) {
-        if(row >= m_ledgerRows.size())
-            return;
-        SetText(m_ledgerRows[row].text, text);
-        m_ledgerRows[row].target = std::clamp(ratio, 0.0f, 1.0f) * kLedgerWidth;
-        if(jump)
-            m_ledgerRows[row].shown = m_ledgerRows[row].target;
-    }
-
-    //----------------------------------------------------------------------------
-    //! 成績表を消します。
-    //----------------------------------------------------------------------------
-    void BoardScene::CloseLedger() {
-        for(const Entity entity : m_ledger) m_scene.DestroyEntity(entity);
-        m_ledger.clear();
-        m_ledgerRows.clear();
     }
 
     //----------------------------------------------------------------------------
@@ -931,22 +981,25 @@ namespace LostHeritage {
         const i32         year  = state.phase == Phase::MatchEnd ? state.year : state.year - 1;
         m_sequencer.Schedule(delay, [this, lines, order, ratio, year] {
             m_panel.Clear(m_scene);
-            OpenLedger(std::to_string(year) + "年目の決算", order, false);
-            for(std::size_t i = 0; i < lines.size(); ++i) SetLedgerRow(i, "総資産 " + Money(lines[i].after - lines[i].income), ratio(lines[i].after - lines[i].income), true);
+            std::vector<LedgerView::Entry> entries;
+            for(const u32 player : order) entries.push_back({m_match->State().players[player].name, PlayerColor(player), "済"});
+            m_ledger.Open(m_scene, std::to_string(year) + "年目の決算", "一年の実り", m_worldRatio, entries);
+            for(std::size_t i = 0; i < lines.size(); ++i)
+                m_ledger.SetRow(m_scene, i, "総資産 " + Money(lines[i].after - lines[i].income), ratio(lines[i].after - lines[i].income), false);
             m_hud.Say("一年の実りを数える");
             m_sound.Play(m_scene, Se::Result);
         });
         delay += 1.6f;
         for(std::size_t i = 0; i < lines.size(); ++i) {
             m_sequencer.Schedule(delay, [this, line = lines[i], i, ratio] {
-                SetLedgerRow(i, "総資産 " + Money(line.after) + "　（収益 +" + Money(line.income) + "）", ratio(line.after), false);
+                m_ledger.SetRow(m_scene, i, "総資産 " + Money(line.after) + "　（収益 +" + Money(line.income) + "）", ratio(line.after), true);
                 if(line.income > 0)
                     m_sound.Play(m_scene, Se::Gain);
             });
             delay += 0.8f;
         }
         delay += 1.8f;
-        m_sequencer.Schedule(delay, [this] { CloseLedger(); });
+        m_sequencer.Schedule(delay, [this] { m_ledger.Close(m_scene); });
     }
 
     //----------------------------------------------------------------------------
@@ -961,7 +1014,9 @@ namespace LostHeritage {
         std::stable_sort(order.begin(), order.end(), [this](u32 a, u32 b) { return m_match->TotalAssets(a) > m_match->TotalAssets(b); });
         const i64 top = std::max<i64>(1, m_match->TotalAssets(order.front()));
         m_sequencer.Schedule(delay, [this, order] {
-            OpenLedger("旅の終わり　世界の修復 " + std::to_string(WorldRestoration()) + "%", order, true);
+            std::vector<LedgerView::Entry> entries;
+            for(std::size_t i = 0; i < order.size(); ++i) entries.push_back({m_match->State().players[order[i]].name, PlayerColor(order[i]), std::to_string(i + 1) + "位"});
+            m_ledger.Open(m_scene, "旅の終わり", std::to_string(m_match->State().totalYears) + "年の旅の記録", m_worldRatio, entries);
             m_hud.Say("復興の旅は終わった");
             m_sound.Play(m_scene, Se::Event);
         });
@@ -970,7 +1025,7 @@ namespace LostHeritage {
         for(std::size_t i = order.size(); i-- > 0;) {
             const i64 assets = m_match->TotalAssets(order[i]);
             m_sequencer.Schedule(delay, [this, i, assets, top] {
-                SetLedgerRow(i, "総資産 " + Money(assets), static_cast<float>(assets) / static_cast<float>(top), false);
+                m_ledger.SetRow(m_scene, i, "総資産 " + Money(assets), static_cast<float>(assets) / static_cast<float>(top), true);
                 m_sound.Play(m_scene, i == 0 ? Se::Torch : Se::Gain);
             });
             delay += 1.0f;
@@ -984,7 +1039,8 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     void BoardScene::Animate(float deltaTime) {
         using Tsukino::Core::Math::Easing::Damp;
-        auto& registry = m_scene.GetRegistry();
+        auto&       registry = m_scene.GetRegistry();
+        const auto& input    = *GetEngineContext(m_scene).inputSystem;
 
         for(u32 i = 0; i < m_pawns.size(); ++i) {
             // 同じマスのコマが重ならないように、人ごとに置く位置をずらす
@@ -1027,21 +1083,13 @@ namespace LostHeritage {
         }
 
         // Tab の間は、後ろの世界が見えるように成績表を画面の外へ逃がす
-        if(!m_ledger.empty()) {
-            auto& ledger    = registry.GetComponent<TransformComponent>(m_ledger.front());
-            ledger.position = hlslpp::float3(GetEngineContext(m_scene).inputSystem->IsKeyDown(KeyCode::Tab) ? -2000.0f : 340.0f, 130.0f, 0.0f);
-            ledger.dirty    = true;
-        }
-        for(LedgerRow& row : m_ledgerRows) {
-            row.shown = Damp(row.shown, row.target, 3.0f, deltaTime);
-            if(registry.HasComponent<UIRectComponent>(row.bar))
-                registry.GetComponent<UIRectComponent>(row.bar).size = hlslpp::float2(row.shown, 10.0f);
-        }
+        m_ledger.Update(m_scene, input.IsKeyDown(KeyCode::Tab), deltaTime);
+        m_panel.Animate(m_scene, deltaTime);
 
-        // サイコロ。止まるまで目を変え続ける
-        if(m_diceTime >= 0.0f) {
-            m_diceTime -= deltaTime;
-            m_hud.SetStamp(m_scene, std::to_string(m_diceTime < 0.0f ? m_diceValue : static_cast<i64>(m_time * 18.0f) % 6 + 1));
+        // サイコロは、画面の中央より少し手前に転がす
+        if(!m_paused) {
+            const float x = float(m_focus.x) + 3.0f, z = float(m_focus.z) - 2.6f;
+            m_dice.Update(m_scene, hlslpp::float3(x, m_world.Height(x, z), z), deltaTime * (input.IsKeyDown(KeyCode::F) && !m_rolling ? kFastForward : 1.0f));
         }
 
         // 灯は明滅させる
@@ -1186,23 +1234,6 @@ namespace LostHeritage {
         params.colorA     = hlslpp::float4(2.4f, 1.6f, 0.6f, 1.0f);
         params.colorB     = hlslpp::float4(2.0f, 1.1f, 0.3f, 1.0f);
         BurstEmitter::Emit(m_scene, m_glow, params, position + hlslpp::float3(0, 0.4f, 0), m_sparkleRandom);
-    }
-
-    //----------------------------------------------------------------------------
-    //! 世界全体の修復度を返します。
-    //----------------------------------------------------------------------------
-    i32 BoardScene::WorldRestoration() const {
-        const i32 count = static_cast<i32>(m_data.heritages.Rows().size());
-        i32       sum   = 0;
-        for(i32 i = 0; i < count; ++i) sum += m_match->RestorationPercent(static_cast<u32>(i));
-        return count > 0 ? sum / count : 0;
-    }
-
-    //----------------------------------------------------------------------------
-    //! 文字を書き換えます。
-    //----------------------------------------------------------------------------
-    void BoardScene::SetText(Entity entity, const std::string& text) {
-        m_scene.GetRegistry().GetComponent<FontComponent>(entity).text = text;
     }
 
     //----------------------------------------------------------------------------

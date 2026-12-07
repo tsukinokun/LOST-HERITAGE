@@ -3,7 +3,7 @@
     python -I Tools/make_ui.py
 
 素材は使わず、すべて計算で描く。要 Pillow。画面で使う大きさの2倍で作る。
-金色は金継ぎの線だけに使う。
+金色は金継ぎの線と、灯のルーレットだけに使う。
 """
 import math
 import pathlib
@@ -381,6 +381,228 @@ def bowl():
     save("Bowl", atlas)
 
 
+def wheel():
+    """お金のルーレット。12枚の紙を継いだ輪と、革の針"""
+    s, n = 860, 12
+    c = s / 2
+    looks = {
+        "Income": [(226, 216, 186), (178, 194, 168), (232, 222, 196), (204, 190, 154)],
+        "Loss": [(196, 192, 182), (158, 152, 148), (206, 198, 186), (176, 128, 110)],
+        "Torch": [(236, 224, 190), (220, 178, 96), (230, 214, 176), (204, 160, 92)],
+    }
+    for name, colors in looks.items():
+        img = Image.new("RGBA", (s, s))
+        shade = Image.new("L", (s, s), 0)
+        ImageDraw.Draw(shade).ellipse((30, 40, s - 26, s - 14), fill=150)
+        drop = Image.new("RGBA", (s, s), (18, 10, 6, 0))
+        drop.putalpha(shade.filter(ImageFilter.GaussianBlur(14)))
+        img = Image.alpha_composite(img, drop)
+        rng = random.Random(len(name))
+        for i in range(n):      # 1枚ずつ手で切ったように、縁の長さと継ぎ目をずらす
+            a0, a1 = (i - .5) / n * 360 - 90, (i + .5) / n * 360 - 90
+            r = c - 34 + rng.uniform(-5, 5)
+            pts = [(c, c)] + [(c + r * math.cos(math.radians(a)), c + r * math.sin(math.radians(a))) for a in [a0 + (a1 - a0) * k / 14 + rng.uniform(-.25, .25) for k in range(15)]]
+            body = paper((s, s), colors[i % len(colors)], 300 + i, stain=.1)
+            img = Image.alpha_composite(img, lay(body, mask_of((s, s), pts), shadow=(2, 3, 4, 90), core=False))
+        d = ImageDraw.Draw(img)
+        for i in range(n):      # 縁の鋲。針がここを弾く
+            a = math.radians((i + .5) / n * 360 - 90)
+            x, y = c + (c - 46) * math.cos(a), c + (c - 46) * math.sin(a)
+            d.ellipse((x - 10, y - 8, x + 10, y + 12), fill=(40, 30, 24, 150))
+            d.ellipse((x - 9, y - 10, x + 9, y + 8), fill=(94, 84, 76, 255))
+            d.ellipse((x - 5, y - 8, x + 1, y - 2), fill=(170, 160, 148, 255))
+        hub = mask_of((s, s), [(c + (92 + rng.uniform(-2, 2)) * math.cos(k / 40 * 6.283), c + (92 + rng.uniform(-2, 2)) * math.sin(k / 40 * 6.283)) for k in range(40)])
+        img = Image.alpha_composite(img, lay(paper((s, s), (128, 78, 58), 320, stain=0), hub, shadow=(2, 4, 6, 130), core=False))
+        d = ImageDraw.Draw(img)
+        for k in range(26):     # 革の縫い目
+            a = k / 26 * 6.283
+            d.line([(c + 76 * math.cos(a), c + 76 * math.sin(a)), (c + 76 * math.cos(a + .13), c + 76 * math.sin(a + .13))], fill=(216, 190, 150, 255), width=4)
+        # 羅針盤の星
+        for k in range(8):
+            a, big = k / 8 * 6.283, 56 if k % 2 == 0 else 30
+            tip = (c + big * math.cos(a), c + big * math.sin(a))
+            for side, tone in ((.3, (232, 214, 178, 255)), (-.3, (176, 146, 108, 255))):
+                d.polygon([(c, c), tip, (c + 16 * math.cos(a + side * 1.3), c + 16 * math.sin(a + side * 1.3))], fill=tone)
+        save("Wheel" + name, img)
+    w, h = 92, 184
+    body = paper((w, h), (112, 46, 36), 330, stain=0)
+    m = mask_of((w, h), [(18, 20), (46, 8), (74, 20), (78, 60), (46, 170), (14, 60)])
+    img = lay(body, m, shadow=(3, 6, 5, 140), core=False)
+    d = ImageDraw.Draw(img)
+    d.ellipse((34, 26, 58, 50), fill=(74, 66, 60, 255))
+    d.ellipse((38, 29, 48, 38), fill=(172, 164, 152, 255))
+    save("Needle", img)
+
+
+def sheet():
+    """手帳から破った1枚。投資や売却の切符を挟む"""
+    w, h = 1020, 1120
+    body = paper((w, h), (232, 221, 196), 400, stain=.5)
+    d = ImageDraw.Draw(body)
+    for y in range(230, h, 62):
+        d.line([(0, y), (w, y + 3)], fill=(190, 192, 184), width=2)
+    m = mask_of((w, h), outline([(26, 34), (w - 34, 22), (w - 46, h - 40), (34, h - 28)], (0, 2, 6, 5), 401))
+    md = ImageDraw.Draw(m)
+    for y in range(90, h - 80, 88):
+        md.ellipse((46, y, 68, y + 22), fill=0)
+    save("Sheet", lay(body, m, shadow=(8, 14, 14, 150)))
+
+
+def tickets():
+    """切符と、もぎ取られる半券。3色"""
+    h = 124
+    for i, color in enumerate(((216, 190, 170), (190, 202, 190), (214, 204, 170))):
+        for name, w in (("Ticket", 772), ("TicketStub", 136)):
+            body = paper((w, h), color, 410 + i, stain=.2)
+            d = ImageDraw.Draw(body)
+            line = tuple(int(c * .62) for c in color)
+            left = name == "Ticket"
+            d.rectangle((24 if left else 10, 18, w - 12 if left else w - 26, h - 24), outline=line, width=3)
+            if left:            # 紙幣のような細かい波
+                for k in range(9):
+                    pts = [(x, h / 2 + 30 * math.sin(x / 46 + k * .35) * math.sin(x / 210)) for x in range(34, w - 20, 6)]
+                    d.line(pts, fill=tuple(int(c * .91) for c in color), width=2)
+            m = mask_of((w, h), [(12, 8), (w - (0 if left else 14), 8), (w - (0 if left else 14), h - 14), (12 if left else 0, h - 14)] if left else [(0, 8), (w - 14, 8), (w - 14, h - 14), (0, h - 14)])
+            md = ImageDraw.Draw(m)
+            x = w if left else 0
+            for y in range(10, h, 14):      # ミシン目
+                md.ellipse((x - 5, y - 4, x + 5, y + 4), fill=0)
+            for y in range(24, h - 20, 20):
+                x = 12 if left else w - 14
+                md.ellipse((x - 6, y - 6, x + 6, y + 6), fill=0)
+            save(f"{name}{i}", lay(body, m, shadow=(3, 5, 5, 120), core=False))
+
+
+def postcards():
+    """絵葉書。上に刷りのずれた風景、下に書く所"""
+    w, h = 320, 436
+    skies = [((206, 190, 160), (150, 120, 92)), ((168, 188, 190), (84, 116, 128)), ((218, 178, 150), (142, 84, 70)), ((190, 198, 170), (96, 116, 92))]
+    for i, (sky, land) in enumerate(skies):
+        rng = random.Random(430 + i)
+        art = paper((w, h), sky, 430 + i, stain=0)
+        d = ImageDraw.Draw(art)
+        top, low = 34, 232
+        d.ellipse((190 - i * 30, 58, 244 - i * 30, 112), fill=tuple(min(255, c + 34) for c in sky))
+        for layer in range(3):
+            tone = tuple(int(s + (l - s) * (layer + 1) / 3) for s, l in zip(sky, land))
+            base = 138 + layer * 28
+            if i == 1:          # 海と帆
+                pts = [(x, base + 4 * math.sin(x / 13 + layer * 2)) for x in range(0, w + 1, 8)]
+            elif i == 2:        # 町並み
+                pts, x = [], 0
+                while x < w:
+                    step, y = rng.randrange(22, 46), base - rng.randrange(6, 50) + 16
+                    pts += [(x, y), (x + step / 2, y - rng.choice((0, 16, 26))), (x + step, y)]
+                    x += step
+            else:               # 山なみ／丘
+                pts = [(x, base - (46 if i == 0 else 18) * abs(math.sin(x / (44 + layer * 12) + layer * 1.7 + i)) + rng.uniform(-3, 3)) for x in range(0, w + 1, 10)]
+            d.polygon(pts + [(w, h), (0, h)], fill=tone)
+        dark = tuple(int(c * .55) for c in land)
+        if i == 1:
+            d.polygon([(120, 178), (206, 178), (190, 200), (134, 200)], fill=dark)
+            d.polygon([(164, 88), (164, 170), (214, 170)], fill=(236, 226, 204))
+            d.polygon([(158, 100), (158, 170), (124, 170)], fill=(222, 208, 180))
+        elif i == 3:
+            for x in range(70, 260, 34):        # 列柱
+                d.rectangle((x, 126, x + 13, 206), fill=(226, 216, 190))
+            d.polygon([(58, 126), (162, 84), (266, 126)], fill=(214, 202, 172))
+        body = paper((w, h), (236, 227, 206), 440 + i, stain=.3)
+        window = mask_of((w, h), [(30, top), (w - 36, top), (w - 36, low), (30, low)])
+        body.paste(Image.blend(art, paper((w, h), sky, 1, stain=0), .12), (0, 0), window)
+        d = ImageDraw.Draw(body)
+        d.line([(34, 296), (w - 40, 296)], fill=(170, 150, 120), width=2)
+        m = mask_of((w, h), outline([(14, 14), (w - 20, 14), (w - 20, h - 22), (14, h - 22)], (0, 0, 0, 0), 445))
+        save(f"Postcard{i}", lay(body, m, shadow=(5, 9, 8, 140), core=False))
+
+
+def longtag():
+    """メニューの荷札"""
+    w, h = 840, 140
+    body = paper((w, h), (204, 172, 124), 450, stain=.4)
+    d = ImageDraw.Draw(body)
+    d.line([(116, h - 34), (w - 40, h - 32)], fill=(128, 60, 48), width=3)
+    m = mask_of((w, h), outline([(16, 46), (58, 10), (w - 20, 12), (w - 18, h - 22), (58, h - 20), (16, h - 54)], (0, 0, 1.4, 0, 0, 0), 451))
+    ImageDraw.Draw(m).ellipse((46, 54, 68, 76), fill=0)
+    img = lay(body, m)
+    ImageDraw.Draw(img).ellipse((37, 45, 77, 85), outline=(122, 50, 40, 255), width=8)
+    save("TagLong", img)
+
+
+def spread():
+    """手帳の見開き"""
+    w, h = 1960, 1120
+    img = Image.new("RGBA", (w, h))
+    cover = paper((w, h), (96, 58, 44), 460, stain=0)
+    img = Image.alpha_composite(img, lay(cover, mask_of((w, h), [(26, 26), (w - 36, 22), (w - 32, h - 34), (30, h - 30)]), shadow=(8, 16, 16, 170), core=False))
+    for side in (0, 1):
+        for k in range(3):      # 重なった紙の小口
+            o = 20 - k * 7
+            x0, x1 = (48 - o // 3, w // 2) if side == 0 else (w // 2, w - 54 + o // 3)
+            body = paper((w, h), (236 - k, 226 - k, 204), 462 + side * 3 + k, stain=.35)
+            if k == 2:
+                d = ImageDraw.Draw(body)
+                for y in range(150, h, 62):
+                    d.line([(0, y), (w, y + 2)], fill=(196, 198, 188), width=2)
+                # 綴じ目へ沈む影
+                grad = Image.new("L", (w, h), 0)
+                gd = ImageDraw.Draw(grad)
+                for x in range(150):
+                    gd.line([(w // 2 + (x if side else -x), 0), (w // 2 + (x if side else -x), h)], fill=int(120 * (1 - x / 150) ** 2))
+                body.paste((84, 60, 40), (0, 0), grad)
+            m = mask_of((w, h), [(x0, 46 + o // 2), (x1, 40 + o // 2), (x1, h - 60 + o // 2), (x0, h - 54 + o // 2)])
+            img = Image.alpha_composite(img, lay(body, m, shadow=(0, 2, 3, 90), core=False))
+    d = ImageDraw.Draw(img)
+    for y in range(110, h - 110, 120):      # 綴じ糸
+        d.line([(w // 2, y), (w // 2, y + 60)], fill=(206, 190, 158, 255), width=4)
+    save("Spread", img)
+    # 色鉛筆で塗った棒。白で作り、使うときに色を付ける
+    w, h = 800, 44
+    m = Image.new("L", (w, h), 0)
+    d = ImageDraw.Draw(m)
+    rng = random.Random(470)
+    last = (4, h - 10)
+    for x in range(6, w - 6, 5):
+        p = (x + rng.uniform(0, 9), (8 if (x // 5) % 2 else h - 10) + rng.uniform(-4, 4))
+        d.line([last, p], fill=235, width=5)
+        last = p
+    save("Stroke", ink(worn(m.filter(ImageFilter.GaussianBlur(.8)), 471, .86)))
+
+
+def cover():
+    """めくられる紙。画面いっぱいに出る"""
+    w, h = 1280, 720
+    body = paper((w, h), (226, 215, 190), 480, stain=.8)
+    shade = Image.new("L", (w, h), 0)
+    d = ImageDraw.Draw(shade)
+    for x in range(260):
+        d.line([(x, 0), (x, h)], fill=int(130 * (1 - x / 260) ** 2))
+        d.line([(w - 1 - x // 3, 0), (w - 1 - x // 3, h)], fill=int(70 * (1 - x / 260)))
+    body.paste((96, 66, 40), (0, 0), shade)
+    save("Cover", body.convert("RGBA"))
+
+
+def title():
+    """題の紙。2つに破れたのを、金で継いである"""
+    w, h = 1320, 520
+    img = Image.new("RGBA", (w, h))
+    seam = ragged((772, 20), (610, h - 24), random.Random(491), 13, 12) + [(610, h - 24)]
+    body = paper((w, h), (234, 223, 198), 490, stain=.8)
+    d = ImageDraw.Draw(body)
+    for k in range(9):          # 経緯線
+        d.arc((-300, -900 + k * 130, w + 300, 260 + k * 130), 20, 160, fill=(210, 196, 166), width=2)
+        d.line([(60 + k * 160, 0), (20 + k * 166, h)], fill=(210, 196, 166), width=2)
+    sheet_pts = outline([(30, 40), (w - 60, 22), (w - 34, h - 50), (46, h - 30)], (3, 4, 6, 4), 492)
+    img = lay(body, mask_of((w, h), sheet_pts), shadow=(8, 14, 12, 150))
+    line = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(line).line(seam, fill=255, width=7, joint="curve")
+    ImageDraw.Draw(line).line(seam[12:20] + [(seam[20][0] + 70, seam[20][1] + 34), (seam[20][0] + 150, seam[20][1] + 20)], fill=255, width=5)
+    line = ImageChops.multiply(line.filter(ImageFilter.GaussianBlur(1)), img.getchannel("A").point(lambda v: 255 if v > 250 else 0))
+    img.paste((118, 78, 22, 255), (2, 3), line)
+    img.paste((222, 172, 74, 255), (0, 0), line)
+    img.paste((255, 234, 168, 255), (0, 0), ImageChops.multiply(line, noise((w, h), 18, 493).point(lambda v: 255 if v > 160 else 0)))
+    save("TitlePaper", img)
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     scraps()
@@ -391,3 +613,11 @@ if __name__ == "__main__":
     stamp()
     marks()
     bowl()
+    wheel()
+    sheet()
+    tickets()
+    postcards()
+    longtag()
+    spread()
+    cover()
+    title()

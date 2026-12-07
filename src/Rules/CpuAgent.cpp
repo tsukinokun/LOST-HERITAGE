@@ -184,6 +184,7 @@ namespace LostHeritage {
                     return BuyProject{static_cast<u32>(project)};
                 return EndInvest{};
             }
+            case Phase::AwaitRoulette: return StopRoulette{};
             case Phase::AwaitSell: {
                 // 1件で負債を返せる中で最も小さい物。無ければ、最も大きい物から手放す
                 const auto owned = match.OwnedProjects(state.currentPlayer);

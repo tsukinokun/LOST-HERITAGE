@@ -7,6 +7,7 @@
 //----------------------------------------------------------------------------
 #pragma once
 #include "Rules/GameData.hpp"
+#include "Rules/Spin.hpp"
 
 #include <Tsukino/Core/Math/Random.hpp>
 #include <Tsukino/Core/State/StateMachine.hpp>
@@ -27,6 +28,7 @@ namespace LostHeritage {
         Arrival,           // 灯に着いた
         AwaitInvest,       // 【待ち】修復に投資する
         SpaceEffect,       // マスの効果
+        AwaitRoulette,     // 【待ち】お金のルーレットを止める
         ShadowTurn,        // 忘却の影のいたずら
         AwaitSell,         // 【待ち】負債を返すために事業を手放す
         TurnEnd,           // 手番の終わり
@@ -36,7 +38,13 @@ namespace LostHeritage {
     };
 
     //! サイコロを振る操作です。
-    struct RollDice {};
+    struct RollDice {
+        std::vector<i32> stops;    // サイコロごとの、押したコマ数（足りない分は 0）
+    };
+    //! ルーレットを止める操作です。
+    struct StopRoulette {
+        i32 stop = 0;    // 押したコマ数
+    };
     //! 隣のマスへ1歩進む操作です（直前のマスを指すと、1歩戻る）。
     struct StepTo {
         u32 node;    // 行き先のマス
@@ -64,7 +72,7 @@ namespace LostHeritage {
     };
 
     //! プレイヤーの操作です。
-    using Command = std::variant<RollDice, StepTo, StepBack, ConfirmMove, BuyProject, EndInvest, UseCard, SellProject>;
+    using Command = std::variant<RollDice, StepTo, StepBack, ConfirmMove, BuyProject, EndInvest, UseCard, SellProject, StopRoulette>;
 
     //! 起きたことの種類です。
     enum class EventType {
@@ -99,6 +107,13 @@ namespace LostHeritage {
         u32       node   = 0;    // マスの番号
         u32       index  = 0;    // 種類ごとの番号
         i64       amount = 0;    // 種類ごとの量
+    };
+
+    //! ルーレットの種類です。
+    enum class RouletteKind {
+        Income,    // 収入
+        Loss,      // 損失
+        Torch,     // 灯の援助金
     };
 
     //! CPU の性格です。
@@ -138,6 +153,8 @@ namespace LostHeritage {
         i32                           diceCount     = 1;           // この手番で振るサイコロの数
         i32                           fixedDice     = 0;           // カードで選んだ出目（0 なら選んでいない）
         i32                           discount      = 0;           // この手番の修復の割引（百分率）
+        std::vector<i32>              diceFaces;                   // サイコロごとの出目（見せるためだけに使う）
+        RouletteKind                  roulette      = RouletteKind::Income;    // 回しているルーレット
         std::vector<u32>              path;                        // この手番で通ったマス（先頭は出発したマス）
 
         //! 残りの歩数を返します。
@@ -198,6 +215,18 @@ namespace LostHeritage {
         //! 手番のプレイヤーがいる遺産の番号を返します。
         //! @return 遺産の番号（遺産にいなければ -1）
         [[nodiscard]] i32 CurrentHeritage() const { return m_data->board.Node(Current().node).heritage; }
+
+        //! 手番のプレイヤーがこれから振るサイコロを返します。
+        //! @return サイコロの並び（出目をカードで選んでいれば空）
+        [[nodiscard]] std::vector<Spin> DiceSpins() const;
+
+        //! 今回しているルーレットを返します。
+        //! @return ルーレット
+        [[nodiscard]] Spin RouletteSpin() const;
+
+        //! 今回しているルーレットの、面ごとの金額を返します。
+        //! @return 所持金の増減（万）
+        [[nodiscard]] std::vector<i64> RouletteAmounts() const;
 
         //! 総資産（所持金＋投資額）を返します。
         //! @param  [in] player プレイヤーの番号
@@ -269,6 +298,7 @@ namespace LostHeritage {
         std::string Handle(const EndInvest& command);
         std::string Handle(const UseCard& command);
         std::string Handle(const SellProject& command);
+        std::string Handle(const StopRoulette& command);
 
         //! 次の段階を予約します。
         //! @param  [in] phase 段階
@@ -285,6 +315,22 @@ namespace LostHeritage {
         //! @param  [in] amount 金額（万）
         //! @return 倍率を掛けた金額
         [[nodiscard]] i64 Scale(i64 amount) const { return amount * m_data->rules.EconomyPercent(m_state.totalYears) / 100; }
+
+        //! サイコロを乱数から作ります。
+        //! @param  [in,out] random 乱数
+        //! @return サイコロの並び
+        [[nodiscard]] std::vector<Spin> MakeDice(Tsukino::Core::Math::Random& random) const;
+
+        //! ルーレットの面ごとの百分率を返します。
+        //! @return 百分率の並び
+        [[nodiscard]] const std::vector<i64>& RoulettePercents() const;
+
+        //! ルーレットを回します。
+        //! @param  [in] kind 種類
+        void StartRoulette(RouletteKind kind) {
+            m_state.roulette = kind;
+            Go(Phase::AwaitRoulette);
+        }
 
         //! 灯を別の遺産へ移します。
         void MoveTorch();

@@ -15,33 +15,40 @@
 // 名前空間 : LostHeritage
 namespace LostHeritage {
 
-    //! 選ぶ画面の1行です。
+    //! 選ぶ画面の1つの項目です。
     struct Choice {
         std::string           label;             // 見出し
         std::string           detail;            // 説明
         bool                  enabled = true;    // 選べるか
-        bool                  gold    = false;   // 説明を金色にするか
+        bool                  done    = false;   // もう済んでいるか（切符なら、半券が無く判子が押してある）
         std::function<void()> action;            // 選んだときの処理
     };
 
-    //! 項目を並べて選ばせる画面です。数字キーかクリックで選び、いちばん下のボタンは Space・Enter でも選べます。
+    //! 選ぶ画面の見た目です。
+    enum class PanelLook {
+        Tickets,      // 手帳の1枚に挟んだ切符
+        Postcards,    // 扇に広げた絵葉書
+        Tags,         // 紐に下げた荷札
+    };
+
+    //! 項目を並べて選ばせる画面です。数字キーかクリックで選び、終わりの荷札は Space・Enter でも選べます。
     class ChoicePanel {
     public:
         //! 画面を出します。前の画面は消えます。
-        //! @param  [in,out] scene    シーン
-        //! @param  [in]     position 左上の位置
-        //! @param  [in]     title    題
-        //! @param  [in]     value    題の下の金色の文
-        //! @param  [in]     note     説明
-        //! @param  [in]     choices  選べる物
-        //! @param  [in]     last     いちばん下のボタン
-        void Show(Tsukino::ECS::Scene&  scene,
-                  const hlslpp::float2& position,
-                  const std::string&    title,
-                  const std::string&    value,
-                  const std::string&    note,
-                  std::vector<Choice>   choices,
-                  Choice                last);
+        //! @param  [in,out] scene   シーン
+        //! @param  [in]     look    見た目
+        //! @param  [in]     title   題
+        //! @param  [in]     value   題に添える短い文
+        //! @param  [in]     note    説明
+        //! @param  [in]     choices 選べる物
+        //! @param  [in]     last    終わりの荷札（見出しが空なら、札は出さずにキーだけ受け取る）
+        void Show(Tsukino::ECS::Scene& scene,
+                  PanelLook            look,
+                  const std::string&   title,
+                  const std::string&   value,
+                  const std::string&   note,
+                  std::vector<Choice>  choices,
+                  Choice               last);
 
         //! 画面を消します。
         //! @param  [in,out] scene シーン
@@ -52,14 +59,43 @@ namespace LostHeritage {
         //! @return 何か選ばれたら true。
         bool Update(Tsukino::ECS::Scene& scene);
 
+        //! 紙や札を動かします。
+        //! @param  [in,out] scene     シーン
+        //! @param  [in]     deltaTime 経過時間（秒）
+        void Animate(Tsukino::ECS::Scene& scene, float deltaTime);
+
         //! 画面が出ているかを返します。
         //! @return 出ていれば true。
-        [[nodiscard]] bool IsOpen() const noexcept { return !m_parts.empty(); }
+        [[nodiscard]] bool IsOpen() const noexcept { return !m_items.empty(); }
 
     private:
-        std::vector<Tsukino::ECS::Entity> m_parts;      // 部品
-        std::vector<Tsukino::ECS::Entity> m_buttons;    // ボタン（最後は、いちばん下のボタン）
-        std::vector<Choice>               m_choices;    // ボタンごとの中身
+        using Entity = Tsukino::ECS::Entity;
+
+        //! 並んだ物1つです。最後は、終わりの荷札です。
+        struct Item {
+            Choice choice;                // 中身
+            Entity body  = entt::null;    // 本体（無ければ null）
+            Entity stub  = entt::null;    // 半券（無ければ null）
+            float  tilt  = 0.0f;          // 傾き
+            float  hover = 0.0f;          // 触れられている度合い
+            float  torn  = -1.0f;         // 選ばれてからの時間（選ばれていなければ負）
+        };
+
+        //! 手帳の1枚と切符を置きます。
+        void LayTickets(Tsukino::ECS::Scene& scene, const std::string& title, const std::string& value, const std::string& note);
+
+        //! 絵葉書を置きます。
+        void LayPostcards(Tsukino::ECS::Scene& scene, const std::string& title, const std::string& note);
+
+        //! 荷札を置きます。
+        void LayTags(Tsukino::ECS::Scene& scene, const std::string& title, const std::string& value);
+
+        std::vector<Entity> m_parts;                        // 部品
+        std::vector<Item>   m_items;                        // 並んだ物
+        Entity              m_base = entt::null;            // 題の紙
+        PanelLook           m_look = PanelLook::Tickets;    // 見た目
+        std::string         m_title;                        // 題（同じ画面の作り直しかを見分ける）
+        float               m_time = 0.0f;                  // 出てからの時間
     };
 
 }    // namespace LostHeritage

@@ -6,6 +6,7 @@
 
 #include "App/BoardScene.hpp"
 #include "App/Landmarks.hpp"
+#include "App/Paper.hpp"
 #include "App/SaveFile.hpp"
 #include "App/Style.hpp"
 #include "Rules/SaveData.hpp"
@@ -13,6 +14,7 @@
 #include <Tsukino/Audio/AudioManager.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/CameraComponent.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/DirectionalLightComponent.hpp>
+#include <Tsukino/BuiltIn/ECS/Component/FontComponent.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/SkyAtmosphereComponent.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/SurfaceGradeComponent.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/TransformComponent.hpp>
@@ -39,10 +41,6 @@ namespace LostHeritage {
     using Tsukino::GraphicsCommon::MaterialData;
     using Tsukino::GraphicsCommon::MeshBuilder;
 
-    namespace {
-        const hlslpp::float2 kMenuPosition(752, 150);    // メニューの位置
-    }    // namespace
-
     //----------------------------------------------------------------------------
     //! シーンを作ります。
     //----------------------------------------------------------------------------
@@ -52,6 +50,7 @@ namespace LostHeritage {
         m_scene.AddSystem(std::make_shared<SkyAtmosphereSystem>(), 5);
         AddUICamera(m_scene, hlslpp::float2(1280, 720));
         auto& registry = m_scene.GetRegistry();
+        m_turn.Reveal(m_scene);
 
         const Entity light = AddDirectionalLight(m_scene, hlslpp::float3(0.5f, -1.0f, 0.4f), 6.0f);
         auto&        sun   = registry.GetComponent<DirectionalLightComponent>(light);
@@ -107,11 +106,13 @@ namespace LostHeritage {
             registry.AddComponent<SurfaceGradeVolumeComponent>(m_lights.back());
         }
 
-        CreateUIPanel(m_scene, hlslpp::float2(0, 0), hlslpp::float2(1280, 720), FromSrgb8(14, 14, 18, 0.35f), entt::null, 0);
-        CreateUIText(m_scene, "LOST HERITAGE", hlslpp::float2(76, 220), kPaper, entt::null, 2, hlslpp::float2(0, 0), 2.2f);
-        CreateUIPanel(m_scene, hlslpp::float2(80, 322), hlslpp::float2(560, 1), kGold, entt::null, 2);
-        CreateUIText(m_scene, "忘れられた世界に、もう一度、色を。", hlslpp::float2(80, 338), kPaper, entt::null, 2, hlslpp::float2(0, 0), 0.7f);
-        CreateUIText(m_scene, "地図：Natural Earth", hlslpp::float2(80, 684), kDim, entt::null, 2, hlslpp::float2(0, 0), 0.4f);
+        m_paper = Paper::Picture(m_scene, "TitlePaper", hlslpp::float2(386, 310), hlslpp::float2(660, 260), 2);
+        Paper::Write(m_scene, "LOST HERITAGE", hlslpp::float2(0, -18), kPen, 2.0f, 3, m_paper, true, Paper::Align::Center, 580.0f);
+        Paper::Write(m_scene, "忘れられた世界に、もう一度、色を。", hlslpp::float2(0, 58), kPencil, 0.72f, 3, m_paper, false, Paper::Align::Center);
+        m_tape = Paper::Picture(m_scene, "Tape1", hlslpp::float2(110, 208), hlslpp::float2(150, 30), 4);
+        Paper::Pose(m_scene, m_tape, hlslpp::float2(0, 0), -0.5f);
+        const Entity credit = Paper::Write(m_scene, "地図：Natural Earth", hlslpp::float2(40, 694), kPaper, 0.4f, 2, entt::null);
+        registry.GetComponent<FontComponent>(credit).outlineWidth = 1.0f;
         ShowMenu();
     }
 
@@ -127,7 +128,7 @@ namespace LostHeritage {
             };
         };
         std::vector<Choice> choices;
-        choices.push_back({"つづきから", m_saveNote.empty() ? "旅の記録はありません" : m_saveNote, !m_saveNote.empty(), !m_saveNote.empty(), [this] { m_next = Next::Continue; }});
+        choices.push_back({"つづきから", m_saveNote.empty() ? "旅の記録はありません" : m_saveNote, !m_saveNote.empty(), false, [this] { m_next = Next::Continue; }});
         choices.push_back({"旅をする人　" + std::to_string(m_humans) + "人",
                            m_humans == 0 ? "CPU の旅を眺める" : (m_humans == 4 ? "4人で交代して遊ぶ" : "残りは CPU（合わせて4人）"),
                            true,
@@ -142,7 +143,7 @@ namespace LostHeritage {
                                SaveFile::WriteVolume(m_volume);
                            })});
         choices.push_back({"終わる", "", true, false, [this] { GetEngineContext(m_scene).window->RequestClose(); }});
-        m_menu.Show(m_scene, kMenuPosition, "旅のしたく", "", "数字キーかクリックで選びます", std::move(choices), {"新しい旅に出る", "", true, false, [this] {
+        m_menu.Show(m_scene, PanelLook::Tags, "旅のしたく", "", "", std::move(choices), {"新しい旅に出る", "", true, false, [this] {
                         if(m_saveNote.empty())
                             m_next = Next::NewMatch;
                         else
@@ -156,7 +157,7 @@ namespace LostHeritage {
     void TitleScene::ShowConfirm() {
         std::vector<Choice> choices;
         choices.push_back({"新しい旅に出る", "前の旅の記録は消えます", true, false, [this] { m_next = Next::NewMatch; }});
-        m_menu.Show(m_scene, kMenuPosition, "前の旅の記録があります", m_saveNote, "", std::move(choices), {"やめる", "", true, false, [this] { ShowMenu(); }});
+        m_menu.Show(m_scene, PanelLook::Tags, "前の旅の記録があります", m_saveNote, "", std::move(choices), {"やめる", "", true, false, [this] { ShowMenu(); }});
     }
 
     //----------------------------------------------------------------------------
@@ -165,7 +166,11 @@ namespace LostHeritage {
     void TitleScene::OnUpdate(EngineAPI& api, float deltaTime) {
         m_time += deltaTime;
         auto& registry = m_scene.GetRegistry();
-        m_menu.Update(m_scene);
+        if(m_next == Next::None)
+            m_menu.Update(m_scene);
+        m_menu.Animate(m_scene, deltaTime);
+        if(m_paper != entt::null)
+            Paper::Pose(m_scene, m_paper, hlslpp::float2(0, 0), -0.035f + std::sin(m_time * 0.7f) * 0.004f);
         m_sound.Update(m_scene, 0.15f, deltaTime);
 
         // 世界の上をゆっくり行き来する
@@ -184,8 +189,11 @@ namespace LostHeritage {
             volume.strength = p;
         }
 
-        if(m_next != Next::None) {
+        if(m_next != Next::None && !m_turn.IsCovering()) {
+            m_turn.Cover();
             m_sound.Play(m_scene, Se::Select);
+        }
+        if(m_turn.Update(m_scene, deltaTime)) {
             MatchOptions options;
             options.humans   = m_humans;
             options.years    = m_years;

@@ -54,7 +54,13 @@ namespace {
         state.players[state.currentPlayer].node  = previous;
         Match match(RealData(), state);
         CHECK(match.Submit(StepTo{node}).accepted);
-        return match.Submit(ConfirmMove{});
+        CommandResult result = match.Submit(ConfirmMove{});
+        if(match.State().phase == Phase::AwaitRoulette) {
+            const CommandResult stopped = match.Submit(StopRoulette{});
+            CHECK(stopped.accepted);
+            result.events.insert(result.events.end(), stopped.events.begin(), stopped.events.end());
+        }
+        return result;
     }
 
     u32 FindSpace(SpaceType type) {
@@ -223,6 +229,8 @@ TEST(InvalidCommandsChangeNothing) {
     rejected(EndInvest{});
     rejected(UseCard{0});
     rejected(SellProject{0, 0});
+    rejected(StopRoulette{});
+    rejected(RollDice{{-1}});
 
     CHECK(match.Submit(RollDice{}).accepted);
     rejected(RollDice{});
@@ -242,9 +250,50 @@ TEST(SpacesChangeCash) {
         CHECK(HasEvent(result, EventType::CashChanged) == (type != SpaceType::Card));
         for(const GameEvent& event : result.events) {
             if(event.type == EventType::CashChanged)
-                CHECK((event.amount > 0) == (type == SpaceType::Income));
+                CHECK(type == SpaceType::Income ? event.amount > 0 : event.amount <= 0);
         }
         CHECK(HasEvent(result, EventType::TurnStarted));    // 次の人の手番まで進む
+    }
+}
+
+TEST(TheMomentOfStoppingDecidesTheResult) {
+    // 押すコマをずらすと、すべての目が1回ずつ出る。先に見せた面とも一致する
+    std::vector<int> counts(6, 0);
+    for(Tsukino::u64 seed = 0; seed < 600; ++seed) {
+        const Match start(RealData(), kTwoPlayers, 3, seed);
+        const auto  spins = start.DiceSpins();
+        CHECK(spins.size() == 1);
+        std::vector<bool> seen(6, false);
+        for(i32 stop = 0; stop < 6; ++stop) {
+            Match match = start;
+            CHECK(match.Submit(RollDice{{stop}}).accepted);
+            CHECK(match.State().dice == spins[0].Result(stop) + 1 && match.State().diceFaces == std::vector<i32>{match.State().dice});
+            seen[static_cast<std::size_t>(match.State().dice - 1)] = true;
+            if(stop == 3)
+                ++counts[static_cast<std::size_t>(match.State().dice - 1)];
+        }
+        CHECK(std::all_of(seen.begin(), seen.end(), [](bool b) { return b; }));
+    }
+    for(const int count : counts) CHECK(count > 60 && count < 140);
+    CHECK((Spin{6, 5, 4}.Result(2147483647) < 6));    // 大きなコマ数でも、あふれない
+}
+
+TEST(RoulettesPayTheSameOnAverage) {
+    const RuleSettings& rules = RealData().rules;
+    for(const auto* faces : {&rules.rouletteIncome, &rules.rouletteLoss, &rules.rouletteTorch}) {
+        i64 sum = 0;
+        for(const i64 percent : *faces) sum += percent;
+        CHECK(sum == 100 * static_cast<i64>(faces->size()));
+    }
+    MatchState state = Match(RealData(), kTwoPlayers, 3, 1).State();
+    state.phase      = Phase::AwaitRoulette;
+    state.roulette   = RouletteKind::Income;
+    const Match start(RealData(), state);
+    for(i32 stop = 0; stop < 24; ++stop) {
+        Match     match = start;
+        const i64 cash  = match.Current().cash;
+        CHECK(match.Submit(StopRoulette{stop}).accepted);
+        CHECK(match.State().players[0].cash - cash == start.RouletteAmounts()[static_cast<std::size_t>(start.RouletteSpin().Result(stop))]);
     }
 }
 
@@ -261,7 +310,8 @@ TEST(TorchGivesRewardAndMoves) {
             next = event.node;
     }
     const RuleSettings& rules = RealData().rules;
-    CHECK(reward == (rules.torchReward + rules.torchRewardPerYear) * rules.EconomyPercent(3) / 100);
+    const i64           base  = (rules.torchReward + rules.torchRewardPerYear) * rules.EconomyPercent(3) / 100;
+    CHECK(std::any_of(rules.rouletteTorch.begin(), rules.rouletteTorch.end(), [&](i64 percent) { return reward == base * percent / 100; }));
     CHECK(next != state.torchNode);
 }
 

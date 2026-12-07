@@ -11,7 +11,7 @@
 | 競争と協力 | **資産は個人の物、修復度は世界の物**。ライバルの投資でも世界は美しくなる |
 | 目的地 | 「灯」。ともった遺産へ一番乗りすると援助金。ちょうどの出目で止まる必要がある |
 | 妨害役 | 「忘却の影」。誰かが灯に着いたとき最も遠い人に憑き、資金を奪い、修復を少しずつ風化させる |
-| UI | 墨色の半透明パネル、細い金線、余白多め。金色は「灯と修復」だけに使う |
+| UI | 旅の手帳。紙・切符・絵葉書・荷札・判子の絵に手書きの文字を載せ、1つずつ違う動きをさせる。金色は「灯と修復」だけに使う |
 | 音 | 環境音とピアノ独奏から始まり、修復が進むと楽器が増える |
 | 文章 | 短く静かな語り口。年末決算だけは少し賑やかにして緩急を作る |
 
@@ -27,6 +27,7 @@
 - 遺産ごとに修復事業が3〜5件あり、早い者勝ちで買う。買うと年末に `費用×収益率` が入る
 - 1人で全事業を持つと「単独復興」で収益2倍。修復度＝購入済み費用÷総費用
 - マス：収入／損失／カード／遺産
+- **まわして止める**：サイコロとルーレット（収入・損失・灯の援助金）は、押した瞬間のコマ数で結果が決まる。始まりの面と滑る量は乱数なので、狙い撃ちはできない（`src/Rules/Spin.hpp`）
 - **カード**：カードのマスで引き、5枚まで持てる。サイコロの前に、1つの番で1枚まで使える
 - **忘却の影**：灯に着いた人が出ると、その灯から最も遠い人に憑く。憑かれた人の番の終わりに、資金を奪う・いちばん小さな事業を風化させる（持ち主のいない状態に戻す）・見つめるだけ、のどれかが起きる。人のいるマスを通るか止まると、その人に移る
 - **強制売却**：番の終わりに所持金がマイナスなら、0 以上になるまで事業を半額で手放す。手放した分だけ修復度も下がる。手放す物が無ければマイナスのまま続く
@@ -49,9 +50,9 @@
 - 同じ種と同じ `Command` の列からは必ず同じ結果になる。金額は整数だけで計算する
 
 ```
-TurnStart → [AwaitAction] → [AwaitMove] → Landing ┬→ Arrival（灯に到着）┐
-   ↑         カード          1歩／戻る／確定        ├→ [AwaitInvest] ←──┘（遺産）
-   │         サイコロ                              └→ SpaceEffect（その他）
+TurnStart → [AwaitAction] → [AwaitMove] → Landing ┬→ Arrival → [AwaitRoulette] ┐
+   ↑         カード          1歩／戻る／確定        ├→ [AwaitInvest] ←─────────┘（遺産）
+   │         サイコロ                              └→ SpaceEffect → [AwaitRoulette]（収入・損失）
    └─ TurnEnd ← [AwaitSell] 負債があれば売る ← ShadowTurn 影のいたずら ← どれも最後はここへ
         └ 全員済み → MonthEnd ┬→ 12か月目なら YearSettlement → 最終年なら [MatchEnd]
                               └→ TurnStart
@@ -69,9 +70,11 @@ TurnStart → [AwaitAction] → [AwaitMove] → Landing ┬→ Arrival（灯に�
 - `Assets/World` は生成物。直すときは `Tools/make_world.py` を変えて、`python -I Tools/make_world.py <ne_110m_land.geojson>` で作り直す
   （Python と Pillow が要る。入力は Natural Earth の陸地データ 1:110m、パブリックドメイン）
 
+- **手帳の絵**：`Assets/UI` は生成物。直すときは `Tools/make_ui.py` を変えて、`python -I Tools/make_ui.py` で作り直す（Python と Pillow が要る）。置くときは `src/App/Paper` を使う
+
 ### 操作
 
-- Space サイコロ、隣のマスをクリックで移動、Backspace で1歩戻る、Enter で確定
+- Space を押している間サイコロを振り、離すと放る。もう一度押すと止まる（ルーレットも Space で止める）。隣のマスをクリックで移動、Backspace で1歩戻る、Enter で確定
 - Esc で一休み、F を押している間は早送り、結果発表で Tab を押している間は成績表をどけて世界を見渡す
 
 ### セーブ
@@ -92,4 +95,5 @@ TurnStart → [AwaitAction] → [AwaitMove] → Landing ┬→ Arrival（灯に�
 - `Cards.json`：カード。`effect` は dice / choose / warp / swap / cash / discount / banish / slow。`weight` が大きいほど引きやすい
 - `Events.json`：世界の出来事。`effect` は cash_all / cash_last / region_bonus / region_loss / torch_moves / card_all。文の `{region}` は地域の名前になる
 - `Rules.json`：調整値。金額の単位は万。`economy` は試合の年数ごとの倍率で、初期資金・マスの増減・賞金に掛かる（CPU 対戦での平均修復度の目安：3年 51%・5年 69%・10年 91%）
+- `Rules.json` の `rouletteIncome` / `rouletteLoss` / `rouletteTorch`：ルーレットの面ごとの割合（%）。平均を 100 にしておくと、ほかの調整値の金額がそのまま平均になる
 - 書き間違いは、起動時の画面と `Logs/LostHeritage.log` に、どの行かを添えて出る

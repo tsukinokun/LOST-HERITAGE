@@ -106,6 +106,9 @@ namespace LostHeritage {
                 make_nvp("shadowTaxWeight", r.shadowTaxWeight),
                 make_nvp("shadowWeatherWeight", r.shadowWeatherWeight),
                 make_nvp("shadowIdleWeight", r.shadowIdleWeight),
+                make_nvp("rouletteIncome", r.rouletteIncome),
+                make_nvp("rouletteLoss", r.rouletteLoss),
+                make_nvp("rouletteTorch", r.rouletteTorch),
                 make_nvp("economy", r.economy));
     }
 
@@ -209,6 +212,10 @@ namespace LostHeritage {
         if(rules.diceSides < 1 || rules.incomeMax < rules.incomeMin || rules.lossMax < rules.lossMin || rules.shadowTaxMax < rules.shadowTaxMin)
             return fail("Rules.json: diceSides must be 1 or more, and each max must not be below its min");
 
+        for(const auto* roulette : {&rules.rouletteIncome, &rules.rouletteLoss, &rules.rouletteTorch}) {
+            if(roulette->size() < 2)
+                return fail("Rules.json: each roulette needs two or more faces");
+        }
         if(rules.sellPercent < 1 || rules.sellPercent > 100)
             return fail("Rules.json: sellPercent must be between 1 and 100");
 

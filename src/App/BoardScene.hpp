@@ -5,7 +5,11 @@
 //----------------------------------------------------------------------------
 #pragma once
 #include "App/ChoicePanel.hpp"
+#include "App/DiceView.hpp"
 #include "App/Hud.hpp"
+#include "App/LedgerView.hpp"
+#include "App/PageTurn.hpp"
+#include "App/RouletteView.hpp"
 #include "App/Sound.hpp"
 #include "App/WorldMap.hpp"
 #include "Rules/CpuAgent.hpp"
@@ -87,10 +91,6 @@ namespace LostHeritage {
         //! @param  [in] count    粒の数
         void Sparkle(const hlslpp::float3& position, int count);
 
-        //! 世界全体の修復度を返します。
-        //! @return 修復度（0〜100）
-        [[nodiscard]] i32 WorldRestoration() const;
-
         //! 操作を試合に渡し、起きたことの演出を予約します。
         //! @param  [in] command 操作
         void Submit(const Command& command);
@@ -104,6 +104,16 @@ namespace LostHeritage {
 
         //! 人の操作を受け取ります。
         void HandleInput();
+
+        //! サイコロを手に取って振り始めます。
+        void StartDice();
+
+        //! 振っている・転がっているサイコロの操作を受け取ります。
+        void HandleDice();
+
+        //! 回っているルーレットを進め、止める操作を受け取ります。
+        //! @param  [in] deltaTime 経過時間（秒）
+        void HandleRoulette(float deltaTime);
 
         //! マウスの下にある、隣のマスを探します。
         //! @return マスの番号（無ければ -1）
@@ -134,30 +144,6 @@ namespace LostHeritage {
         //! 一休みの画面を出します。
         void ShowPausePanel();
 
-        //! 成績表の1行です。
-        struct LedgerRow {
-            Entity bar{};             // 棒
-            Entity text{};            // 金額
-            float  target = 0.0f;     // 棒の長さ
-            float  shown  = 0.0f;     // 今見せている棒の長さ
-        };
-
-        //! 成績表を出します。
-        //! @param  [in] title   題
-        //! @param  [in] players 上から並べるプレイヤーの番号
-        //! @param  [in] ranked  順位を付けるか
-        void OpenLedger(const std::string& title, const std::vector<u32>& players, bool ranked);
-
-        //! 成績表の1行を書き換えます。
-        //! @param  [in] row   何行目か
-        //! @param  [in] text  金額の文
-        //! @param  [in] ratio 棒の長さ（0〜1）
-        //! @param  [in] jump  棒をすぐ伸ばすか
-        void SetLedgerRow(std::size_t row, const std::string& text, float ratio, bool jump);
-
-        //! 成績表を消します。
-        void CloseLedger();
-
         //! 決算の演出を予約します。
         //! @param  [in]     events 起きたこと
         //! @param  [in,out] delay  演出を始める時間。演出の終わりまで進む
@@ -171,10 +157,6 @@ namespace LostHeritage {
         //! @param  [in] deltaTime 経過時間（秒）
         void Animate(float deltaTime);
 
-        //! 文字を書き換えます。
-        //! @param  [in] entity 文字のエンティティ
-        //! @param  [in] text   文字
-        void SetText(Entity entity, const std::string& text);
 
         //! 色を変えます。
         //! @param  [in] entity   エンティティ
@@ -226,15 +208,17 @@ namespace LostHeritage {
         float                       m_close = 0.0f;             // 1 で遺産に寄る
         i32                         m_lookNode = -1;            // カメラが見に行くマス（-1 なら手番のコマ）
         float                       m_time = 0.0f;              // 経過時間
-        float                       m_diceTime = -1.0f;         // サイコロが転がる残り時間（負なら転がっていない）
-        i64                         m_diceValue = 0;            // サイコロの出目
 
+        DiceView            m_dice;              // サイコロ
+        RouletteView        m_roulette;          // お金のルーレット
+        bool                m_rolling = false;   // 人がサイコロを振っている最中か
+        float               m_rattle  = 0.0f;    // 次に手の中で鳴る時刻
         Hud                 m_hud;               // 旅の手帳
         std::vector<Entity> m_labels;            // 遺産の名前
         ChoicePanel            m_panel;               // 選ぶ画面
         Sound                  m_sound;               // 音
-        std::vector<Entity>    m_ledger;              // 成績表の部品
-        std::vector<LedgerRow> m_ledgerRows;          // 成績表の行
+        LedgerView             m_ledger;              // 成績表
+        PageTurn               m_turn;                // 場面の切り替え
         bool                   m_paused  = false;     // 一休みしているか
         bool                   m_toTitle = false;     // タイトルへ戻るか
         float                  m_worldRatio = 0.0f;   // 見せている世界の修復度（0〜1）

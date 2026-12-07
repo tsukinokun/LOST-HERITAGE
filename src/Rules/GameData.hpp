@@ -111,6 +111,11 @@ namespace LostHeritage {
         i32 shadowWeatherWeight = 0;     // 影が事業を風化させる起きやすさ
         i32 shadowIdleWeight    = 0;     // 影が何もしない起きやすさ
 
+        // お金のルーレットの面。平均の金額（マスなら上限と下限の真ん中）に対する百分率で、平均が 100 になるように書く
+        std::vector<i64> rouletteIncome;    // 収入
+        std::vector<i64> rouletteLoss;      // 損失
+        std::vector<i64> rouletteTorch;     // 灯の援助金
+
         std::vector<EconomyScale> economy;    // 試合の長さごとの倍率（年数の小さい順。短い試合でも世界に色が戻るようにする）
 
         //! お金の動きに掛ける百分率を返します。

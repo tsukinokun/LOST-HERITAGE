@@ -10,6 +10,14 @@
 // 名前空間 : LostHeritage
 namespace LostHeritage {
 
+    namespace {
+        // 押してから止まるまでに滑るコマ数
+        constexpr i32 kDiceSlipMin     = 2;
+        constexpr i32 kDiceSlipMax     = 4;
+        constexpr i32 kRouletteSlipMin = 9;
+        constexpr i32 kRouletteSlipMax = 14;
+    }    // namespace
+
     //----------------------------------------------------------------------------
     //! 試合を始めます。
     //----------------------------------------------------------------------------
@@ -70,15 +78,7 @@ namespace LostHeritage {
                 m.Go(Phase::SpaceEffect);
         });
 
-        onEnter(Phase::Arrival, [](Match& m) {
-            const RuleSettings& rules  = m.m_data->rules;
-            const i64           reward = m.Scale(rules.torchReward + rules.torchRewardPerYear * (m.m_state.year - 1));
-            m.Player().cash += reward;
-            m.Emit({EventType::TorchReached, m.m_state.currentPlayer, m.m_state.torchNode, 0, reward});
-            m.AttachShadow();
-            m.MoveTorch();
-            m.Go(Phase::AwaitInvest);
-        });
+        onEnter(Phase::Arrival, [](Match& m) { m.StartRoulette(RouletteKind::Torch); });
 
         onEnter(Phase::AwaitInvest, [](Match& m) {
             // 買える物が1つも無ければ、待たずに次へ進む
@@ -91,17 +91,13 @@ namespace LostHeritage {
         });
 
         onEnter(Phase::SpaceEffect, [](Match& m) {
-            const RuleSettings& rules = m.m_data->rules;
-            const SpaceType     type  = m.m_data->board.Node(m.Player().node).type;
+            const SpaceType type = m.m_data->board.Node(m.Player().node).type;
             if(type == SpaceType::Income || type == SpaceType::Loss) {
-                const bool income = type == SpaceType::Income;
-                const i64  base   = m.m_state.random.NextInt(static_cast<i32>(income ? rules.incomeMin : rules.lossMin),
-                                                          static_cast<i32>(income ? rules.incomeMax : rules.lossMax));
-                const i64  amount = m.Scale((income ? base : -base) * m.m_state.year);
-                m.ChangeCash(EventType::CashChanged, m.m_state.currentPlayer, amount);
-            } else if(type == SpaceType::Card) {
-                m.DrawCard(m.m_state.currentPlayer);
+                m.StartRoulette(type == SpaceType::Income ? RouletteKind::Income : RouletteKind::Loss);
+                return;
             }
+            if(type == SpaceType::Card)
+                m.DrawCard(m.m_state.currentPlayer);
             m.Go(Phase::ShadowTurn);
         });
 
@@ -186,19 +182,99 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     //! サイコロを振ります。
     //----------------------------------------------------------------------------
-    std::string Match::Handle(const RollDice&) {
+    std::string Match::Handle(const RollDice& command) {
         if(m_state.phase != Phase::AwaitAction)
             return "the dice cannot be rolled now";
-        const i32 sides = Player().slowed ? (m_data->rules.diceSides + 1) / 2 : m_data->rules.diceSides;
-        m_state.dice    = m_state.fixedDice;
-        if(m_state.fixedDice == 0) {
-            for(i32 i = 0; i < m_state.diceCount; ++i) m_state.dice += m_state.random.NextInt(1, sides);
-        }
+        if(std::any_of(command.stops.begin(), command.stops.end(), [](i32 stop) { return stop < 0; }))
+            return "a stop must not be negative";
+        m_state.diceFaces.clear();
+        const std::vector<Spin> dice = MakeDice(m_state.random);
+        for(std::size_t i = 0; i < dice.size(); ++i) m_state.diceFaces.push_back(dice[i].Result(i < command.stops.size() ? command.stops[i] : 0) + 1);
+        if(m_state.fixedDice > 0)
+            m_state.diceFaces = {m_state.fixedDice};
+        m_state.dice = 0;
+        for(const i32 face : m_state.diceFaces) m_state.dice += face;
         Player().slowed = false;
         m_state.path = {Player().node};
         Emit({EventType::DiceRolled, m_state.currentPlayer, Player().node, 0, m_state.dice});
         Go(Phase::AwaitMove);
         return {};
+    }
+
+    //----------------------------------------------------------------------------
+    //! ルーレットを止めます。
+    //----------------------------------------------------------------------------
+    std::string Match::Handle(const StopRoulette& command) {
+        if(m_state.phase != Phase::AwaitRoulette)
+            return "the roulette is not spinning";
+        if(command.stop < 0)
+            return "a stop must not be negative";
+        const std::vector<i64> amounts = RouletteAmounts();
+        const Spin             spin    = Spin::Make(m_state.random, static_cast<i32>(amounts.size()), kRouletteSlipMin, kRouletteSlipMax);
+        const i64              amount  = amounts[static_cast<std::size_t>(spin.Result(command.stop))];
+        if(m_state.roulette != RouletteKind::Torch) {
+            ChangeCash(EventType::CashChanged, m_state.currentPlayer, amount);
+            Go(Phase::ShadowTurn);
+            return {};
+        }
+        Player().cash += amount;
+        Emit({EventType::TorchReached, m_state.currentPlayer, m_state.torchNode, 0, amount});
+        AttachShadow();
+        MoveTorch();
+        Go(Phase::AwaitInvest);
+        return {};
+    }
+
+    //----------------------------------------------------------------------------
+    //! 手番のプレイヤーがこれから振るサイコロを返します。
+    //----------------------------------------------------------------------------
+    std::vector<Spin> Match::DiceSpins() const {
+        auto random = m_state.random;    // 先を覗くだけなので、写しを進める
+        return MakeDice(random);
+    }
+
+    //----------------------------------------------------------------------------
+    //! サイコロを乱数から作ります。
+    //----------------------------------------------------------------------------
+    std::vector<Spin> Match::MakeDice(Tsukino::Core::Math::Random& random) const {
+        std::vector<Spin> dice;
+        if(m_state.fixedDice > 0)
+            return dice;
+        const i32 sides = Current().slowed ? (m_data->rules.diceSides + 1) / 2 : m_data->rules.diceSides;
+        for(i32 i = 0; i < m_state.diceCount; ++i) dice.push_back(Spin::Make(random, sides, kDiceSlipMin, kDiceSlipMax));
+        return dice;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 今回しているルーレットを返します。
+    //----------------------------------------------------------------------------
+    Spin Match::RouletteSpin() const {
+        auto random = m_state.random;    // 先を覗くだけなので、写しを進める
+        return Spin::Make(random, static_cast<i32>(RoulettePercents().size()), kRouletteSlipMin, kRouletteSlipMax);
+    }
+
+    //----------------------------------------------------------------------------
+    //! ルーレットの面ごとの百分率を返します。
+    //----------------------------------------------------------------------------
+    const std::vector<i64>& Match::RoulettePercents() const {
+        const RuleSettings& rules = m_data->rules;
+        return m_state.roulette == RouletteKind::Income ? rules.rouletteIncome : m_state.roulette == RouletteKind::Loss ? rules.rouletteLoss : rules.rouletteTorch;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 今回しているルーレットの、面ごとの金額を返します。
+    //----------------------------------------------------------------------------
+    std::vector<i64> Match::RouletteAmounts() const {
+        const RuleSettings& rules = m_data->rules;
+        i64                 base  = 0;    // 百分率が 100 のときの金額
+        switch(m_state.roulette) {
+            case RouletteKind::Income: base = (rules.incomeMin + rules.incomeMax) / 2 * m_state.year; break;
+            case RouletteKind::Loss: base = -(rules.lossMin + rules.lossMax) / 2 * m_state.year; break;
+            case RouletteKind::Torch: base = rules.torchReward + rules.torchRewardPerYear * (m_state.year - 1); break;
+        }
+        std::vector<i64> amounts;
+        for(const i64 percent : RoulettePercents()) amounts.push_back(Scale(base) * percent / 100);
+        return amounts;
     }
 
     //----------------------------------------------------------------------------

@@ -94,42 +94,6 @@ namespace LostHeritage {
         void SetWorld(Tsukino::ECS::Scene& scene, float ratio);
 
     private:
-        //! 画像を置きます。
-        //! @param  [in] scene     シーン
-        //! @param  [in] name      画像の名前
-        //! @param  [in] center    中心の位置
-        //! @param  [in] size      大きさ
-        //! @param  [in] order     重なりの順
-        //! @param  [in] parent    親
-        //! @return エンティティ
-        Entity Picture(Tsukino::ECS::Scene& scene, const std::string& name, const hlslpp::float2& center, const hlslpp::float2& size, int order, Entity parent);
-
-        //! 文字を書きます。
-        //! @param  [in] scene    シーン
-        //! @param  [in] position 位置
-        //! @param  [in] color    色（linear）
-        //! @param  [in] scale    大きさ
-        //! @param  [in] order    重なりの順
-        //! @param  [in] parent   親
-        //! @param  [in] title    明朝で書くか（false なら手書き）
-        //! @param  [in] align    揃え（0 で左、1 で真ん中、2 で右）
-        //! @return エンティティ
-        Entity Write(Tsukino::ECS::Scene& scene, const hlslpp::float2& position, const hlslpp::float4& color, float scale, int order, Entity parent, bool title, int align);
-
-        //! 文字を書き換えます。
-        //! @param  [in] scene  シーン
-        //! @param  [in] entity 文字のエンティティ
-        //! @param  [in] text   文
-        static void SetText(Tsukino::ECS::Scene& scene, Entity entity, const std::string& text);
-
-        //! ずれ・傾き・大きさを変えます。
-        //! @param  [in] scene    シーン
-        //! @param  [in] entity   エンティティ
-        //! @param  [in] offset   ずれ
-        //! @param  [in] rotation 傾き（ラジアン）
-        //! @param  [in] scale    大きさの倍率
-        static void Pose(Tsukino::ECS::Scene& scene, Entity entity, const hlslpp::float2& offset, float rotation, float scale);
-
         //! プレイヤーの紙片です。
         struct Scrap {
             Entity paper{};         // 紙
