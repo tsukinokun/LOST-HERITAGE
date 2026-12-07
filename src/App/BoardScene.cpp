@@ -1625,8 +1625,12 @@ namespace LostHeritage {
             hlslpp::float2 pixel(0, 0);
             if(!CameraUtility::WorldToScreenPoint(lens, m_nodePositions[node], screen, pixel))
                 return true;
-            const auto at = GetUICanvas(registry).ToUI(pixel);
-            return float(at.x) < 40.0f || float(at.x) > 1240.0f || float(at.y) < 50.0f || float(at.y) > 585.0f || (float(at.x) < 330.0f && float(at.y) < 480.0f);
+            // 紙は画面の端に寄せてあるので、端からの距離で比べる
+            const auto  at     = GetUICanvas(registry).ToUI(pixel);
+            const auto  corner = GetUICanvas(registry).ToUI(hlslpp::float2(0, 0));
+            const float left = float(at.x - corner.x), right = 1280.0f - float(corner.x) - float(at.x);
+            const float top = float(at.y - corner.y), bottom = 720.0f - float(corner.y) - float(at.y);
+            return left < 40.0f || right < 40.0f || top < 50.0f || bottom < 135.0f || (left < 330.0f && top < 480.0f);
         });
     }
 
@@ -1792,10 +1796,11 @@ namespace LostHeritage {
             const auto     position = GetUICanvas(registry).ToUI(pixel);
             // 画面の端では、名前が切れないように内側へ寄せる
             const float margin = m_labelWidths[i] + 6.0f;
-            const float edge   = float(GetUICanvas(registry).ToUI(hlslpp::float2(0, 0)).x);
+            const auto  corner = GetUICanvas(registry).ToUI(hlslpp::float2(0, 0));
+            const float edge   = float(corner.x);
             const bool  inside = float(position.x) > edge && float(position.x) < 1280.0f - edge;
             const Box   box{inside ? std::clamp(float(position.x), edge + margin, std::max(edge + margin, 1280.0f - edge - margin)) : float(position.x), float(position.y), m_labelWidths[i]};
-            if(!visible || !inside || box.y < 0.0f || box.y > 720.0f || std::any_of(placed.begin(), placed.end(), [&](const Box& other) {
+            if(!visible || !inside || box.y < float(corner.y) || box.y > 720.0f - float(corner.y) || std::any_of(placed.begin(), placed.end(), [&](const Box& other) {
                    return std::abs(box.x - other.x) < box.halfWidth + other.halfWidth && std::abs(box.y - other.y) < 18.0f;
                }))
                 continue;

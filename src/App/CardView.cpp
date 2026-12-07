@@ -43,7 +43,7 @@ namespace LostHeritage {
         m_time     = 0.0f;
         m_closing  = -1.0f;
         const float2 center(640, 356);
-        m_veil = Paper::Picture(scene, "Cover", float2(640, 360), float2(1900, 1080), kOrder);
+        m_veil = Paper::Picture(scene, "Cover", float2(640, 360), float2(4000, 4000), kOrder);
         m_parts.push_back(m_veil);
         m_front = CardArt::Place(scene, heritage, center, kWidth, kOrder + 2, entt::null, m_parts);
         m_back  = Paper::Picture(scene, "CardBack", center, float2(kWidth, kWidth * CardArt::kAspect), kOrder + 2);

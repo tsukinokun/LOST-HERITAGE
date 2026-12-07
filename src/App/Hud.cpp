@@ -11,6 +11,7 @@
 #include <Tsukino/BuiltIn/ECS/Component/PointerTargetComponent.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/SpriteComponent.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/UIRectComponent.hpp>
+#include <Tsukino/BuiltIn/ECS/UI/UICanvas.hpp>
 #include <Tsukino/Core/Math/Easing.hpp>
 
 #include <algorithm>
@@ -120,7 +121,11 @@ namespace LostHeritage {
         m_time += deltaTime;
         // 大きく引いたら、左の紙をすっかり外へ逃がす。中途半端に残すと地図が見えない
         const float  aside = std::clamp((overview - 0.33f) * 6.0f, 0.0f, 1.0f);
-        const float2 away(-460.0f * aside, 0.0f);
+        // 紙は 16:9 の枠に置いてあるので、縦横比の違う画面では、余った分だけ画面の端へ寄せる
+        const float2 corner = GetUICanvas(registry).ToUI(float2(0, 0));
+        const float  left   = std::min(0.0f, float(corner.x));
+        const float  top    = std::min(0.0f, float(corner.y));
+        const float2 away(left - 460.0f * aside, top);
 
         // 手番の紙だけが滑り出て、下線が走る
         const int frame = static_cast<int>(m_time * 4.0f) % 3;
@@ -136,8 +141,8 @@ namespace LostHeritage {
         // 文は、書かれていくように出す
         m_written += deltaTime * kWriteSpeed;
         SetText(scene, m_message, m_words.substr(0, BytesOf(m_words, static_cast<std::size_t>(m_written))));
-        Pose(scene, m_page, float2(0, 0), -0.006f, 1.0f);
-        Pose(scene, m_torchTape, float2(0, registry.GetComponent<FontComponent>(m_torchText).text.empty() ? 200.0f : 0.0f), 0.022f, 1.0f);
+        Pose(scene, m_page, float2(0, -top), -0.006f, 1.0f);
+        Pose(scene, m_torchTape, float2(0, (registry.GetComponent<FontComponent>(m_torchText).text.empty() ? 200.0f : 0.0f) - top), 0.022f, 1.0f);
 
         // 暦
         Pose(scene, m_calendar, away, -0.05f + std::sin(m_time * 0.9f) * 0.006f, 1.0f);
@@ -161,7 +166,7 @@ namespace LostHeritage {
         // 判子は、上から落ちて紙をたわませる
         m_stampTime += deltaTime;
         const float press = std::min(1.0f, m_stampTime / 0.12f);
-        Pose(scene, m_stampPaper, float2(0, m_stampOn ? 0.0f : -320.0f), 0.04f + (press >= 1.0f ? Wobble(m_stampTime - 0.12f, 24.0f, 9.0f) * 0.05f : 0.0f), 1.0f);
+        Pose(scene, m_stampPaper, float2(0, top - (m_stampOn ? 0.0f : 320.0f)), 0.04f + (press >= 1.0f ? Wobble(m_stampTime - 0.12f, 24.0f, 9.0f) * 0.05f : 0.0f), 1.0f);
         Pose(scene, m_stamp, float2(0, 0), -0.22f, 2.0f - press);
         Pose(scene, m_stampText, float2(0, 0), -0.06f, 2.0f - press);
 
@@ -174,7 +179,7 @@ namespace LostHeritage {
         m_tagTime += deltaTime;
         m_tagHover = Damp(m_tagHover, hovered ? 1.0f : 0.0f, 12.0f, deltaTime);
         m_tagOut   = Damp(m_tagOut, m_tagOn ? 1.0f : 0.0f, 9.0f, deltaTime);
-        const float2 slide(340.0f * (1.0f - m_tagOut), 70.0f * (1.0f - m_tagOut));
+        const float2 slide((340.0f - left) * (1.0f - m_tagOut), 70.0f * (1.0f - m_tagOut) - top);
         const float  swing = 0.035f + Wobble(m_tagTime, 13.0f, 2.6f) * m_tagSwing + std::sin(m_time * 1.7f) * 0.012f - 0.06f * m_tagHover;
         Pose(scene, m_tag, slide, swing, 1.0f + 0.05f * m_tagHover);
         Pose(scene, m_string, slide + float2(25, -32), 1.15f + swing * 0.5f, 1.0f);
