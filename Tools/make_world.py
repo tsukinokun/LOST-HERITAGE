@@ -8,9 +8,11 @@
     Assets/Maps/<id>/Height.raw   高さ（1点1バイト、128 が海面）。上が北、左が西
     Assets/Maps/<id>/Map.png      色（同じ範囲）
     Assets/World/Glow.png         光の粒
+id が earth（1枚の世界地図に全件を置く盤）なら、絵を区画に分けて Tile_<列>_<行>.png に書く。Map.png は見渡すときの絵。
 """
 import json
 import math
+import multiprocessing
 import pathlib
 import sys
 from dataclasses import dataclass
@@ -52,6 +54,7 @@ class Area:
 
 AREAS = {
     "world": Area("世界", "kyoto", -30, 330, -60, 84, 0.5, 0.6, 720, 288, 2048),
+    "earth": Area("ひとつの世界", "kyoto", -30, 330, -60, 84, 6.0, 7.2, 3072, 1536, 14400),
     "east_asia": Area("東アジア", "kyoto", 77, 149, 18, 54, 3.6, 4.3, 720, 432, 3072),
     "south_asia": Area("南アジア", "taj_mahal", 66, 97, 5, 36, 6.0, 6.2, 489, 506, 2104),
     "steppe": Area("草原とオアシス", "samarkand", 26, 160, 35.5, 72, 2.1, 4.4, 741, 423, 2832),
@@ -68,7 +71,8 @@ AREAS = {
     "north_america": Area("北アメリカ", "w412", -143, -51, 14.5, 65.5, 3, 3.6, 726, 483, 2624),
     "south_america": Area("カリブと南アメリカ", "machu_picchu", -95.5, -32, -52.5, 25, 3.6, 2.75, 602, 561, 2216),
 }
-SS = 2                                  # マスクを描くときの拡大率
+TILES = (12, 6)                         # earth の区画の数。src/Rules/GameData.hpp と揃えること
+BORDER = 4                              # earth の区画の絵の、のりしろ（画素）。src/App/WorldMap.cpp と揃えること
 PAPER = (206, 190, 156)                 # 地域の地図の縁（紙）。src/App/BoardScene.cpp と揃えること
 ASSETS = pathlib.Path(__file__).resolve().parent.parent / "Assets"
 
@@ -84,6 +88,7 @@ def draw_wrapped(draw_fn, area, w, h):
 
 
 def land_mask(path, area, w, h):
+    SS = 1 if w > 8000 else 2                                   # 描くときの拡大率。大きな絵は、そのまま描く
     image = Image.new("L", (w * SS, h * SS), 0)
     d = ImageDraw.Draw(image)
     for feature in json.load(open(path, encoding="utf-8"))["features"]:
@@ -92,9 +97,20 @@ def land_mask(path, area, w, h):
             for i, ring in enumerate(poly):
                 draw_wrapped(lambda f: d.polygon([tuple(v * SS for v in f(p)) for p in ring], fill=0 if i else 255), area, w, h)
     # 110m の地図に無い小島（ラパ・ヌイ、珊瑚礁）
-    for lon, lat, r in ((-109.3, -27.1, 1.3), (147.7, -18.3, 0.7), (-155.5, 19.6, 1.0), (-176, -13, 0.6)):
+    for lon, lat, r in () if area is AREAS["earth"] else ((-109.3, -27.1, 1.3), (147.7, -18.3, 0.7), (-155.5, 19.6, 1.0), (-176, -13, 0.6)):
         draw_wrapped(lambda f: d.polygon([tuple(v * SS for v in f((lon + r * math.cos(a / 8 * math.pi), lat + r * 0.8 * math.sin(a / 8 * math.pi)))) for a in range(16)], fill=255), area, w, h)
-    return image.resize((w, h), Image.LANCZOS)
+    return image if SS == 1 else image.resize((w, h), Image.LANCZOS)
+
+
+def sites_of(area_id):
+    """その地図の遺産。earth には、地域の地図の遺産をすべて置く"""
+    ids = [key for key in AREAS if key not in ("world", "earth")] if area_id == "earth" else [area_id]
+    sites = [site for key in ids for site in json.loads((ASSETS / "Maps" / key / "Heritage.json").read_text(encoding="utf-8"))["heritages"]]
+    moved = ASSETS / "Maps" / area_id / "Positions.json"        # 地域の地図に収めるためにずらした物の、本来の位置
+    if moved.exists():
+        places = {row["id"]: row for row in json.loads(moved.read_text(encoding="utf-8"))["positions"]}
+        sites = [{**site, **places.get(site["id"], {})} for site in sites]
+    return sites
 
 
 def islets(area_id, w, h):
@@ -103,7 +119,7 @@ def islets(area_id, w, h):
     if area_id in ("world", "east_asia"):
         return image
     draw = ImageDraw.Draw(image)
-    for site in json.loads((ASSETS / "Maps" / area_id / "Heritage.json").read_text(encoding="utf-8"))["heritages"]:
+    for site in sites_of(area_id):
         x, y = to_px(site["lon"] + (360 if site["lon"] < area.west else 0), site["lat"], area, w, h)
         points = []
         for k in range(24):
@@ -168,6 +184,8 @@ WET = [
     (62, 41, 16, 6, -.8), (88, 41, 18, 6, -.9), (105, 43, 10, 4, -.8), (-113, 36, 8, 7, -.75), (46, 33, 12, 6, -.5),
     (-70, -24, 4, 9, -.7), (20, -24, 8, 7, -.3), (-69, -45, 4, 8, -.5), (43, 6, 8, 7, -.6), (-5, 38, 6, 3, -.15),
 ]
+# 太平洋の島々の湿り気（earth だけ。ほかの地図の絵は変えない）
+WET_EARTH = [(-158, 21, 12, 7, 1), (-145, -19, 28, 12, 1), (172, -19, 16, 10, 1)]
 
 
 def gauss(x, y, cx, cy, rx, ry):
@@ -227,15 +245,97 @@ RIVERS = {"east_asia": [
     "south_america": [[(-74, -10), (-73, -4), (-67, -3), (-60, -3.2), (-54, -2), (-50.4, -0.4)], [(-47, -19), (-53, -22), (-54.6, -25.6), (-58.6, -27.4), (-60, -32), (-58.4, -34.2)], [(-66, 3), (-67, 7), (-62, 8.4), (-60.8, 9)]]}
 
 
+def details(table, area_id):
+    """地図ごとに書き足した物。earth には、すべて描く"""
+    return sum(table.values(), []) if area_id == "earth" else table.get(area_id, [])
+
+
 def mountains(area_id, w, h):
     area = AREAS[area_id]
+    if w > 4000:                                                # 大きな絵は、粗く描いて引き伸ばす
+        return mountains(area_id, w // 4, h // 4).resize((w, h), Image.BICUBIC)
     out = Image.new("L", (w, h), 0)
-    for width, height, points in RANGES + DETAIL.get(area_id, []):
+    for width, height, points in RANGES + details(DETAIL, area_id):
         layer = Image.new("L", (w, h), 0)
         d = ImageDraw.Draw(layer)
         draw_wrapped(lambda f: d.line([f(p) for p in points], fill=height, width=max(1, int(width * w / area.span)), joint="curve"), area, w, h)
         out = ImageChops.lighter(out, layer.filter(ImageFilter.GaussianBlur(width * w / area.span * 0.45)))
     return out
+
+
+def paint(layers, lons, lats, paper=None):
+    """地形の層から、色を塗る"""
+    mask, beach, shelf, river, mount, rough, warp, dry = layers
+    w, pixels = len(lons), bytearray()
+    for y, lat0 in enumerate(lats):
+        for x, lon0 in enumerate(lons):
+            i = y * w + x
+            n = rough[i] / 255 - .5
+            # 海岸の境目は、海と陸の色を混ぜてなめらかにする
+            solid = (mask[i] - 70) / 110
+            if solid < 1:
+                # 珊瑚の海の色は低緯度だけ
+                if solid <= 0 and not shelf[i] and not paper:
+                    pixels += b"\x1c\x42\x68"
+                    continue
+                shallow = min(1.0, shelf[i] / 110)
+                sea = mix((28, 66, 104), mix((64, 150, 160), (48, 104, 132), (abs(lat0) - 25) / 20), shallow)
+                c = sea
+            if solid > 0:
+                lat = abs(lat0 + (warp[i] / 255 - .5) * 12)
+                c = mix((52, 112, 52), (112, 142, 62), (lat - 6) / 14)     # 熱帯雨林 → 草原
+                c = mix(c, (92, 136, 66), (lat - 26) / 12)                 # → 温帯
+                c = mix(c, (62, 100, 66), (lat - 48) / 8)                  # → 針葉樹林
+                c = mix(c, (142, 142, 122), (lat - 63) / 6)                # → ツンドラ
+                c = mix(c, (236, 240, 244), (lat - 71) / 5)                # → 氷
+                c = mix(c, (218, 180, 116), (dry[i] / 255 - .3 + n * .3) * 2.4)
+                # グリーンランドの氷床
+                c = mix(c, (238, 242, 246), gauss(lon0, lat0, -40, 74, 17, 12) * 2 - .5)
+                t = mount[i] / 255
+                c = mix(c, (128, 112, 94), t * 1.3 - .15 + n * .4)
+                c = mix(c, (242, 243, 246), (t + n * .5 - .62) * 4)
+                c = mix(c, (226, 206, 160), (170 - beach[i]) / 60)   # 砂浜
+                c = tuple(v * (1 + n * .28) for v in c)
+                if river[i]:
+                    c = mix(c, (62, 118, 142), river[i] / 255)
+                if solid < 1:
+                    c = mix(sea, c, solid)
+            if paper:
+                c = mix(PAPER, c, paper[i] / 255)
+            pixels += bytes(max(0, min(255, int(v))) for v in c)
+    return Image.frombytes("RGB", (w, len(lats)), bytes(pixels))
+
+
+def paint_tile(job):
+    path, layers, lons, lats = job
+    paint(layers, lons, lats).save(path, optimize=True)
+
+
+def paint_tiles(out, area, w, h, layers):
+    """区画ごとに塗る。隣とのつなぎ目が出ないように、のりしろを付ける"""
+    images = [Image.frombytes("L", (w, h), layer) for layer in layers]
+    tw, th = w // TILES[0], h // TILES[1]
+
+    def jobs():
+        for row in range(TILES[1]):
+            for column in range(TILES[0]):
+                left, top = column * tw - BORDER, row * th - BORDER
+                right, bottom = left + tw + BORDER * 2, top + th + BORDER * 2
+                lons = [area.west + x / w * area.span for x in range(left, right)]
+                lats = [area.north - y / h * (area.north - area.south) for y in range(top, bottom)]
+                yield out / f"Tile_{column}_{row}.png", [image.crop((left, top, right, bottom)).tobytes() for image in images], lons, lats
+
+    with multiprocessing.Pool() as pool:
+        for _ in pool.imap_unordered(paint_tile, jobs()):
+            pass
+    whole = Image.new("RGB", (2048, 2048 * h // w // 4 * 4))
+    for row in range(TILES[1]):
+        for column in range(TILES[0]):
+            tile = Image.open(out / f"Tile_{column}_{row}.png").crop((BORDER, BORDER, BORDER + tw, BORDER + th))
+            x0, x1 = column * whole.width // TILES[0], (column + 1) * whole.width // TILES[0]
+            y0, y1 = row * whole.height // TILES[1], (row + 1) * whole.height // TILES[1]
+            whole.paste(tile.resize((x1 - x0, y1 - y0), Image.LANCZOS), (x0, y0))
+    whole.save(out / "Map.png", optimize=True)
 
 
 def main():
@@ -250,7 +350,7 @@ def main():
     (out / "Map.json").write_text(json.dumps({"map": {
         "name": area.name, "startHeritage": area.start, "west": area.west, "east": area.east, "south": area.south, "north": area.north,
         "lonScale": area.lon_scale, "latScale": area.lat_scale, "columns": area.columns, "rows": area.rows}}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    grain = fbm(TW, TH, 96, 21).tobytes()
+    grain = None if area.wraps else fbm(TW, TH, 96, 21).tobytes()
 
     def edge(x, y, w, h):
         """地図の縁からの距離で 0（紙）〜 1（地図）"""
@@ -278,11 +378,11 @@ def main():
     shelf = mask.filter(ImageFilter.GaussianBlur(14)).tobytes()
     mask = mask.filter(ImageFilter.GaussianBlur(1.0)).tobytes()
     river = Image.new("L", (TW, TH), 0)
-    for points in RIVERS.get(area_id, []):
+    for points in details(RIVERS, area_id):
         # 折れ線が目立たないように、かどを丸める
         for _ in range(3):
             points = points[:1] + [tuple(p * (1 - k) + q * k for p, q in zip(a, b)) for a, b in zip(points, points[1:]) for k in (.25, .75)] + points[-1:]
-        ImageDraw.Draw(river).line([to_px(*p, area, TW, TH) for p in points], fill=255, width=7, joint="curve")
+        draw_wrapped(lambda f: ImageDraw.Draw(river).line([f(p) for p in points], fill=255, width=5 if area.wraps else 7, joint="curve"), area, TW, TH)
     river = river.filter(ImageFilter.GaussianBlur(1.5)).tobytes()
     mount, rough = mountains(area_id, TW, TH).tobytes(), fbm(TW, TH, 16, 3).tobytes()
     warp = fbm(TW, TH, 64, 11).tobytes()
@@ -294,46 +394,19 @@ def main():
         for x in range(cw):
             lon = WEST + (x + .5) / cw * area.span
             v = math.exp(-(((abs(lat) - 24) / 8.5) ** 2))
-            for cx, cy, rx, ry, g in WET:
+            for cx, cy, rx, ry, g in WET + (WET_EARTH if area_id == "earth" else []):
                 v -= g * gauss(lon, lat, cx, cy, rx, ry)
             dry.append(max(0, min(255, int(v * 255))))
     dry = Image.frombytes("L", (cw, ch), bytes(dry)).resize((TW, TH), Image.BICUBIC).tobytes()
 
-    pixels = bytearray()
-    for y in range(TH):
-        lat0 = NORTH - y / TH * (NORTH - SOUTH)
-        for x in range(TW):
-            i = y * TW + x
-            n = rough[i] / 255 - .5
-            # 海岸の境目は、海と陸の色を混ぜてなめらかにする
-            solid = (mask[i] - 70) / 110
-            if solid < 1:
-                # 珊瑚の海の色は低緯度だけ
-                shallow = min(1.0, shelf[i] / 110)
-                sea = mix((28, 66, 104), mix((64, 150, 160), (48, 104, 132), (abs(lat0) - 25) / 20), shallow)
-                c = sea
-            if solid > 0:
-                lat = abs(lat0 + (warp[i] / 255 - .5) * 12)
-                c = mix((52, 112, 52), (112, 142, 62), (lat - 6) / 14)     # 熱帯雨林 → 草原
-                c = mix(c, (92, 136, 66), (lat - 26) / 12)                 # → 温帯
-                c = mix(c, (62, 100, 66), (lat - 48) / 8)                  # → 針葉樹林
-                c = mix(c, (142, 142, 122), (lat - 63) / 6)                # → ツンドラ
-                c = mix(c, (236, 240, 244), (lat - 71) / 5)                # → 氷
-                c = mix(c, (218, 180, 116), (dry[i] / 255 - .3 + n * .3) * 2.4)
-                # グリーンランドの氷床
-                c = mix(c, (238, 242, 246), gauss(WEST + x / TW * area.span, lat0, -40, 74, 17, 12) * 2 - .5)
-                t = mount[i] / 255
-                c = mix(c, (128, 112, 94), t * 1.3 - .15 + n * .4)
-                c = mix(c, (242, 243, 246), (t + n * .5 - .62) * 4)
-                c = mix(c, (226, 206, 160), (170 - beach[i]) / 60)   # 砂浜
-                c = tuple(v * (1 + n * .28) for v in c)
-                if river[i]:
-                    c = mix(c, (62, 118, 142), river[i] / 255)
-                if solid < 1:
-                    c = mix(sea, c, solid)
-            c = mix(PAPER, c, edge(x, y, TW, TH))
-            pixels += bytes(max(0, min(255, int(v))) for v in c)
-    Image.frombytes("RGB", (TW, TH), bytes(pixels)).save(out / "Map.png", optimize=True)
+    layers = [mask, beach, shelf, river, mount, rough, warp, dry]
+    if area_id == "earth":
+        paint_tiles(out, area, TW, TH, layers)
+        return
+    paper = bytes(int(255 * edge(x, y, TW, TH)) for y in range(TH) for x in range(TW)) if not area.wraps else None
+    lons = [WEST + x / TW * area.span for x in range(TW)]
+    lats = [NORTH - y / TH * (NORTH - SOUTH) for y in range(TH)]
+    paint(layers, lons, lats, paper).save(out / "Map.png", optimize=True)
 
     # 光の粒
     size = 64

@@ -1,0 +1,14 @@
+{
+  "map": {
+    "name": "ひとつの世界",
+    "startHeritage": "kyoto",
+    "west": -30,
+    "east": 330,
+    "south": -60,
+    "north": 84,
+    "lonScale": 6.0,
+    "latScale": 7.2,
+    "columns": 3072,
+    "rows": 1536
+  }
+}

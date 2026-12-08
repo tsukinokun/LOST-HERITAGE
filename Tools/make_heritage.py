@@ -12,10 +12,12 @@
     Tools/source/heritage.csv       全遺産の一覧
     Assets/Maps/<地域>/Heritage.json, Board.json
     Assets/Maps/atlas/Map.json, Board.json   全世界の盤（地図の並べ方と、間をつなぐ空路）
+    Assets/Maps/earth/Board.json             ひとつの世界の盤（航路だけ。遺産は地域の物を使う）
 要 Pillow（陸と海を見分ける）。
 """
 import collections
 import csv
+import heapq
 import json
 import math
 import pathlib
@@ -25,7 +27,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import heritage_areas as rules
-from make_world import AREAS, land_mask, to_px
+from make_world import AREAS, land_mask, sites_of, to_px
 
 TOOLS = pathlib.Path(__file__).resolve().parent
 MAPS = TOOLS.parent / "Assets" / "Maps"
@@ -263,6 +265,122 @@ def make_atlas():
     print("atlas", sum(len(rows) for rows in data.values()), "heritages,", len(routes), "air routes")
 
 
+def place_earth(sources):
+    """地域の地図に収めるためにずらした遺産を、1枚の世界地図では本来の位置へ戻す"""
+    path, rows = MAPS / "earth" / "Positions.json", []
+    path.parent.mkdir(exist_ok=True)
+    path.unlink(missing_ok=True)
+    for site in sites_of("earth"):
+        source = sources[site["number"]]
+        if source["lat"] is None or site["number"] in rules.SCATTERED:
+            continue
+        lon = (site["lon"] - source["lon"] + 180) % 360 - 180
+        if abs(lon) > 0.3 or abs(site["lat"] - source["lat"]) > 0.3:
+            rows.append({"id": site["id"], "lat": round(source["lat"], 3), "lon": round(source["lon"], 3)})
+    write_rows(path, "positions", rows)
+    print("earth", len(rows), "positions restored", [row["id"] for row in rows])
+
+
+def make_earth(land_path):
+    """1枚の世界地図に、全部の遺産を置いてつなぐ。遺産の表は地域の物をそのまま使う"""
+    area = AREAS["earth"]
+    sites = sites_of("earth")
+    n, full = len(sites), area.width
+
+    def apart(a, b):
+        dx = (b[0] - a[0] + full / 2) % full - full / 2
+        return dx, b[1] - a[1]
+
+    points = [((s["lon"] + (360 if s["lon"] < area.west else 0)) * area.lon_scale, s["lat"] * area.lat_scale) for s in sites]
+    dist = [[math.hypot(*apart(a, b)) for b in points] for a in points]
+    near = [sorted(range(n), key=row.__getitem__)[1:] for row in dist]
+    pairs = sorted((dist[i][j], i, j) for i in range(n) for j in range(i + 1, n))
+    links = [set() for _ in range(n)]
+
+    def add(i, j):
+        links[i].add(j)
+        links[j].add(i)
+
+    for d, i, j in pairs:                                       # 相対近傍グラフ（必ず全部つながる）
+        for k in near[i]:
+            if dist[i][k] >= d:
+                add(i, j)
+                break
+            if dist[j][k] < d:
+                break
+
+    def free(i, j):
+        """ほかの線と交わらないか。i のまわりで、東西の端をならして調べる"""
+        p, q = (0, 0), apart(points[i], points[j])
+        for a in range(n):
+            for b in links[a]:
+                if a < b and not {a, b} & {i, j}:
+                    c = apart(points[i], points[a])
+                    e = apart(points[a], points[b])
+                    if crosses(p, q, c, (c[0] + e[0], c[1] + e[1])):
+                        return False
+        return True
+
+    def roundabout(i, j, limit):
+        """今ある線では limit より遠回りになるか"""
+        best, todo = {i: 0.0}, [(0.0, i)]
+        while todo:
+            d, k = heapq.heappop(todo)
+            if k == j:
+                return False
+            for m in links[k]:
+                e = d + dist[k][m]
+                if e < best.get(m, limit):
+                    best[m] = e
+                    heapq.heappush(todo, (e, m))
+        return True
+
+    for d, i, j in pairs:                                       # 行き止まりをなくす
+        if (len(links[i]) < 2 or len(links[j]) < 2) and j not in links[i] and free(i, j):
+            add(i, j)
+    for d, i, j in pairs:                                       # 遠回りしかない所に近道を足す
+        if d >= 60:
+            break
+        if j not in links[i] and roundabout(i, j, d * 4) and free(i, j):
+            add(i, j)
+    assert all(len(link) >= 2 for link in links)
+
+    ids = {s["id"]: i for i, s in enumerate(sites)}
+    flights = set()                                             # 大洋を渡る空路は、全世界の盤の物をもらう
+    for route in json.loads((MAPS / "atlas" / "Board.json").read_text(encoding="utf-8"))["routes"]:
+        i, j = sorted((ids[route["from"]], ids[route["to"]]))
+        if dist[i][j] > 150 and j not in links[i]:
+            flights.add((i, j))
+
+    w, h = 3600, int(3600 * area.depth / area.width)
+    mask = land_mask(land_path, area, w, h)
+    rng, routes = random.Random(17), []
+    for i, j in [(i, j) for i in range(n) for j in sorted(links[i]) if i < j] + sorted(flights):
+        length, (dx, dy) = dist[i][j], apart(points[i], points[j])
+        wet = 0
+        for k in range(1, 20):
+            lon = (points[i][0] + dx * k / 20) / area.lon_scale
+            lon = (lon - area.west) % 360 + area.west
+            x, y = to_px(lon, (points[i][1] + dy * k / 20) / area.lat_scale, area, w, h)
+            wet += mask.getpixel((min(w - 1, int(x)), min(h - 1, int(y)))) < 128
+        flight = (i, j) in flights
+        kind = "air" if flight or (wet >= 7 and length > 60) else "land" if wet < 7 else "sea"
+        # 遺産がまばらな所の長い道には、マスを多く置き、良いことの起きるマスを増やす
+        sparse = length > 20
+        count = 5 if flight else min(12, 5 + round((length - 20) / 14)) if sparse else max(1, min(5, round(length / 3.6) - 1))
+        names, weights = ("income", "loss", "card", "bonus", "event"), (22, 12, 22, 22, 22) if sparse else (45, 28, 27, 0, 0)
+        spaces = []
+        while len(spaces) < count:
+            space = rng.choices(names, weights)[0]
+            if not spaces or space != spaces[-1] or (space == "income" and not sparse):
+                spaces.append(space)
+        routes.append({"id": f'{sites[i]["id"]}-{sites[j]["id"]}', "from": sites[i]["id"], "to": sites[j]["id"], "kind": kind, "spaces": spaces})
+    (MAPS / "earth").mkdir(exist_ok=True)
+    write_rows(MAPS / "earth" / "Board.json", "routes", routes)
+    print("earth", n, "heritages,", len(routes), "routes,", n + sum(len(r["spaces"]) for r in routes), "spaces", collections.Counter(r["kind"] for r in routes),
+          collections.Counter(s for r in routes for s in r["spaces"]), "flights", len(flights))
+
+
 def mark_world(sites):
     """手作りの28件にも、記録帳に載せる事実を書き込む"""
     path, countries = MAPS / "world" / "Heritage.json", country_names()
@@ -295,3 +413,5 @@ if __name__ == "__main__":
     for area_id in rules.START:
         make_area(area_id, sites, sys.argv[1])
     make_atlas()
+    place_earth(sites)
+    make_earth(sys.argv[1])
