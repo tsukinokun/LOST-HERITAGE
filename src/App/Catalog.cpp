@@ -55,7 +55,10 @@ namespace LostHeritage {
                 atlas.heritages.push_back(&rows[node.heritage]);
             }
             for(const HeritageData& heritage : made->first.heritages.Rows()) world.heritages.push_back(&heritage);
-            made->maps = {atlas, world};
+            Map earth = atlas;    // 載る遺産は、全世界の盤と同じ
+            earth.id   = kEarth;
+            earth.name = "ひとつの世界";
+            made->maps = {atlas, earth, world};
             made->maps.insert(made->maps.end(), made->regions.begin(), made->regions.end());
             return made;
         }();

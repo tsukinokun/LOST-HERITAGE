@@ -23,6 +23,14 @@ namespace LostHeritage {
             float       height = 1.0f;   // 見渡すカメラの高さの倍率（大きな地図ほど高くする）
         };
 
+        //! 地面を作る単位です。ふつうは地図1枚、ひとつの世界の盤では区画です。
+        struct Tile {
+            std::size_t page = 0;                       // 地図の番号
+            u32         column = 0, row = 0;            // 西から何列目、北から何行目か
+            float       x = 0.0f, z = 0.0f;             // 真ん中の位置
+            float       width = 1.0f, depth = 1.0f;     // 大きさ
+        };
+
         //! 地図を読み込み、マスを置きます。
         //! @param  [in] data マスターデータ
         //! @return マスの位置（番号順）
@@ -31,6 +39,16 @@ namespace LostHeritage {
         //! 地図を返します。
         //! @return 地図の並び
         [[nodiscard]] const std::vector<Page>& Pages() const noexcept { return m_pages; }
+
+        //! 地面を作る単位を返します。
+        //! @return 地面の並び
+        [[nodiscard]] const std::vector<Tile>& Tiles() const noexcept { return m_tiles; }
+
+        //! いちばん近い地面を返します。
+        //! @param  [in] x 横の位置
+        //! @param  [in] z 縦の位置
+        //! @return 地面の番号
+        [[nodiscard]] std::size_t TileAt(float x, float z) const;
 
         //! いちばん近い地図を返します。
         //! @param  [in] x 横の位置
@@ -60,6 +78,7 @@ namespace LostHeritage {
 
     private:
         std::vector<Page> m_pages;           // 地図
+        std::vector<Tile> m_tiles;           // 地面
         float             m_width = 1.0f;    // 横幅
         float             m_depth = 1.0f;    // 奥行き
     };

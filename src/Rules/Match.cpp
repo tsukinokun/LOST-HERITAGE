@@ -101,11 +101,12 @@ namespace LostHeritage {
 
         onEnter(Phase::SpaceEffect, [](Match& m) {
             const SpaceType type = m.m_data->board.Node(m.Player().node).type;
-            if(type == SpaceType::Income || type == SpaceType::Loss) {
-                m.StartRoulette(type == SpaceType::Income ? RouletteKind::Income : RouletteKind::Loss);
+            if(type == SpaceType::Income || type == SpaceType::Bonus || type == SpaceType::Loss) {
+                m.StartRoulette(type == SpaceType::Loss ? RouletteKind::Loss : RouletteKind::Income);
                 return;
             }
-            if(type == SpaceType::Card)
+            // 起こせる出来事が無ければ、代わりにカードを引く
+            if(type == SpaceType::Card || (type == SpaceType::Event && !m.StartWorldEvent()))
                 m.DrawCard(m.m_state.currentPlayer);
             m.Go(Phase::ShadowTurn);
         });
@@ -324,7 +325,11 @@ namespace LostHeritage {
         const RuleSettings& rules = m_data->rules;
         i64                 base  = 0;    // 百分率が 100 のときの金額
         switch(m_state.roulette) {
-            case RouletteKind::Income: base = (rules.incomeMin + rules.incomeMax) / 2 * Growth(); break;
+            case RouletteKind::Income:
+                base = (rules.incomeMin + rules.incomeMax) / 2 * Growth();
+                if(m_data->board.Node(Current().node).type == SpaceType::Bonus)
+                    base *= 2;
+                break;
             case RouletteKind::Loss: base = -(rules.lossMin + rules.lossMax) / 2 * Growth(); break;
             case RouletteKind::Torch: base = rules.torchReward + rules.torchRewardPerYear * (Growth() - 1); break;
         }
@@ -720,7 +725,7 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     //! 世界の出来事を起こします。
     //----------------------------------------------------------------------------
-    void Match::StartWorldEvent() {
+    bool Match::StartWorldEvent() {
         std::vector<i32> weights;
         for(const WorldEventData& event : m_data->events.Rows()) weights.push_back(event.weight);
         const u32             index = m_state.random.NextWeighted(weights);
@@ -742,7 +747,7 @@ namespace LostHeritage {
                 }
             }
             if(std::find(chances.begin(), chances.end(), 1) == chances.end())
-                return;
+                return false;
             region   = m_state.random.NextWeighted(chances);
             invested = byRegion[static_cast<std::size_t>(region)];
         }
@@ -773,6 +778,7 @@ namespace LostHeritage {
                 for(u32 i = 0; i < count; ++i) DrawCard(i);
                 break;
         }
+        return true;
     }
 
 }    // namespace LostHeritage

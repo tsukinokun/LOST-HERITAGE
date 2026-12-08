@@ -203,7 +203,7 @@ namespace LostHeritage {
                         m_mapName = map.name;
                 }
                 // 全世界は広いので、長めの旅から始める
-                if(m_map == kAtlas)
+                if(m_map == kAtlas || m_map == kEarth)
                     m_years = std::max(m_years, 10);
             }
             if(!m_journeyView.IsOpen())

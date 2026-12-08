@@ -392,7 +392,8 @@ namespace LostHeritage {
         void ShadowMischief();
 
         //! 世界の出来事を起こします。
-        void StartWorldEvent();
+        //! @return 起きたら true（選ばれた出来事に当てはまる地域が無ければ false）
+        bool StartWorldEvent();
 
         //! 手番のプレイヤーを返します。
         //! @return プレイヤー

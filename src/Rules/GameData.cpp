@@ -120,6 +120,17 @@ namespace LostHeritage {
         archive(make_nvp("x", p.x), make_nvp("z", p.z));
     }
 
+    // 地域の地図に収めるためにずらした遺産の、本来の位置
+    struct PlaceData {
+        std::string id;                 // 遺産の id
+        GeoPoint    position;
+    };
+
+    template <class Archive>
+    void load(Archive& archive, PlaceData& p) {
+        archive(make_nvp("lat", p.position.lat), make_nvp("lon", p.position.lon));
+    }
+
     template <class Archive>
     void load(Archive& archive, EconomyScale& e) {
         archive(make_nvp("years", e.years), make_nvp("percent", e.percent));
@@ -216,10 +227,11 @@ namespace LostHeritage {
             archive(make_nvp(name, value));
         };
         pages.clear();
+        // ひとつの世界の盤は、地域の地図の遺産をすべて置いた物
+        Tsukino::IO::DataTable<PageData> places;
+        if((mapId == kAtlas || mapId == kEarth) && !places.Load(assets + "/Maps/" + kAtlas + "/Map.json", "pages"))
+            return fail(places.Error());
         if(mapId == kAtlas) {
-            Tsukino::IO::DataTable<PageData> places;
-            if(!places.Load(mapFolder + "/Map.json", "pages"))
-                return fail(places.Error());
             for(const PageData& place : places.Rows()) {
                 pages.push_back({{}, place.x, place.z});
                 pages.back().map.id = place.id;
@@ -244,9 +256,23 @@ namespace LostHeritage {
             }
             if(page.east <= page.west || page.north <= page.south || page.lonScale <= 0.0 || page.latScale <= 0.0 || page.columns == 0 || page.rows == 0)
                 return fail(pageFolder + "/Map.json: the range, the scales and the grid must be positive");
-            if(!heritages.Append(pageFolder + "/Heritage.json", "heritages"))
-                return fail(heritages.Error());
-            for(std::size_t h = sites.size(); h < heritages.Rows().size(); ++h) sites.push_back({heritages.Rows()[h].id, heritages.Rows()[h].position, static_cast<i32>(i)});
+            std::vector<std::string> folders = {pageFolder};
+            if(mapId == kEarth) {
+                folders.clear();
+                for(const PageData& place : places.Rows()) folders.push_back(assets + "/Maps/" + place.id);
+            }
+            for(const std::string& source : folders) {
+                if(!heritages.Append(source + "/Heritage.json", "heritages"))
+                    return fail(heritages.Error());
+            }
+            Tsukino::IO::DataTable<PlaceData> moved;
+            if(mapId == kEarth && !moved.Load(pageFolder + "/Positions.json", "positions"))
+                return fail(moved.Error());
+            for(std::size_t h = sites.size(); h < heritages.Rows().size(); ++h) {
+                const HeritageData& heritage = heritages.Rows()[h];
+                const PlaceData*    place    = moved.Find(heritage.id);
+                sites.push_back({heritage.id, place ? place->position : heritage.position, static_cast<i32>(i)});
+            }
             const HeritageData* start = heritages.Find(page.startHeritage);
             if(!start || start->kind != HeritageKind::Normal)
                 return fail(pageFolder + "/Map.json: startHeritage '" + page.startHeritage + "' does not exist or cannot be restored");

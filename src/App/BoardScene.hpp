@@ -88,9 +88,12 @@ namespace LostHeritage {
         //! 全世界の盤で、カメラの近くの物だけを見せます。地面は、近づいたときに作ります。
         void ShowNearby();
 
+        //! ひとつの世界の盤で、カメラの近くの物だけを見せます。
+        void ShowNearbyOnEarth();
+
         //! 地図1枚の地面を作ります。
         //! @param  [in] page 地図の番号
-        void CreateGround(std::size_t page);
+        void CreateGround(std::size_t index);
 
         //! 色を戻す絵を、遺産の見た目に合わせて描き直します。
         void PaintColor();
@@ -282,6 +285,7 @@ namespace LostHeritage {
         Atlas                       m_world;            // 地図
         std::vector<Entity>         m_ground;           // 地図ごとの地面（まだ作っていなければ null）
         hlslpp::float3              m_shownFocus{1.0e6f, 0.0f, 0.0f};    // 近くの物だけを見せ直したときの、カメラが見ていた位置
+        hlslpp::float3              m_lastLook{0.0f, 0.0f, 0.0f};          // 1つ前のフレームで、カメラが見ていた位置
         float                       m_shownReach = -1.0f;                 // 同じく、見せている範囲
         std::vector<bool>           m_visited;          // 誰かが訪れた遺産（全世界の盤では、訪れた所から色が戻る）
         std::vector<LandmarkView>   m_landmarks;        // 遺産の見た目（遺産の番号順）

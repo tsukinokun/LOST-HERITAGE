@@ -147,6 +147,8 @@ namespace LostHeritage {
                     case SpaceType::Heritage: score += WantedProject(match, static_cast<u32>(board.Node(end).heritage)) >= 0 ? taste.heritage : 0; break;
                     case SpaceType::Card: score += hasRoom ? taste.card : 0; break;
                     case SpaceType::Loss: score -= 2; break;
+                    case SpaceType::Bonus: score += 1; break;
+                    case SpaceType::Event:
                     case SpaceType::Income: break;
                 }
                 // 影に憑かれていたら、人とすれ違える道を選ぶ

@@ -26,6 +26,10 @@ namespace LostHeritage {
                 return SpaceType::Loss;
             if(text == "card")
                 return SpaceType::Card;
+            if(text == "bonus")
+                return SpaceType::Bonus;
+            if(text == "event")
+                return SpaceType::Event;
             return std::nullopt;
         }
 

@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <unordered_map>
 
 // 名前空間 : LostHeritage
 namespace LostHeritage {
@@ -23,6 +24,9 @@ namespace LostHeritage {
         constexpr float kMixedGap    = 2.1f;
         constexpr float kSpaceGap    = 1.7f;
         constexpr float kMargin      = 5.0f;    // 地図の縁から空ける幅
+
+        // 区画の絵の、画素数とのりしろ（Tools/make_world.py と揃える）
+        constexpr float kTilePixelsX = 1200.0f, kTilePixelsY = 1152.0f, kTileBorder = 4.0f;
     }    // namespace
 
     //----------------------------------------------------------------------------
@@ -90,6 +94,37 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
+    //! 地形を区画に分けた、1区画のメッシュを作ります。
+    //----------------------------------------------------------------------------
+    Tsukino::GraphicsCommon::MeshData WorldMap::BuildTile(u32 column, u32 row) const {
+        Tsukino::GraphicsCommon::MeshBuilder builder;
+        const auto [tilesX, tilesZ] = m_map.Tiles();
+        const u32   columns = m_map.columns / tilesX, rows = m_map.rows / tilesZ;
+        const float width = m_width / static_cast<float>(tilesX), depth = m_depth / static_cast<float>(tilesZ);
+        const float stepX = width / static_cast<float>(columns), stepZ = depth / static_cast<float>(rows);
+        const float west = width * static_cast<float>(column) - m_width * 0.5f, north = m_depth * 0.5f - depth * static_cast<float>(row);
+        for(u32 r = 0; r <= rows; ++r) {
+            for(u32 c = 0; c <= columns; ++c) {
+                const float x = west + stepX * static_cast<float>(c), z = north - stepZ * static_cast<float>(r);
+                // 法線は区画の外の高さも見て作る。つなぎ目で光り方が変わらない
+                const hlslpp::float3 normal(Height(x - stepX, z) - Height(x + stepX, z), stepX + stepZ, Height(x, z - stepZ) - Height(x, z + stepZ));
+                const hlslpp::float2 uv((kTileBorder + kTilePixelsX * static_cast<float>(c) / static_cast<float>(columns)) / (kTilePixelsX + kTileBorder * 2.0f),
+                                        (kTileBorder + kTilePixelsY * static_cast<float>(r) / static_cast<float>(rows)) / (kTilePixelsY + kTileBorder * 2.0f));
+                builder.AddVertex(hlslpp::float3(x - west - width * 0.5f, Height(x, z), z - north + depth * 0.5f), hlslpp::normalize(normal), uv);
+            }
+        }
+        for(u32 r = 0; r < rows; ++r) {
+            for(u32 c = 0; c < columns; ++c) {
+                // AddGrid と同じ向きに回る（北の行が先なので、上下が逆になる）
+                const u32 north0 = r * (columns + 1) + c, south0 = north0 + columns + 1;
+                builder.AddTriangle(south0, north0, north0 + 1);
+                builder.AddTriangle(south0, north0 + 1, south0 + 1);
+            }
+        }
+        return builder.Build();
+    }
+
+    //----------------------------------------------------------------------------
     //! マスを盤面に置きます。
     //----------------------------------------------------------------------------
     std::vector<std::pair<u32, hlslpp::float3>> WorldMap::LayOut(const Board& board, i32 page) {
@@ -111,7 +146,8 @@ namespace LostHeritage {
         }
 
         // 地域の地図は遺産が海へはみ出しやすいので、本来の場所へ強めに引く
-        const float        pull       = m_map.Wraps() ? 0.03f : 0.06f;
+        const bool         whole      = m_map.Wraps() && m_map.id != kEarth;    // 間隔に余裕のある、28件の世界地図
+        const float        pull       = whole ? 0.03f : 0.06f;
         std::vector<Point> points     = home;
         const auto         isHeritage = [&](u32 i) { return board.Node(nodes[i]).heritage >= 0; };
         for(int step = 0; step < 150; ++step) {
@@ -132,21 +168,46 @@ namespace LostHeritage {
                 }
             }
             // 近すぎる2つを押し離す。途中のマスが遺産を動かさないように、遺産は重くする
-            for(u32 a = 0; a < points.size(); ++a) {
-                for(u32 b = a + 1; b < points.size(); ++b) {
-                    const bool  ha = isHeritage(a), hb = isHeritage(b);
-                    const float gap = ha && hb ? (m_map.Wraps() ? kHeritageGap : kNarrowGap) : (ha || hb ? kMixedGap : kSpaceGap);
-                    const float dx  = points[b].x - points[a].x;
-                    const float dz  = points[b].z - points[a].z;
-                    const float d   = std::max(std::sqrt(dx * dx + dz * dz), 0.001f);
-                    if(d >= gap)
-                        continue;
-                    const float push    = (gap - d) / d;
-                    const float weightA = ha == hb ? 0.5f : (ha ? 0.1f : 0.9f);
-                    points[a].x -= dx * push * weightA;
-                    points[a].z -= dz * push * weightA;
-                    points[b].x += dx * push * (1.0f - weightA);
-                    points[b].z += dz * push * (1.0f - weightA);
+            const auto part = [&](u32 a, u32 b) {
+                const bool  ha = isHeritage(a), hb = isHeritage(b);
+                const float gap = ha && hb ? (whole ? kHeritageGap : kNarrowGap) : (ha || hb ? kMixedGap : kSpaceGap);
+                const float dx  = points[b].x - points[a].x;
+                const float dz  = points[b].z - points[a].z;
+                const float d   = std::max(std::sqrt(dx * dx + dz * dz), 0.001f);
+                if(d >= gap)
+                    return;
+                const float push    = (gap - d) / d;
+                const float weightA = ha == hb ? 0.5f : (ha ? 0.1f : 0.9f);
+                points[a].x -= dx * push * weightA;
+                points[a].z -= dz * push * weightA;
+                points[b].x += dx * push * (1.0f - weightA);
+                points[b].z += dz * push * (1.0f - weightA);
+            };
+            if(points.size() < 1500) {
+                for(u32 a = 0; a < points.size(); ++a) {
+                    for(u32 b = a + 1; b < points.size(); ++b) part(a, b);
+                }
+            } else {
+                // マスが多い盤では、同じ升目と隣の升目にいる物だけを比べる
+                const auto key = [](i32 x, i32 z) { return (static_cast<Tsukino::u64>(static_cast<u32>(x)) << 32) | static_cast<u32>(z); };
+                std::unordered_map<Tsukino::u64, std::vector<u32>> cells;
+                std::vector<std::pair<i32, i32>>                   cellOf(points.size());
+                for(u32 i = 0; i < points.size(); ++i) {
+                    cellOf[i] = {static_cast<i32>(std::floor(points[i].x / kHeritageGap)), static_cast<i32>(std::floor(points[i].z / kHeritageGap))};
+                    cells[key(cellOf[i].first, cellOf[i].second)].push_back(i);
+                }
+                for(u32 a = 0; a < points.size(); ++a) {
+                    for(i32 x = -1; x <= 1; ++x) {
+                        for(i32 z = -1; z <= 1; ++z) {
+                            const auto found = cells.find(key(cellOf[a].first + x, cellOf[a].second + z));
+                            if(found == cells.end())
+                                continue;
+                            for(const u32 b : found->second) {
+                                if(a < b)
+                                    part(a, b);
+                            }
+                        }
+                    }
                 }
             }
             for(Point& point : points) {

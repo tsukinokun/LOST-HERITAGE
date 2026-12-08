@@ -177,6 +177,65 @@ TEST(EveryMapIsValid) {
     std::printf("  atlas: %zu heritages, %u spaces\n", atlas.heritages.Rows().size(), atlas.board.NodeCount());
 }
 
+// 1枚の世界地図に、全部の遺産がある
+TEST(EarthHasEveryHeritage) {
+    GameData atlas, earth;
+    CHECK(atlas.Load("Assets", kAtlas) && earth.Load("Assets", kEarth));
+    CHECK(earth.IsEarth() && earth.IsLarge() && !earth.IsAtlas() && earth.map.Wraps());
+    std::set<std::string> one, two;
+    for(const HeritageData& heritage : atlas.heritages.Rows()) one.insert(heritage.id);
+    for(const HeritageData& heritage : earth.heritages.Rows()) two.insert(heritage.id);
+    CHECK(one.size() == 1273 && one == two);
+    for(const SpaceType type : {SpaceType::Bonus, SpaceType::Event}) {
+        u32 count = 0;
+        for(u32 i = 0; i < earth.board.NodeCount(); ++i) count += earth.board.Node(i).type == type ? 1 : 0;
+        CHECK(count > 100);
+    }
+    std::printf("  earth: %u spaces\n", earth.board.NodeCount());
+    // 地域の地図に収めるためにずらした遺産も、本来の位置にある（ハワイ火山国立公園）
+    bool hawaii = false;
+    for(u32 i = 0; i < earth.board.NodeCount(); ++i) {
+        const GeoPoint& geo = earth.board.Node(i).position;
+        hawaii |= earth.board.Node(i).id == "w409" && std::abs(geo.lat - 19.4) < 0.5 && std::abs(geo.lon + 155.1) < 0.5;
+    }
+    CHECK(hawaii);
+    std::string error;
+    CHECK(ReadSave(earth, WriteSave(earth, Match(earth, kTwoPlayers, 10, 1).State()), error).has_value());
+    for(const Tsukino::u64 seed : {1, 2, 3}) {
+        Match match(earth, CpuPlayers(4), 5, seed);
+        CHECK(PlayToEnd(match) > 0);
+    }
+}
+
+// ボーナスは収入の2倍のルーレット、イベントは世界の出来事（起こせなければカード）
+TEST(BonusAndEventSpaces) {
+    GameData earth;
+    CHECK(earth.Load("Assets", kEarth));
+    const auto land = [&](SpaceType type) {
+        for(u32 i = 0; i < earth.board.NodeCount(); ++i) {
+            if(earth.board.Node(i).type != type)
+                continue;
+            MatchState state      = Match(earth, kTwoPlayers, 3, 1).State();
+            state.players[0].node = earth.board.GetGraph().Links(i).front().to;
+            state.phase           = Phase::AwaitMove;
+            state.dice            = 1;
+            state.path            = {state.players[0].node};
+            Match match(earth, state);
+            CHECK(match.Submit(StepTo{i}).accepted);
+            const CommandResult result = match.Submit(ConfirmMove{});
+            CHECK(result.accepted);
+            return std::make_pair(match.State().phase == Phase::AwaitRoulette ? match.RouletteAmounts() : std::vector<i64>{}, result);
+        }
+        CHECK(false);
+        return std::make_pair(std::vector<i64>{}, CommandResult{});
+    };
+    const auto income = land(SpaceType::Income).first, bonus = land(SpaceType::Bonus).first;
+    CHECK(!income.empty() && income.size() == bonus.size());
+    for(std::size_t i = 0; i < income.size(); ++i) CHECK(std::abs(bonus[i] - income[i] * 2) <= 2);
+    const CommandResult event = land(SpaceType::Event).second;
+    CHECK(HasEvent(event, EventType::WorldEvent) || HasEvent(event, EventType::CardDrawn));
+}
+
 TEST(JournalRemembersAcrossMatches) {
     Journal journal;
     CHECK(journal.Visit(688, "2026.1.2") && !journal.Visit(688, "2026.3.4"));

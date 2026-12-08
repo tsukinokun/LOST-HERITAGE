@@ -36,6 +36,8 @@ namespace LostHeritage {
         Loss,        // 損失
         Card,        // カード
         Heritage,    // 遺産
+        Bonus,       // ボーナス（額が2倍の収入）
+        Event,       // イベント（世界の出来事が起きる）
     };
 
     //! 航路の種類です。

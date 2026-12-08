@@ -182,7 +182,7 @@ namespace LostHeritage {
         // 全世界の盤と、記憶の地・待つ地では、前の旅で訪れた所にも色が残っている
         for(std::size_t i = 0; i < m_visited.size(); ++i) {
             const HeritageData& heritage = m_data.heritages.Rows()[i];
-            if(m_data.IsAtlas() || heritage.kind != HeritageKind::Normal)
+            if(m_data.IsLarge() || heritage.kind != HeritageKind::Normal)
                 m_visited[i] = m_journal.Find(heritage.number).visits > 0;
         }
         m_sound.Load(m_scene);
@@ -204,19 +204,32 @@ namespace LostHeritage {
         const Board& board = m_data.board;
         m_glow          = LoadAsset(m_scene, "Assets/World/Glow.png");
         m_nodePositions = m_world.Load(m_data);
-        m_ground.assign(m_world.Pages().size(), entt::null);
-        if(!m_data.IsAtlas())
+        m_ground.assign(m_world.Tiles().size(), entt::null);
+        if(!m_data.IsLarge())
             CreateGround(0);
+        if(m_data.IsEarth()) {
+            // 細かな地面の下に敷く、粗い世界地図。遠くを見るときと、細かな地面ができるまでの間に見せる
+            MaterialData rough;
+            rough.roughness = 0.95f;
+            rough.specular  = 0.1f;
+            rough.albedoMap = m_world.Pages().front().folder + "/Map.png";
+            CreateModel(m_scene, CreateModelAsset(m_scene, "earth", m_world.Pages().front().map.BuildMesh(16), rough), hlslpp::float3(0, -1.5f, 0));
+            auto& lens = m_scene.GetRegistry().GetComponent<CameraComponent>(m_camera);
+            lens.nearZ = 0.5f;
+            lens.farZ  = 4000.0f;
+            lens.dirty = true;
+        }
 
         MaterialData ground;
         ground.roughness = 0.95f;
         ground.specular  = 0.1f;
         // 地図の外まで続く面。世界なら海、地域なら地図の余白の紙
         MeshBuilder ocean;
-        const float sideX = m_world.Width() * 0.5f + 300.0f, sideZ = m_world.Depth() * 0.5f + 250.0f;
+        const float spare = m_data.IsEarth() ? 2500.0f : 0.0f;
+        const float sideX = m_world.Width() * 0.5f + 300.0f + spare, sideZ = m_world.Depth() * 0.5f + 250.0f + spare;
         ocean.AddQuad(hlslpp::float3(-sideX, 0, -sideZ), hlslpp::float3(-sideX, 0, sideZ), hlslpp::float3(sideX, 0, sideZ), hlslpp::float3(sideX, 0, -sideZ));
         ground.baseColor = m_data.map.Wraps() ? FromSrgb8(28, 66, 104) : FromSrgb8(206, 190, 156);
-        CreateModel(m_scene, CreateModelAsset(m_scene, "ocean", ocean.Build(), ground), hlslpp::float3(0, -0.06f, 0));
+        CreateModel(m_scene, CreateModelAsset(m_scene, "ocean", ocean.Build(), ground), hlslpp::float3(0, m_data.IsEarth() ? -3.0f : -0.06f, 0));
 
         // マスとコマは、色の抜けた世界でも見分けられるようにトゥーンで描く
         MaterialData toon;
@@ -252,21 +265,27 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     //! 地図1枚の地面を作ります。
     //----------------------------------------------------------------------------
-    void BoardScene::CreateGround(std::size_t page) {
-        const Atlas::Page& source = m_world.Pages()[page];
+    void BoardScene::CreateGround(std::size_t index) {
+        const Atlas::Tile& tile   = m_world.Tiles()[index];
+        const Atlas::Page& source = m_world.Pages()[tile.page];
+        const std::string  name   = m_data.IsEarth() ? "/Tile_" + std::to_string(tile.column) + "_" + std::to_string(tile.row) : "/Map";
         MaterialData       ground;
         ground.roughness = 0.95f;
         ground.specular  = 0.1f;
-        ground.albedoMap = source.folder + "/Map.png";
+        ground.albedoMap = source.folder + name + ".png";
         // 何枚も並べるときは、升目を粗くして軽くする
-        const auto model = CreateModelAsset(m_scene, "ground_" + source.folder, source.map.BuildMesh(m_data.IsAtlas() ? 2 : 1), ground);
-        m_ground[page]   = CreateModel(m_scene, model, hlslpp::float3(source.x, 0, source.z));
+        const auto model = CreateModelAsset(m_scene, "ground_" + source.folder + name, m_data.IsEarth() ? source.map.BuildTile(tile.column, tile.row) : source.map.BuildMesh(m_data.IsAtlas() ? 2 : 1), ground);
+        m_ground[index]  = CreateModel(m_scene, model, hlslpp::float3(tile.x, 0, tile.z));
     }
 
     //----------------------------------------------------------------------------
     //! 全世界の盤で、カメラの近くの物だけを見せます。
     //----------------------------------------------------------------------------
     void BoardScene::ShowNearby() {
+        if(m_data.IsEarth()) {
+            ShowNearbyOnEarth();
+            return;
+        }
         if(!m_data.IsAtlas())
             return;
         // 見渡している間は、今の地図1枚ぶんを見せる
@@ -279,7 +298,7 @@ namespace LostHeritage {
                 return;
             for(const u32 node : Targets()) {
                 auto&             models = m_scene.GetRegistry();
-                const std::size_t page   = m_world.PageAt(float(m_nodePositions[node].x), float(m_nodePositions[node].z));
+                const std::size_t page   = m_world.TileAt(float(m_nodePositions[node].x), float(m_nodePositions[node].z));
                 if(m_ground[page] == entt::null)
                     CreateGround(page);
                 models.GetComponent<ModelComponent>(m_ground[page]).visible = true;
@@ -312,6 +331,60 @@ namespace LostHeritage {
             registry.GetComponent<ModelComponent>(m_landmarks[i].grove).visible    = show && m_landmarks[i].shown > 0.26f;
         }
         showReachable();
+    }
+
+    //----------------------------------------------------------------------------
+    //! ひとつの世界の盤で、カメラの近くの物だけを見せます。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowNearbyOnEarth() {
+        constexpr float      kHigh    = 330.0f;    // これより高ければ、粗い世界地図だけを見せる
+        auto&                registry = m_scene.GetRegistry();
+        const hlslpp::float3 at       = registry.GetComponent<CameraComponent>(m_camera).lookAtTarget;
+        const float          height   = float(registry.GetComponent<TransformComponent>(m_camera).position.y);
+        const bool           high     = height > kHigh;
+        const float          reach    = high ? 1.0e5f : height < 40.0f ? 52.0f : 40.0f * std::ceil((60.0f + height * 1.1f) / 40.0f);
+        const float          moved    = std::abs(float(at.x - m_shownFocus.x)) + std::abs(float(at.z - m_shownFocus.z));
+
+        // 地面を作ると一瞬止まるので、カメラが飛んでいる間は粗い世界地図で済ませ、着いてから1つずつ作る
+        const bool flying = std::abs(float(at.x - m_lastLook.x)) + std::abs(float(at.z - m_lastLook.z)) > 1.5f;
+        m_lastLook        = at;
+        bool made         = flying;
+        for(std::size_t i = 0; i < m_ground.size(); ++i) {
+            const Atlas::Tile& tile = m_world.Tiles()[i];
+            const bool         show = !high && std::abs(tile.x - float(at.x)) < tile.width * 0.5f + reach * 0.9f && std::abs(tile.z - float(at.z)) < tile.depth * 0.5f + reach * 0.7f;
+            if(show && !made && m_ground[i] == entt::null) {
+                CreateGround(i);
+                made = true;
+            }
+            if(m_ground[i] != entt::null)
+                registry.GetComponent<ModelComponent>(m_ground[i]).visible = show;
+        }
+
+        if(moved >= 6.0f || reach != m_shownReach) {
+            m_shownFocus      = at;
+            m_shownReach      = reach;
+            const auto isNear = [&](u32 node) { return std::abs(float(m_nodePositions[node].x - at.x)) < reach && std::abs(float(m_nodePositions[node].z - at.z)) < reach; };
+            for(u32 i = 0; i < m_nodes.size(); ++i) {
+                // 高くからは、遺産だけを点で見せる
+                const bool heritage = m_data.board.Node(i).heritage >= 0;
+                registry.GetComponent<ModelComponent>(m_nodes[i]).visible = high ? heritage : isNear(i);
+                if(heritage) {
+                    auto&       tile  = registry.GetComponent<TransformComponent>(m_nodes[i]);
+                    const float scale = high ? std::max(1.0f, height / 420.0f) : 1.0f;
+                    tile.scale        = hlslpp::float3(scale, scale, scale);
+                    tile.dirty        = true;
+                }
+            }
+            for(u32 i = 0; i < m_landmarks.size(); ++i) {
+                const bool show = !high && isNear(i);
+                registry.GetComponent<ModelComponent>(m_landmarks[i].building).visible = show;
+                registry.GetComponent<ModelComponent>(m_landmarks[i].grove).visible    = show && m_landmarks[i].shown > 0.26f;
+            }
+        }
+        // 進む先は、遠くても必ず見せる
+        if(IsChoosingWay()) {
+            for(const u32 node : Targets()) registry.GetComponent<ModelComponent>(m_nodes[node]).visible = true;
+        }
     }
 
     //----------------------------------------------------------------------------
@@ -413,7 +486,7 @@ namespace LostHeritage {
         }
 
         // 色を戻す絵。1画素がおよそ 0.35 の長さになる（広い全世界の盤では粗くする）
-        const float cell = m_data.IsAtlas() ? 1.2f : 0.35f;
+        const float cell = m_data.IsEarth() ? 1.6f : m_data.IsAtlas() ? 1.2f : 0.35f;
         m_maskWidth  = static_cast<u32>(m_world.Width() / cell);
         m_maskHeight = static_cast<u32>(m_world.Depth() / cell);
         m_colorMask  = GetEngineContext(m_scene).renderer->GetResources().CreateTexture(m_maskWidth, m_maskHeight, Tsukino::GraphicsCommon::TextureFormat::R8, nullptr, 0);
@@ -778,7 +851,7 @@ namespace LostHeritage {
                         se(Se::Card);
                         say("記録帳に、新しい切手が増えた", 1.0f);
                     }
-                    if(m_data.IsAtlas() || kind != HeritageKind::Normal)
+                    if(m_data.IsLarge() || kind != HeritageKind::Normal)
                         m_sequencer.Schedule(delay, [this, event] {
                             m_visited[event.node] = true;
                             PaintColor();
@@ -1446,10 +1519,11 @@ namespace LostHeritage {
         auto&       registry = m_scene.GetRegistry();
         const auto& input    = *GetEngineContext(m_scene).inputSystem;
 
+        const float far = m_data.IsEarth() ? std::max(1.0f, float(registry.GetComponent<TransformComponent>(m_camera).position.y) / 75.0f) : 1.0f;
         for(u32 i = 0; i < m_pawns.size(); ++i) {
             // 同じマスのコマが重ならないように、人ごとに置く位置をずらす
             const auto     sharing = std::count(m_shownNodes.begin(), m_shownNodes.end(), m_shownNodes[i]);
-            const float    spread  = sharing > 1 ? 0.42f : 0.0f;
+            const float    spread  = sharing > 1 ? 0.42f * far : 0.0f;
             hlslpp::float3 target  = m_nodePositions[m_shownNodes[i]] + hlslpp::float3((i & 1) ? spread : -spread, kTileHeight, (i & 2) ? spread : -spread);
 
             // 動いている間は跳ねる。手番のコマは、止まっている間も小さく弾む
@@ -1466,7 +1540,9 @@ namespace LostHeritage {
                                      : hlslpp::float3(Damp(float(transform.position.x), float(target.x), 11.0f, deltaTime),
                                                       Damp(float(transform.position.y), float(target.y), 18.0f, deltaTime),
                                                       Damp(float(transform.position.z), float(target.z), 11.0f, deltaTime));
-            transform.dirty    = true;
+            // 高くから見渡すときは、コマを大きくする
+            transform.scale = hlslpp::float3(far, far, far);
+            transform.dirty = true;
         }
 
         // 忘却の影は、憑いた人の後ろに揺れながら付いていく
@@ -1478,9 +1554,9 @@ namespace LostHeritage {
             const float          x      = float(pawn.x) + 0.75f + sway * 0.12f;
             const float          z      = float(pawn.z) + 0.2f;
             // 遠くの人へ移るときは、世界を横切らせない
-            const bool  far = std::abs(x - float(shadow.position.x)) + std::abs(z - float(shadow.position.z)) > 12.0f;
+            const bool  jump = std::abs(x - float(shadow.position.x)) + std::abs(z - float(shadow.position.z)) > 12.0f;
             const float y   = float(pawn.y) + 0.35f + std::sin(m_time * 3.1f) * 0.1f;
-            shadow.position = far ? hlslpp::float3(x, y, z)
+            shadow.position = jump ? hlslpp::float3(x, y, z)
                                   : hlslpp::float3(Damp(float(shadow.position.x), x, 4.0f, deltaTime), y, Damp(float(shadow.position.z), z, 4.0f, deltaTime));
             shadow.scale    = hlslpp::float3(1.0f + sway * 0.06f, 1.0f - sway * 0.06f, 1.0f + sway * 0.06f);
             shadow.dirty    = true;
@@ -1501,7 +1577,7 @@ namespace LostHeritage {
         SetColor(m_nodes[m_shownTorch], kGold, 1.6f + flicker * 0.6f);
         auto& beam    = registry.GetComponent<TransformComponent>(m_beam);
         beam.position = m_nodePositions[m_shownTorch];
-        beam.scale    = hlslpp::float3(1.0f + flicker * 0.08f, 1.0f, 1.0f + flicker * 0.08f);
+        beam.scale    = hlslpp::float3(1.0f + flicker * 0.08f, 1.0f, 1.0f + flicker * 0.08f) * hlslpp::float1(far);
         beam.dirty    = true;
 
         AnimateRestoration(deltaTime);
@@ -1761,10 +1837,13 @@ namespace LostHeritage {
         const hlslpp::float3 subject = m_focus + hlslpp::float3(2.4f, 0.0f, 0.6f) * m_close - hlslpp::float3(0.0f, 0.0f, 2.0f) * m_lower;
         // 進む先を選ぶ間は、下が手帳に隠れるので、コマを少し上に映す
         m_lower = Damp(m_lower, IsChoosingWay() ? 1.0f : 0.0f, 4.0f, deltaTime);
-        const bool           wraps   = m_data.pages.front().map.Wraps();
+        const bool           wraps   = m_data.pages.front().map.Wraps() && !m_data.IsEarth();
         const Atlas::Page&   page    = m_world.Pages()[m_world.PageAt(float(m_focus.x), float(m_focus.z))];
         hlslpp::float3       wide(page.x, page.height, page.z);
-        if(m_data.IsAtlas() && IsChoosingWay() && m_match->State().StepsLeft() > 0)
+        // ひとつの世界の盤では、ホイールで引くと今いる地方を、Tab で世界全体を見せる
+        if(m_data.IsEarth() && !overview)
+            wide = hlslpp::float3(m_focus.x, 1.4f, m_focus.z);
+        if((m_data.IsAtlas() || (m_data.IsEarth() && !overview)) && IsChoosingWay() && m_match->State().StepsLeft() > 0)
             wide = FitReachable(wide);
         const bool first = float(m_sky.y) < 0.0f || m_zoom < 0.01f;
         m_sky            = first ? wide : hlslpp::float3(Damp(float(m_sky.x), float(wide.x), 4.0f, deltaTime), Damp(float(m_sky.y), float(wide.y), 4.0f, deltaTime), Damp(float(m_sky.z), float(wide.z), 4.0f, deltaTime));
@@ -1811,7 +1890,8 @@ namespace LostHeritage {
         };
         std::vector<Box> placed;
         for(const u32 i : order) {
-            if(placed.size() == m_labels.size())
+            // 世界全体を見渡すときは、名前で地図が埋まらないように、灯と進む先だけにする
+            if(placed.size() == m_labels.size() || (m_data.IsEarth() && m_shownReach > 1.0e4f && i != m_shownTorch && !isTarget(i)))
                 break;
             if(!registry.GetComponent<ModelComponent>(m_nodes[i]).visible)
                 continue;
@@ -1892,6 +1972,8 @@ namespace LostHeritage {
             case SpaceType::Income: color = FromSrgb8(58, 96, 132); break;
             case SpaceType::Loss: color = FromSrgb8(138, 58, 46); break;
             case SpaceType::Card: color = FromSrgb8(88, 110, 60); break;
+            case SpaceType::Bonus: color = FromSrgb8(86, 156, 170); break;
+            case SpaceType::Event: color = FromSrgb8(112, 76, 138); break;
             case SpaceType::Heritage:
                 // 修復が進むほど、灰から金へ。記憶の地と待つ地は、静かな石の色のまま
                 if(m_data.heritages.Rows()[m_data.board.Node(node).heritage].kind != HeritageKind::Normal) {

@@ -153,6 +153,10 @@ namespace LostHeritage {
         double      lonScale = 1.0, latScale = 1.0;                      // 1度の長さ
         u32         columns = 0, rows = 0;                               // 高さの升目の数
 
+        //! 絵を区画に分けてあるときの、区画の数を返します（Tools/make_world.py と揃える）。
+        //! @return 横と縦の数
+        [[nodiscard]] std::pair<u32, u32> Tiles() const { return id == "earth" ? std::pair<u32, u32>{12, 6} : std::pair<u32, u32>{1, 1}; }
+
         //! 東西の端がつながっているかを返します。
         //! @return 世界一周の地図なら true
         [[nodiscard]] bool Wraps() const noexcept { return east - west >= 360.0; }
@@ -171,6 +175,9 @@ namespace LostHeritage {
 
     //! 全部の地図を並べた、全世界の盤の id です。
     inline constexpr const char* kAtlas = "atlas";
+
+    //! 1枚の世界地図に全部の遺産を置いた、ひとつの世界の盤の id です。
+    inline constexpr const char* kEarth = "earth";
 
     //! 読み込んだマスターデータ一式です。
     struct GameData {
@@ -196,9 +203,17 @@ namespace LostHeritage {
         //! @return 話（記憶の地でなければ null）
         [[nodiscard]] const MemoryData* MemoryOf(const HeritageData& heritage) const { return heritage.kind == HeritageKind::Memory ? memories.Find(std::to_string(heritage.number)) : nullptr; }
 
-        //! 全世界の盤かを返します。
+        //! 全世界の盤（地図を何枚も並べた物）かを返します。
         //! @return 全世界の盤なら true
         [[nodiscard]] bool IsAtlas() const noexcept { return pages.size() > 1; }
+
+        //! ひとつの世界の盤かを返します。
+        //! @return ひとつの世界の盤なら true
+        [[nodiscard]] bool IsEarth() const { return map.id == kEarth; }
+
+        //! 全部の遺産を置いた、広い盤かを返します。
+        //! @return 広い盤なら true
+        [[nodiscard]] bool IsLarge() const { return IsAtlas() || IsEarth(); }
     };
 
 }    // namespace LostHeritage

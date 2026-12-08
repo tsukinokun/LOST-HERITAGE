@@ -53,7 +53,27 @@ namespace LostHeritage {
             m_depth     = std::max(m_depth, 2.0f * std::abs(page.z) + page.map.Depth());
             page.height = std::max(page.map.Width() / 259.0f, page.map.Depth() / 155.0f);
         }
+        m_tiles.clear();
+        for(std::size_t i = 0; i < m_pages.size(); ++i) {
+            const auto [columns, rows] = data.pages[i].map.Tiles();
+            const float width = m_pages[i].map.Width() / static_cast<float>(columns), depth = m_pages[i].map.Depth() / static_cast<float>(rows);
+            for(u32 row = 0; row < rows; ++row) {
+                for(u32 column = 0; column < columns; ++column) {
+                    const float x = m_pages[i].x - m_pages[i].map.Width() * 0.5f + width * (static_cast<float>(column) + 0.5f);
+                    const float z = m_pages[i].z + m_pages[i].map.Depth() * 0.5f - depth * (static_cast<float>(row) + 0.5f);
+                    m_tiles.push_back({i, column, row, x, z, width, depth});
+                }
+            }
+        }
         return positions;
+    }
+
+    //----------------------------------------------------------------------------
+    //! いちばん近い地面を返します。
+    //----------------------------------------------------------------------------
+    std::size_t Atlas::TileAt(float x, float z) const {
+        const auto away = [&](const Tile& tile) { return std::max(0.0f, std::abs(x - tile.x) - tile.width * 0.5f) + std::max(0.0f, std::abs(z - tile.z) - tile.depth * 0.5f); };
+        return static_cast<std::size_t>(std::min_element(m_tiles.begin(), m_tiles.end(), [&](const Tile& a, const Tile& b) { return away(a) < away(b); }) - m_tiles.begin());
     }
 
     //----------------------------------------------------------------------------

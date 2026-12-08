@@ -44,6 +44,12 @@ namespace LostHeritage {
         //! @return メッシュ
         [[nodiscard]] Tsukino::GraphicsCommon::MeshData BuildMesh(u32 step = 1) const;
 
+        //! 地形を区画に分けた、1区画のメッシュを作ります。真ん中が原点になります。
+        //! @param  [in] column 西から何列目か
+        //! @param  [in] row    北から何行目か
+        //! @return メッシュ（絵には、のりしろがある物とする）
+        [[nodiscard]] Tsukino::GraphicsCommon::MeshData BuildTile(u32 column, u32 row) const;
+
         //! マスを盤面に置きます。込み合う所は、見分けられる間隔まで広げ、足元の山はならします。
         //! @param  [in] board 盤面
         //! @param  [in] page  この地図が何枚目か（ほかの地図のマスは置かない）
