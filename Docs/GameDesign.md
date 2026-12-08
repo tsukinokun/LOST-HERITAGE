@@ -26,7 +26,7 @@
 
 - 遺産ごとに修復事業が3〜5件あり、早い者勝ちで買う。買うと年末に `費用×収益率` が入る
 - 1人で全事業を持つと「単独復興」で収益2倍。修復度＝購入済み費用÷総費用
-- マス：収入／損失／カード／遺産
+- マス：収入／損失／カード／遺産。「ひとつの世界」の遺産がまばらな長い道には、ボーナス（収入の2倍のルーレット）とイベント（世界の出来事が起きる。起こせなければカードを引く）もある
 - **まわして止める**：サイコロとルーレット（収入・損失・灯の援助金）は、押した瞬間のコマ数で結果が決まる。始まりの面と滑る量は乱数なので、狙い撃ちはできない（`src/Rules/Spin.hpp`）
 - **すべて修復し終えたら**：年末に、旅を終えるか、最後の年まで続けるかを選ぶ
 - **旅の記録帳**：人が止まった遺産と、これまでで最も進んだ修復度（CPU の分も）が、試合をまたいで残る。試合の有利不利には関わらない
@@ -79,6 +79,7 @@ TurnStart → [AwaitAction] → [AwaitMove] → Landing ┬→ Arrival → [Awai
 - **手帳の絵**：`Assets/UI` は生成物。直すときは `Tools/make_ui.py` を変えて、`python -I Tools/make_ui.py` で作り直す（Python と Pillow が要る）。置くときは `src/App/Paper` を使う
 - **切手と小さな地図の絵**：`Stamp*.png`・`Kintsugi.png`・`Map_*.png` も生成物。遺産の形や地図を変えたら、`bin\Release\LostHeritage.exe --shapes=Logs/shapes.txt` の後に `python -I Tools/make_stamps.py Logs/shapes.txt` で作り直す
 - **全世界の盤**：`atlas`。15枚の地図を地図帳のように並べて空路でつなぐ（`src/App/Atlas`）。地面は近づいたときに作り、カメラの近くの物だけを見せる
+- **ひとつの世界の盤**：`earth`。1枚の世界地図に1273件すべてを置く。地形の絵は 12×6 の区画に分け、近くの区画だけを作る。引いたときは、粗い世界地図（`Map.png`）と遺産の点だけを見せる。`Map_earth.png` は手作りなので、`make_stamps.py` で作り直したら元に戻す
 
 ### 操作
 
@@ -100,9 +101,10 @@ TurnStart → [AwaitAction] → [AwaitMove] → Landing ┬→ Arrival → [Awai
 
 ## 5. データの書き方
 
-共通のカード・出来事・調整値は `Assets/Data`、地図ごとの遺産と航路は `Assets/Maps/<地図>`。`world`（手作りの28件）、15の地域（合わせて1273件）、全部を並べた `atlas` がある。
+共通のカード・出来事・調整値は `Assets/Data`、地図ごとの遺産と航路は `Assets/Maps/<地図>`。`world`（手作りの28件）、15の地域（合わせて1273件）、全部を並べた `atlas`、全部を1枚の世界地図に置いた `earth` がある。
 
 - 地域と `atlas` の `Heritage.json`・`Board.json` は生成物。地域分け・種別・除く物は `Tools/heritage_areas.py`、日本語の名前は `Tools/heritage_names.txt`、種別ごとの事業名と文は `Tools/heritage_types.json` を直し、`python -I Tools/make_heritage.py <ne_50m_land.geojson>` で作り直す
+- `earth` の遺産は15地域の `Heritage.json` をそのまま読む。地域の地図に収めるためにずらした離島などは、`Positions.json` が本来の位置へ戻す。`Positions.json` と `Board.json` は `make_heritage.py`、地形は `make_world.py <ne_50m_land.geojson> earth` の生成物（この順に作る。反映には `build.bat` も要る）
 - 全遺産の一覧は `Tools/source/heritage.csv`（`Tools/fetch_heritage.py` が Wikidata から取った物を整えた表）
 - `shape` は `src/App/Landmarks.cpp` の形の id。形を足したら `bin\Release\LostHeritage.exe --shapes=Logs/shapes.txt` と `python -I Tools/make_stamps.py Logs/shapes.txt` で切手の絵を作り直す
 - `kind` は normal / memory（記憶の地）/ waiting（待つ地）。memory の話は `Assets/Data/Memories.json` に世界遺産の番号で書く
