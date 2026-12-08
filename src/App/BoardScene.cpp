@@ -495,8 +495,13 @@ namespace LostHeritage {
                 // 一気に進んでいる途中でも、戻る操作を受け取る
                 if(!m_walk.empty() && Keys::IsBackPressed(input))
                     m_turnBack = true;
-                // F を押している間は早送りする
-                m_sequencer.Update(deltaTime * (input.IsKeyDown(KeyCode::F) ? kFastForward : 1.0f));
+                // CPU の番に F を押すと、次に押すまで CPU の番を早送りする
+                if(input.IsKeyPressed(KeyCode::F) && !ended && m_match->State().players[m_shownPlayer].isCpu) {
+                    m_fast = !m_fast;
+                    m_hud.SetGuide(m_scene, CpuGuide());
+                    m_sound.Play(m_scene, Se::Select);
+                }
+                m_sequencer.Update(deltaTime * PlaySpeed(m_shownPlayer));
                 if(ended && !m_sequencer.IsBusy() && (input.IsKeyPressed(KeyCode::Space) || input.IsKeyPressed(KeyCode::Enter) || input.IsKeyPressed(KeyCode::LButton)))
                     m_toTitle = true;
             }
@@ -505,7 +510,7 @@ namespace LostHeritage {
                 if(m_viewDirty)
                     RefreshView();
                 if(m_match->State().phase == Phase::AwaitRoulette) {
-                    HandleRoulette(deltaTime * (input.IsKeyDown(KeyCode::F) ? kFastForward : 1.0f));
+                    HandleRoulette(deltaTime * PlaySpeed(m_match->State().currentPlayer));
                 } else if(m_match->State().phase == Phase::AwaitListen && IsHumanDeciding()) {
                     HandleMemory(deltaTime);
                 } else if(m_match->State().phase != Phase::MatchEnd) {
@@ -525,6 +530,22 @@ namespace LostHeritage {
             api.ChangeScene(std::make_unique<TitleScene>());
         }
         m_scene.Update(deltaTime);
+    }
+
+    //----------------------------------------------------------------------------
+    //! 演出の速さを返します。
+    //----------------------------------------------------------------------------
+    float BoardScene::PlaySpeed(u32 player) {
+        const bool held = GetEngineContext(m_scene).inputSystem->IsKeyDown(KeyCode::F);
+        const bool cpu  = m_match->State().players[player].isCpu;
+        return (cpu ? m_fast : held) ? kFastForward : 1.0f;
+    }
+
+    //----------------------------------------------------------------------------
+    //! CPU の番の案内を返します。
+    //----------------------------------------------------------------------------
+    std::string BoardScene::CpuGuide() const {
+        return std::string(m_fast ? "CPU の番を早送りしています　F：元の速さに戻す" : "CPU が考えています　F：早送り") + "　Esc：一休み";
     }
 
     //----------------------------------------------------------------------------
@@ -1093,7 +1114,7 @@ namespace LostHeritage {
         if(state.phase == Phase::AwaitFarewell) {
             guide = "世界のすべてに、色が戻った";
         } else if(state.phase != Phase::MatchEnd && m_match->Current().isCpu) {
-            guide = "CPU が考えています　F：早送り　Esc：一休み";
+            guide = CpuGuide();
         } else if(state.phase == Phase::MatchEnd) {
             guide = "Tab：世界を見渡す　Enter／クリック：タイトルへ";
         } else if(m_pendingCard >= 0) {
@@ -1288,7 +1309,7 @@ namespace LostHeritage {
                            }});
         const int volume = SaveFile::ReadVolume();
         choices.push_back({"音量　" + std::to_string(volume) + "%", "", true, false, [this, volume] {
-                               const int next = volume >= 100 ? 0 : std::min(100, volume + 20);
+                               const int next = volume >= 100 ? 0 : std::min(100, volume + 10);
                                GetEngineContext(m_scene).audioManager->SetMasterVolume(static_cast<float>(next) / 100.0f);
                                SaveFile::WriteVolume(next);
                                m_sound.Play(m_scene, Se::Select);
@@ -1318,7 +1339,7 @@ namespace LostHeritage {
                                    {"Enter", "ここに止まる"}};
         constexpr Line kOther[] = {{"ホイール", "進む先を選ぶ間、引いたり寄ったりする"},
                                    {"Tab", "押している間、地図を見渡す"},
-                                   {"F", "押している間、早送りする"},
+                                   {"F", "CPU の番を早送りする（もう一度で戻る）"},
                                    {"数字キー", "手札や事業を選ぶ"},
                                    {"F11", "全画面にする"},
                                    {"Esc", "一休みする"}};
@@ -1472,7 +1493,7 @@ namespace LostHeritage {
         // サイコロは、画面の中央より少し手前に転がす
         if(!m_paused) {
             const float x = float(m_focus.x) + 3.0f, z = float(m_focus.z) - 2.6f;
-            m_dice.Update(m_scene, hlslpp::float3(x, m_world.Height(x, z), z), deltaTime * (input.IsKeyDown(KeyCode::F) && !m_rolling ? kFastForward : 1.0f));
+            m_dice.Update(m_scene, hlslpp::float3(x, m_world.Height(x, z), z), deltaTime * (m_rolling ? 1.0f : PlaySpeed(m_shownPlayer)));
         }
 
         // 灯は明滅させる

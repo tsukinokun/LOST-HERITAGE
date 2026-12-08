@@ -160,7 +160,7 @@ namespace LostHeritage {
                                m_journalView.Open(m_scene, m_sound, m_journal);
                            }});
         choices.push_back({"音量　" + std::to_string(m_volume) + "%", "", true, false, select([this] {
-                               m_volume = m_volume >= 100 ? 0 : m_volume + 20;
+                               m_volume = m_volume >= 100 ? 0 : std::min(100, m_volume + 10);
                                GetEngineContext(m_scene).audioManager->SetMasterVolume(static_cast<float>(m_volume) / 100.0f);
                                SaveFile::WriteVolume(m_volume);
                            })});

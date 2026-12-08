@@ -107,6 +107,15 @@ namespace LostHeritage {
         //! @param  [in] count    粒の数
         void Sparkle(const hlslpp::float3& position, int count);
 
+        //! 演出の速さを返します。
+        //! @param  [in] player 演出の上で、手番のプレイヤー
+        //! @return 速さ（ふだんは 1）
+        [[nodiscard]] float PlaySpeed(u32 player);
+
+        //! CPU の番の案内を返します。
+        //! @return 文
+        [[nodiscard]] std::string CpuGuide() const;
+
         //! 操作を試合に渡し、起きたことの演出を予約します。
         //! @param  [in] command 操作
         void Submit(const Command& command);
@@ -310,6 +319,7 @@ namespace LostHeritage {
         DiceView            m_dice;              // サイコロ
         RouletteView        m_roulette;          // お金のルーレット
         bool                m_rolling = false;   // 人がサイコロを振っている最中か
+        bool                m_fast    = false;   // CPU の番を早送りするか
         float               m_rattle  = 0.0f;    // 次に手の中で鳴る時刻
         Hud                 m_hud;               // 旅の手帳
         std::vector<Entity> m_labels;            // 名札（近くの遺産に使い回す）
