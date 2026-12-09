@@ -43,7 +43,8 @@ namespace LostHeritage {
                            const std::string&  value,
                            const std::string&  note,
                            std::vector<Choice> choices,
-                           Choice              last) {
+                           Choice              last,
+                           const std::string&  footer) {
         Clear(scene);
         // 同じ画面を作り直すだけなら、もう一度滑りこませない
         if(m_title != title || m_look != look)
@@ -56,7 +57,7 @@ namespace LostHeritage {
             m_items.push_back(std::move(item));
         }
         if(look == PanelLook::Tickets)
-            LayTickets(scene, title, value, note);
+            LayTickets(scene, title, value, note, footer);
         else if(look == PanelLook::Postcards)
             LayPostcards(scene, title, note);
         else
@@ -91,7 +92,7 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     //! 手帳の1枚と切符を置きます。
     //----------------------------------------------------------------------------
-    void ChoicePanel::LayTickets(Scene& scene, const std::string& title, const std::string& value, const std::string& note) {
+    void ChoicePanel::LayTickets(Scene& scene, const std::string& title, const std::string& value, const std::string& note, const std::string& footer) {
         m_base = Paper::Picture(scene, "Sheet", float2(1004, 318), float2(510, 560), kOrder);
         m_parts.push_back(m_base);
         m_parts.push_back(Paper::Write(scene, title, float2(-196, -226), kPen, 0.95f, kOrder + 1, m_base, true, Paper::Align::Left, 400.0f));
@@ -119,6 +120,10 @@ namespace LostHeritage {
             m_parts.push_back(item.stub);
             m_parts.push_back(Paper::Write(scene, std::to_string(i + 1), float2(-3, -2), kRed, 0.8f, kOrder + 5, item.stub, true, Paper::Align::Center));
         }
+        // 札の下の余白に、小さく添える
+        if(!footer.empty())
+            m_parts.push_back(Paper::Write(scene, footer, float2(-194, -98.0f + 68.0f * static_cast<float>(m_items.size()) + 8.0f), kPen, 0.5f, kOrder + 1, m_base, false,
+                                           Paper::Align::Left, 420.0f));
     }
 
     //----------------------------------------------------------------------------

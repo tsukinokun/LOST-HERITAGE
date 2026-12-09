@@ -893,6 +893,9 @@ namespace LostHeritage {
                     else if(kind == HeritageKind::Normal && m_options.autosave && !players[event.player].isCpu && m_journal.Find(m_data.heritages.Rows()[m_data.board.Node(event.node).heritage].number).visits == 1) {
                         se(Se::Card);
                         say("記録帳に、新しい切手が増えた", 1.0f);
+                        // 初めて訪れた遺産は、何が評価されたかを知らせる
+                        if(const HeritageData& heritage = m_data.heritages.Rows()[m_data.board.Node(event.node).heritage]; !heritage.note.empty())
+                            say(heritage.note, 2.6f);
                     }
                     if(m_data.IsLarge() || kind != HeritageKind::Normal)
                         m_sequencer.Schedule(delay, [this, event] {
@@ -1310,7 +1313,10 @@ namespace LostHeritage {
             choices.push_back({project.name, detail, m_match->CanBuy(index, i), owner >= 0, [this, i] { Submit(BuyProject{i}); }});
         }
         const std::string discount = m_match->State().discount > 0 ? "　" + std::to_string(m_match->State().discount) + "% 引き" : "";
-        // 季節の恵み（何月に何%）
+        // 登録基準と評価、季節の恵み（何月に何%）
+        std::string footer;
+        if(!heritage.criteria.empty())
+            footer = "登録基準 " + GameData::CriteriaMarks(heritage) + "\n" + Paper::Wrap(m_data.Appraisal(heritage), 25);
         std::string blessings;
         for(const u32 b : m_data.blessingsOf[index]) {
             std::string months;
@@ -1319,13 +1325,15 @@ namespace LostHeritage {
                     months += (months.empty() ? "" : "・") + std::to_string(month);
             }
             const BlessingData& blessing = m_data.blessings.Rows()[b];
-            blessings += "　" + months + "月 " + blessing.name + " " + std::to_string(blessing.percent) + "%";
+            blessings += (blessings.empty() ? "季節の恵み　" : "　") + months + "月 " + blessing.name + " " + std::to_string(blessing.percent) + "%";
         }
+        if(!blessings.empty())
+            footer += (footer.empty() ? "" : "\n") + blessings;
         m_panel.Show(m_scene, PanelLook::Tickets, heritage.name,
-                  "修復度 " + std::to_string(percent) + "%" + discount + blessings,
+                  "修復度 " + std::to_string(percent) + "%" + discount,
                   percent == 100 ? heritage.restoredText : heritage.ruinText,
                   std::move(choices),
-                  {"旅を続ける", "", true, false, [this] { Submit(EndInvest{}); }});
+                  {"旅を続ける", "", true, false, [this] { Submit(EndInvest{}); }}, footer);
     }
 
     //----------------------------------------------------------------------------

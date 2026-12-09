@@ -51,6 +51,8 @@ namespace LostHeritage {
         i32                      number = 0;      // 世界遺産の番号（地図が違っても同じ）
         i32                      year   = 0;      // 登録年（わからなければ 0）
         std::string              place;           // ある国
+        std::vector<std::string> criteria;        // 登録基準（"i"〜"x"）
+        std::string              note;            // 何が評価されたか（書いていなければ空）
         HeritageKind             kind = HeritageKind::Normal;    // 扱い
 
         //! 全事業の費用の合計を返します。
@@ -101,6 +103,13 @@ namespace LostHeritage {
         WorldEffect effect = WorldEffect::CashAll;     // 効果
         i64         amount = 0;                        // 効果の量
         i32         weight = 0;                        // 起きやすさ
+    };
+
+    //! 世界遺産の登録基準1つです。
+    struct CriterionData {
+        std::string id;       // "i"〜"x"
+        std::string label;    // 短い名前（例「歴史の見本」）
+        std::string text;     // 意味
     };
 
     //! 季節の恵み1種類です。当てはまる遺産に事業を持つ人が、決まった月に受け取ります。
@@ -199,6 +208,7 @@ namespace LostHeritage {
         Tsukino::IO::DataTable<WorldEventData> events;       // 世界の出来事
         Tsukino::IO::DataTable<MemoryData>     memories;     // 記憶の地の話
         Tsukino::IO::DataTable<BlessingData>   blessings;    // 季節の恵み
+        Tsukino::IO::DataTable<CriterionData>  criteria;     // 世界遺産の登録基準
         std::vector<std::vector<u32>>          blessed;      // [恵み] 当てはまる遺産の番号（記憶の地と待つ地は除く）
         std::vector<std::vector<u32>>          blessingsOf;  // [遺産] 当てはまる恵みの番号
         std::vector<std::string>               regions;      // 地域（遺産の表に出てくる順）
@@ -218,6 +228,16 @@ namespace LostHeritage {
         //! @param  [in] heritage 遺産
         //! @return 話（記憶の地でなければ null）
         [[nodiscard]] const MemoryData* MemoryOf(const HeritageData& heritage) const { return heritage.kind == HeritageKind::Memory ? memories.Find(std::to_string(heritage.number)) : nullptr; }
+
+        //! 登録基準を「(ii)(iv)」の形で返します。
+        //! @param  [in] heritage 遺産
+        //! @return 登録基準（無ければ空）
+        [[nodiscard]] static std::string CriteriaMarks(const HeritageData& heritage);
+
+        //! 何が評価されたかを返します。書いていなければ、登録基準の短い名前を並べた物です。
+        //! @param  [in] heritage 遺産
+        //! @return 評価の説明（登録基準も無ければ空）
+        [[nodiscard]] std::string Appraisal(const HeritageData& heritage) const;
 
         //! 季節の恵みが、その遺産でその月に起き得るかを返します。
         //! @param  [in] blessing 恵みの番号

@@ -30,6 +30,9 @@ import heritage_areas as rules
 from make_world import AREAS, land_mask, sites_of, to_px
 
 TOOLS = pathlib.Path(__file__).resolve().parent
+# 何が評価されたか（番号<TAB>文）。自分たちの言葉で書く
+NOTES = {int(number): text.strip() for number, text in (line.split("\t", 1) for line in (TOOLS / "heritage_notes.txt").read_text(encoding="utf-8").splitlines()
+                                                         if line.strip() and not line.startswith("#"))}
 MAPS = TOOLS.parent / "Assets" / "Maps"
 NATURAL = {"mountain", "lake", "karst", "forest", "ice", "bamboo", "volcano", "island", "mangrove", "wetland", "desert", "steppe", "fossil",
            "savanna", "canyon", "reef", "falls", "cave", "glacier", "dunes"}
@@ -48,6 +51,10 @@ def load_sites():
             years[row["item"]] = min(years.get(row["item"], "9999"), year or "9999")
     for row in data["parts"]:
         parts.setdefault(row["item"], row["coord"])
+    criteria = collections.defaultdict(set)
+    for row in data["criteria"]:
+        criteria[row["item"]].add(rules.CRITERIA[row["criterion"]])
+    order = list(rules.CRITERIA.values())
     groups = collections.defaultdict(dict)
     for row in data["sites"]:
         groups[int(re.match(r"\d+", row["id"]).group())].setdefault(row["item"], row)
@@ -58,8 +65,10 @@ def load_sites():
         coord = row.get("coord") or next((r["coord"] for r in rows.values() if "coord" in r), parts.get(row["item"], ""))
         lon, lat = (float(v) for v in coord[6:-1].split()) if coord.startswith("Point(") else (None, None)
         year = years.get(row["item"], "")
+        # 登録基準は本体の項目から。本体に無ければ、構成資産でない項目から集める
+        marks = criteria[row["item"]] or set().union(*(criteria[r["item"]] for r in rows.values() if "-" not in r["id"]))
         sites[number] = {"number": number, "name": row.get("ja", ""), "english": row.get("en", ""), "countries": "/".join(sorted(countries[row["item"]])),
-                         "year": str(rules.YEARS.get(number, "" if year == "9999" or year < "1978" else year)), "lat": lat, "lon": lon, "note": rules.REMOVED.get(number) or (number in rules.MEMORY and "記憶の地") or (number in rules.WAITING and "待つ地") or ""}
+                         "year": str(rules.YEARS.get(number, "" if year == "9999" or year < "1978" else year)), "lat": lat, "lon": lon, "criteria": "/".join(sorted(marks, key=order.index)), "note": rules.REMOVED.get(number) or (number in rules.MEMORY and "記憶の地") or (number in rules.WAITING and "待つ地") or ""}
     return sites
 
 
@@ -149,11 +158,20 @@ def hush(source, number):
         source.update(shape="cenotaph" if kind == "memory" else "lantern", ruinText="" if kind == "memory" else QUIET, restoredText="", projects=[])
 
 
+def category_of(site, guess):
+    """文化・自然・複合は、登録基準で決まる（(i)〜(vi) が文化、(vii)〜(x) が自然）。基準がわからなければ形から推した物"""
+    marks = set(site["criteria"].split("/")) - {""}
+    if not marks:
+        return guess
+    natural, cultural = bool(marks & {"vii", "viii", "ix", "x"}), bool(marks - {"vii", "viii", "ix", "x"})
+    return "mixed" if natural and cultural else "natural" if natural else "cultural"
+
+
 def facts(site, names):
     """記録帳に載せる事実"""
     number = site["number"]
     codes = [] if site["number"] == 724 else site["countries"].split("/") if site["countries"] else ["NL"]
-    return {"number": number, "kind": kind_of(number), "year": int(site["year"] or 0), "place": rules.PLACE_NAMES.get(number) or "・".join(names.get("NL", "オランダ") if c == "NL" else names[c] for c in codes if c in names or c == "NL")}
+    return {"number": number, "kind": kind_of(number), "year": int(site["year"] or 0), "criteria": [c for c in site["criteria"].split("/") if c], "note": NOTES.get(number, ""), "place": rules.PLACE_NAMES.get(number) or "・".join(names.get("NL", "オランダ") if c == "NL" else names[c] for c in codes if c in names or c == "NL")}
 
 
 def rows_of(area_id, sites):
@@ -200,6 +218,7 @@ def make_area(area_id, sites, land_path):
                       "lat": 0, "lon": 0, "ruinText": ruin[k % len(ruin)], "restoredText": restored[k % len(restored)],
                       "projects": make_projects(number, (small, middle, large))}
         source.update(lat=round(lat, 3), lon=round(lon - 360 if lon > 180 else lon, 3), **facts(site, countries))
+        source["category"] = category_of(site, source["category"])
         hush(source, number)
         heritages.append(source)
     start = rules.START[area_id]
@@ -384,7 +403,7 @@ def make_earth(land_path):
 def mark_world(sites):
     """手作りの28件にも、記録帳に載せる事実を書き込む"""
     path, countries = MAPS / "world" / "Heritage.json", country_names()
-    text = re.sub(r' "number": \d+,(?: "kind": "\w+",)? "year": \d+, "place": "[^"]*",', "", path.read_text(encoding="utf-8"))
+    text = re.sub(r' "number": \d+,(?: "kind": "\w+",)? "year": \d+,(?: "criteria": \[[^\]]*\],)?(?: "note": "[^"]*",)? "place": "[^"]*",', "", path.read_text(encoding="utf-8"))
     for number, key in rules.HANDMADE.items():
         fact = json.dumps(facts(sites[number], countries), ensure_ascii=False)[1:-1]
         assert f'{{ "id": "{key}",' in text, key

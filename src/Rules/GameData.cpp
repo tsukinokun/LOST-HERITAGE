@@ -39,6 +39,8 @@ namespace LostHeritage {
                 make_nvp("number", h.number),
                 make_nvp("year", h.year),
                 make_nvp("place", h.place),
+                make_nvp("criteria", h.criteria),
+                make_nvp("note", h.note),
                 make_nvp("kind", kind));
         if(kind != "normal" && kind != "memory" && kind != "waiting")
             throw std::runtime_error("unknown kind '" + kind + "'");
@@ -93,6 +95,11 @@ namespace LostHeritage {
                                              {"region_loss", WorldEffect::RegionLoss},
                                              {"torch_moves", WorldEffect::TorchMoves},
                                              {"card_all", WorldEffect::CardAll}});
+    }
+
+    template <class Archive>
+    void load(Archive& archive, CriterionData& c) {
+        archive(make_nvp("short", c.label), make_nvp("text", c.text));
     }
 
     template <class Archive>
@@ -198,6 +205,29 @@ namespace LostHeritage {
             return {};
         }
     }    // namespace
+
+    //----------------------------------------------------------------------------
+    //! 登録基準を「(ii)(iv)」の形で返します。
+    //----------------------------------------------------------------------------
+    std::string GameData::CriteriaMarks(const HeritageData& heritage) {
+        std::string marks;
+        for(const std::string& mark : heritage.criteria) marks += "(" + mark + ")";
+        return marks;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 何が評価されたかを返します。
+    //----------------------------------------------------------------------------
+    std::string GameData::Appraisal(const HeritageData& heritage) const {
+        if(!heritage.note.empty())
+            return heritage.note;
+        std::string text;
+        for(const std::string& mark : heritage.criteria) {
+            if(const CriterionData* criterion = criteria.Find(mark))
+                text += (text.empty() ? "" : "・") + criterion->label;
+        }
+        return text.empty() ? text : text + "が評価された";
+    }
 
     //----------------------------------------------------------------------------
     //! 季節の恵みが、その遺産でその月に起き得るかを返します。
@@ -340,6 +370,15 @@ namespace LostHeritage {
             if(card.weight < 0 || (card.effect == CardEffect::Dice && card.amount < 1)
                || (card.effect == CardEffect::Discount && (card.amount < 1 || card.amount > 99)))
                 return fail("card '" + card.id + "': the amount or weight is out of range");
+        }
+
+        if(!criteria.Load(folder + "/Criteria.json", "criteria"))
+            return fail(criteria.Error());
+        for(const HeritageData& heritage : heritages.Rows()) {
+            for(const std::string& mark : heritage.criteria) {
+                if(!criteria.Find(mark))
+                    return fail("heritage '" + heritage.id + "': unknown criterion '" + mark + "'");
+            }
         }
 
         if(!blessings.Load(folder + "/Blessings.json", "blessings"))

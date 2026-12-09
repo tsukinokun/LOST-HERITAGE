@@ -233,7 +233,8 @@ namespace LostHeritage {
         scene.GetRegistry().GetComponent<SpriteComponent>(line).tintColor = kRed;
         m_notebook.Write(scene, heritage.place.empty() ? kind : heritage.place + "　・　" + kind, float2(56, -160), kPen, 0.6f, Align::Left, 480);
         if(heritage.year > 0)
-            m_notebook.Write(scene, std::to_string(heritage.year) + "年に世界遺産に登録", float2(56, -124), kPencil, 0.55f, Align::Left, 480);
+            m_notebook.Write(scene, std::to_string(heritage.year) + "年に世界遺産に登録" + (heritage.criteria.empty() ? "" : "　登録基準 " + GameData::CriteriaMarks(heritage)),
+                             float2(56, -124), kPencil, 0.55f, Align::Left, 480);
         m_notebook.Tape(scene, "もっと知る", float2(160, 230), 200, [number = heritage.number] {
             Tsukino::Core::Window::OpenUrl("https://whc.unesco.org/en/list/" + std::to_string(number));
         });
@@ -250,6 +251,9 @@ namespace LostHeritage {
         m_notebook.Write(scene, "訪れた回数　" + std::to_string(entry.visits) + "回", float2(56, 62), kPencil, 0.55f);
         if(heritage.kind == HeritageKind::Normal)
             m_notebook.Write(scene, entry.percent >= 100 ? "すべて修復した" : "修復度　" + std::to_string(entry.percent) + "%", float2(56, 98), kPencil, 0.55f);
+        // 何が評価されたか
+        if(const std::string appraisal = Catalog::Get().data.Appraisal(heritage); !appraisal.empty())
+            m_notebook.Write(scene, Paper::Wrap(appraisal, 26), float2(56, 140), kPen, 0.48f, Align::Left, 490);
     }
 
     //----------------------------------------------------------------------------

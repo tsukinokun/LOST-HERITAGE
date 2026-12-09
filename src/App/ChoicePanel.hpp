@@ -42,13 +42,15 @@ namespace LostHeritage {
         //! @param  [in]     note    説明
         //! @param  [in]     choices 選べる物
         //! @param  [in]     last    終わりの荷札（見出しが空なら、札は出さずにキーだけ受け取る）
+        //! @param  [in]     footer  札の下に添える小さな文（切符の見た目だけ。改行で行を分ける）
         void Show(Tsukino::ECS::Scene& scene,
                   PanelLook            look,
                   const std::string&   title,
                   const std::string&   value,
                   const std::string&   note,
                   std::vector<Choice>  choices,
-                  Choice               last);
+                  Choice               last,
+                  const std::string&   footer = "");
 
         //! 画面を消します。
         //! @param  [in,out] scene シーン
@@ -82,7 +84,7 @@ namespace LostHeritage {
         };
 
         //! 手帳の1枚と切符を置きます。
-        void LayTickets(Tsukino::ECS::Scene& scene, const std::string& title, const std::string& value, const std::string& note);
+        void LayTickets(Tsukino::ECS::Scene& scene, const std::string& title, const std::string& value, const std::string& note, const std::string& footer);
 
         //! 絵葉書を置きます。
         void LayPostcards(Tsukino::ECS::Scene& scene, const std::string& title, const std::string& note);
