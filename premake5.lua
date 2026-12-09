@@ -40,6 +40,7 @@ project "LostHeritage"
     links { "LostHeritage.Rules" }
     tsukino_link()
     tsukino_release_payload()
+    tsukino_icon("Assets/Icon/App.ico")    -- 金継ぎを終えた器（Assets/UI/Bowl.png の最後の絵）
 
     filter "configurations:Release"
         postbuildcommands(tsukino_mirror_commands("Assets", "Assets"))
