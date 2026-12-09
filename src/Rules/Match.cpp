@@ -298,8 +298,6 @@ namespace LostHeritage {
             if(places.size() >= 3)
                 kinds.push_back(QuizKind::Place);
         }
-        if(self.year > 0)
-            kinds.push_back(QuizKind::Year);
         if(!self.criteria.empty() && self.criteria.size() <= m_data->criteria.Rows().size() - 3)
             kinds.push_back(QuizKind::Criterion);
         kinds.push_back(QuizKind::Category);
@@ -317,15 +315,6 @@ namespace LostHeritage {
                     const std::size_t pick = i + static_cast<std::size_t>(rng.NextInt(0, static_cast<i32>(std::min<std::size_t>(places.size() - i, 6)) - 1));
                     std::swap(places[i], places[pick]);
                     others.push_back(places[i]);
-                }
-                break;
-            case QuizKind::Year:
-                right = std::to_string(self.year) + "年";
-                while(others.size() < 3) {
-                    const i32         year = std::max(1978, self.year + rng.NextInt(-8, 8));
-                    const std::string text = std::to_string(year) + "年";
-                    if(text != right && std::find(others.begin(), others.end(), text) == others.end())
-                        others.push_back(text);
                 }
                 break;
             case QuizKind::Criterion: {

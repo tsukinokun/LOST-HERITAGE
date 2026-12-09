@@ -74,6 +74,9 @@ namespace LostHeritage::CardArt {
             sprite.uvRect = float4(left, upper, left + 0.1f, upper + 0.1f);
         }
         parts.push_back(Paper::Write(scene, heritage.name, float2(float(middle.x), width * 0.292f), kPen, width * 0.0011f, order + 3, card, true, Paper::Align::Center, photo));
+        // 登録年は、上の縁に小さく書く
+        if(heritage.year > 0)
+            parts.push_back(Paper::Write(scene, std::to_string(heritage.year) + "年 登録", float2(width * 0.43f, -width * 0.334f), kPencil, width * 0.00095f, order + 3, card, false, Paper::Align::Right));
         return card;
     }
 

@@ -1329,7 +1329,6 @@ namespace LostHeritage {
         std::string         question;
         switch(quiz.kind) {
             case QuizKind::Place: question = "この遺産がある国は？"; break;
-            case QuizKind::Year: question = "世界遺産になった年は？"; break;
             case QuizKind::Criterion: question = "この遺産の登録基準に含まれるのは？"; break;
             case QuizKind::Category: question = "文化遺産・自然遺産・複合遺産のどれ？"; break;
         }

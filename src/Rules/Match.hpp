@@ -162,7 +162,6 @@ namespace LostHeritage {
     //! クイズの問いの種類です。
     enum class QuizKind {
         Place,        // ある国
-        Year,         // 登録年
         Criterion,    // 登録基準
         Category,     // 文化・自然・複合
     };

@@ -866,7 +866,6 @@ TEST(QuizzesComeFromTheTables) {
             const std::string& right = quiz.choices[quiz.answer];
             switch(quiz.kind) {
                 case QuizKind::Place: CHECK(right == heritage.place); break;
-                case QuizKind::Year: CHECK(right == std::to_string(heritage.year) + "年"); break;
                 case QuizKind::Criterion: {
                     const std::string mark = right.substr(1, right.find(')') - 1);
                     CHECK(std::find(heritage.criteria.begin(), heritage.criteria.end(), mark) != heritage.criteria.end());
@@ -882,7 +881,7 @@ TEST(QuizzesComeFromTheTables) {
             CHECK(landOn(h, seed).State().quiz.choices == quiz.choices);
         }
     }
-    CHECK(kinds.size() == 4);
+    CHECK(kinds.size() == 3);
 
     // 正解すると賞金が入り、答えた遺産には二度と出ない。記録にも残る
     Match      match  = landOn(kyoto, 3);
