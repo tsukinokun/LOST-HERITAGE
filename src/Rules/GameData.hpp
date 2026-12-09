@@ -103,6 +103,19 @@ namespace LostHeritage {
         i32         weight = 0;                        // 起きやすさ
     };
 
+    //! 季節の恵み1種類です。当てはまる遺産に事業を持つ人が、決まった月に受け取ります。
+    struct BlessingData {
+        std::string              id;                     // id
+        std::string              name;                   // 短い名前（投資の画面に出す）
+        std::string              text;                   // 表示する文（{heritage} は遺産の名前になる）
+        std::vector<i32>         months;                 // 起きる月（北半球の暦）
+        i32                      percent    = 0;         // 起きる確率
+        i64                      amount     = 0;         // その遺産への投資額の何%を受け取るか
+        bool                     hemisphere = false;     // 南半球の遺産では、月を6か月ずらすか
+        std::vector<std::string> shapes;                 // 当てはまる遺産の形
+        std::vector<std::string> heritages;              // 当てはまる遺産の id
+    };
+
     //! 試合の長さごとの、お金の動きの大きさです。
     struct EconomyScale {
         i32 years   = 0;      // この年数以上の試合に使う
@@ -185,6 +198,9 @@ namespace LostHeritage {
         Tsukino::IO::DataTable<CardData>       cards;        // カード
         Tsukino::IO::DataTable<WorldEventData> events;       // 世界の出来事
         Tsukino::IO::DataTable<MemoryData>     memories;     // 記憶の地の話
+        Tsukino::IO::DataTable<BlessingData>   blessings;    // 季節の恵み
+        std::vector<std::vector<u32>>          blessed;      // [恵み] 当てはまる遺産の番号（記憶の地と待つ地は除く）
+        std::vector<std::vector<u32>>          blessingsOf;  // [遺産] 当てはまる恵みの番号
         std::vector<std::string>               regions;      // 地域（遺産の表に出てくる順）
         MapData                                map;          // 地図（全世界の盤なら、開始地点のある地図の物。id と名前だけ違う）
         std::vector<MapPage>                   pages;        // 盤に並べる地図（地域の盤なら1枚）
@@ -202,6 +218,13 @@ namespace LostHeritage {
         //! @param  [in] heritage 遺産
         //! @return 話（記憶の地でなければ null）
         [[nodiscard]] const MemoryData* MemoryOf(const HeritageData& heritage) const { return heritage.kind == HeritageKind::Memory ? memories.Find(std::to_string(heritage.number)) : nullptr; }
+
+        //! 季節の恵みが、その遺産でその月に起き得るかを返します。
+        //! @param  [in] blessing 恵みの番号
+        //! @param  [in] heritage 遺産の番号（blessed に入っている物）
+        //! @param  [in] month    月（1〜12）
+        //! @return 起き得るなら true
+        [[nodiscard]] bool BlessesIn(u32 blessing, u32 heritage, i32 month) const;
 
         //! 全世界の盤（地図を何枚も並べた物）かを返します。
         //! @return 全世界の盤なら true

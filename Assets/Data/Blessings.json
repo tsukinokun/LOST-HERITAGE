@@ -1,0 +1,19 @@
+{ "blessings": [
+  { "id": "blossom", "name": "桜", "text": "桜が咲き、{heritage}に花を見る人が集まった。", "months": [4], "percent": 50, "amount": 10, "hemisphere": true, "shapes": ["kyoto", "torii", "gassho", "garden", "tulou"], "heritages": [] },
+  { "id": "midsummer", "name": "夏至", "text": "夏至の朝日が、{heritage}の石のあいだから昇った。", "months": [6], "percent": 60, "amount": 10, "hemisphere": true, "shapes": ["stonehenge", "megalith", "dolmen"], "heritages": [] },
+  { "id": "inti_raymi", "name": "太陽の祭り", "text": "太陽の祭り。{heritage}に歌と踊りが戻ってきた。", "months": [6], "percent": 60, "amount": 10, "hemisphere": false, "shapes": ["machu_picchu"], "heritages": [] },
+  { "id": "equinox", "name": "春分と秋分", "text": "昼と夜が同じ長さの日。{heritage}に光の蛇が降りた。", "months": [3, 9], "percent": 40, "amount": 10, "hemisphere": false, "shapes": ["chichen_itza", "pyramid", "giza"], "heritages": [] },
+  { "id": "summer_sea", "name": "夏の海", "text": "夏の海。{heritage}の浜に、舟がいくつも着いた。", "months": [7, 8], "percent": 35, "amount": 10, "hemisphere": true, "shapes": ["island", "reef", "great_barrier_reef", "galapagos", "rapa_nui", "mangrove", "harbor"], "heritages": [] },
+  { "id": "migration", "name": "群れの渡り", "text": "草を追う群れが、{heritage}を渡っていく。", "months": [8], "percent": 50, "amount": 10, "hemisphere": false, "shapes": ["savanna", "great_zimbabwe", "victoria_falls", "wetland"], "heritages": [] },
+  { "id": "harvest", "name": "実りの祭り", "text": "実りの祭り。{heritage}で、初めての一杯が配られた。", "months": [10], "percent": 50, "amount": 10, "hemisphere": true, "shapes": ["vineyard", "terrace", "village", "hamlet", "windmill", "mill"], "heritages": [] },
+  { "id": "autumn_leaves", "name": "紅葉", "text": "紅葉が{heritage}を染め、歩く人が絶えない。", "months": [11], "percent": 35, "amount": 10, "hemisphere": true, "shapes": ["forest", "mountain", "te_wahipounamu", "grand_canyon", "canyon", "bamboo"], "heritages": [] },
+  { "id": "winter_lights", "name": "冬の祭り", "text": "冬の祭り。{heritage}に、ろうそくの灯が並んだ。", "months": [12], "percent": 30, "amount": 10, "hemisphere": false, "shapes": ["cathedral", "abbey", "church", "monastery", "stave", "rome", "mont_saint_michel", "mission"], "heritages": [] },
+  { "id": "aurora", "name": "オーロラ", "text": "夜空にオーロラ。{heritage}に、見上げる人が集まった。", "months": [1, 2], "percent": 35, "amount": 10, "hemisphere": true, "shapes": ["glacier", "ice", "thingvellir"], "heritages": [] },
+  { "id": "full_falls", "name": "雨の季節", "text": "雨の季節。{heritage}の水が、轟きを取り戻した。", "months": [4], "percent": 50, "amount": 10, "hemisphere": false, "shapes": ["falls", "iguazu", "lake"], "heritages": [] },
+  { "id": "caravan_season", "name": "隊商の季節", "text": "涼しい季節。{heritage}に隊商の鈴が響いた。", "months": [11], "percent": 40, "amount": 10, "hemisphere": false, "shapes": ["dunes", "desert", "petra", "samarkand", "medina"], "heritages": [] },
+  { "id": "full_moon", "name": "満月の祭り", "text": "満月の祭り。{heritage}に、灯明が揺れた。", "months": [5], "percent": 40, "amount": 10, "hemisphere": false, "shapes": ["angkor", "borobudur", "stupa", "hindu", "temple", "taj_mahal", "grotto"], "heritages": [] },
+  { "id": "new_year", "name": "春節", "text": "春節。{heritage}に、赤い飾りと爆竹の音。", "months": [2], "percent": 40, "amount": 10, "hemisphere": false, "shapes": ["great_wall", "palace"], "heritages": [] },
+  { "id": "fireworks", "name": "年越しの花火", "text": "年越しの花火が、{heritage}の空に開いた。", "months": [12], "percent": 40, "amount": 10, "hemisphere": false, "shapes": ["sydney_opera", "statue_of_liberty", "modern"], "heritages": [] },
+  { "id": "timkat", "name": "祈りの行列", "text": "祈りの行列が、{heritage}の岩の教会をめぐる。", "months": [1], "percent": 60, "amount": 10, "hemisphere": false, "shapes": [], "heritages": ["lalibela"] },
+  { "id": "spring_light", "name": "春の光", "text": "春の光。{heritage}の白い石が、よく見える季節。", "months": [5], "percent": 30, "amount": 10, "hemisphere": true, "shapes": ["acropolis", "alhambra", "columns", "ruins"], "heritages": [] }
+] }

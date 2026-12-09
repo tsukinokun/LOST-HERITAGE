@@ -58,6 +58,27 @@ namespace LostHeritage {
     using Tsukino::Input::KeyCode;
 
     namespace {
+        //----------------------------------------------------------------------------
+        //! 季節の恵みの光の粒の色を返します（金は灯と修復だけに使うので避ける）。
+        //! @param  [in] id 恵みの id
+        //! @return 2つの色（HDR）
+        //----------------------------------------------------------------------------
+        std::pair<hlslpp::float4, hlslpp::float4> BlessingColors(const std::string& id) {
+            if(id == "blossom")
+                return {hlslpp::float4(2.6f, 1.3f, 1.7f, 1.0f), hlslpp::float4(2.2f, 1.6f, 1.9f, 1.0f)};
+            if(id == "autumn_leaves")
+                return {hlslpp::float4(2.6f, 0.8f, 0.4f, 1.0f), hlslpp::float4(2.2f, 0.5f, 0.3f, 1.0f)};
+            if(id == "summer_sea" || id == "full_falls")
+                return {hlslpp::float4(0.7f, 1.9f, 2.4f, 1.0f), hlslpp::float4(1.4f, 2.2f, 2.4f, 1.0f)};
+            if(id == "aurora")
+                return {hlslpp::float4(0.6f, 2.4f, 1.4f, 1.0f), hlslpp::float4(1.4f, 0.9f, 2.4f, 1.0f)};
+            if(id == "harvest" || id == "migration")
+                return {hlslpp::float4(1.7f, 2.0f, 0.7f, 1.0f), hlslpp::float4(1.2f, 1.8f, 0.6f, 1.0f)};
+            if(id == "fireworks" || id == "new_year")
+                return {hlslpp::float4(2.6f, 0.7f, 0.7f, 1.0f), hlslpp::float4(1.0f, 1.4f, 2.6f, 1.0f)};
+            return {hlslpp::float4(2.2f, 2.1f, 2.4f, 1.0f), hlslpp::float4(1.5f, 1.7f, 2.4f, 1.0f)};    // 月明かりの白
+        }
+
         constexpr float kTileHeight    = 0.14f;     // マスの上面の高さ
         constexpr float kPickRadius    = 64.0f;     // クリックを受け取る、マスからの距離（高さ720の画面での画素）
         constexpr float kPullStep      = 0.14f;     // ホイール1目盛りで引く量
@@ -834,6 +855,28 @@ namespace LostHeritage {
                     say(name + " は「" + projectName(event) + "」を手放した　+" + Money(event.amount), 1.4f);
                     m_sequencer.Schedule(delay, [this] { m_lookNode = -1; });
                     break;
+                case EventType::Blessing: {
+                    // 恵みのあった遺産へ寄り、色が広がって光が舞う。受け取った額は続く CashGiven で出す
+                    const BlessingData& blessing = m_data.blessings.Rows()[event.index];
+                    std::string         text     = blessing.text;
+                    const std::string   mark     = "{heritage}";
+                    if(const auto at = text.find(mark); at != std::string::npos)
+                        text.replace(at, mark.size(), NodeName(event.node));
+                    m_sequencer.Schedule(delay, [this, event] { m_lookNode = static_cast<i32>(event.node); });
+                    delay += 0.6f;
+                    se(Se::Blessing);
+                    const auto [colorA, colorB] = BlessingColors(blessing.id);
+                    for(int wave = 0; wave < 4; ++wave) {
+                        m_sequencer.Schedule(delay + 0.45f * static_cast<float>(wave), [this, event, wave, colorA, colorB] {
+                            if(wave == 0)
+                                m_landmarks[static_cast<u32>(m_data.board.Node(event.node).heritage)].bloom = 1.0f;
+                            Sparkle(m_nodePositions[event.node] + kBuildingOffset, 70, colorA, colorB);
+                        });
+                    }
+                    say("季節の恵み　" + text, 2.6f);
+                    m_sequencer.Schedule(delay, [this] { m_lookNode = -1; });
+                    break;
+                }
                 case EventType::WorldEvent: {
                     se(Se::Event);
                     std::string       text = m_data.events.Rows()[event.index].text;
@@ -1267,8 +1310,19 @@ namespace LostHeritage {
             choices.push_back({project.name, detail, m_match->CanBuy(index, i), owner >= 0, [this, i] { Submit(BuyProject{i}); }});
         }
         const std::string discount = m_match->State().discount > 0 ? "　" + std::to_string(m_match->State().discount) + "% 引き" : "";
+        // 季節の恵み（何月に何%）
+        std::string blessings;
+        for(const u32 b : m_data.blessingsOf[index]) {
+            std::string months;
+            for(i32 month = 1; month <= 12; ++month) {
+                if(m_data.BlessesIn(b, index, month))
+                    months += (months.empty() ? "" : "・") + std::to_string(month);
+            }
+            const BlessingData& blessing = m_data.blessings.Rows()[b];
+            blessings += "　" + months + "月 " + blessing.name + " " + std::to_string(blessing.percent) + "%";
+        }
         m_panel.Show(m_scene, PanelLook::Tickets, heritage.name,
-                  "修復度 " + std::to_string(percent) + "%" + discount,
+                  "修復度 " + std::to_string(percent) + "%" + discount + blessings,
                   percent == 100 ? heritage.restoredText : heritage.ruinText,
                   std::move(choices),
                   {"旅を続ける", "", true, false, [this] { Submit(EndInvest{}); }});
@@ -1606,6 +1660,10 @@ namespace LostHeritage {
             if(std::abs(view.shown - view.target) < 0.0005f)
                 view.shown = view.target;
             changed |= view.shown != before;
+            if(view.bloom > 0.0f) {
+                view.bloom = std::max(0.0f, view.bloom - deltaTime / 3.5f);
+                changed    = true;
+            }
             const float p = view.shown;
             sum += p;
             // 点光源は数に限りがあるので、見ている所の近くだけ灯す
@@ -1650,10 +1708,12 @@ namespace LostHeritage {
         const float reach = std::clamp(std::sqrt(28.0f / static_cast<float>(m_landmarks.size())), 0.5f, 1.0f);
         for(u32 i = 0; i < m_landmarks.size(); ++i) {
             const float p = m_landmarks[i].shown;
-            if(p <= 0.001f && !m_visited[i])
+            if(p <= 0.001f && !m_visited[i] && m_landmarks[i].bloom <= 0.0f)
                 continue;
-            const float radius   = 4.0f + 12.0f * reach * std::sqrt(p) + (m_visited[i] ? 2.0f : 0.0f);
-            const float strength = p <= 0.001f ? 0.45f : std::min(1.0f, p * 40.0f) * std::min(1.0f, 0.5f + p * 2.0f);    // 最初の1件でも、はっきり変わる
+            // 季節の恵みは、広がってから元へ戻る
+            const float bloom    = std::sin(m_landmarks[i].bloom * 3.14159265f);
+            const float radius   = 4.0f + 12.0f * reach * std::sqrt(p) + (m_visited[i] ? 2.0f : 0.0f) + 14.0f * bloom;
+            const float strength = std::max(bloom, p <= 0.001f ? (m_visited[i] ? 0.45f : 0.0f) : std::min(1.0f, p * 40.0f) * std::min(1.0f, 0.5f + p * 2.0f));    // 最初の1件でも、はっきり変わる
             const float x        = float(m_nodePositions[i].x + kBuildingOffset.x) + m_world.Width() * 0.5f;
             const float z        = float(m_nodePositions[i].z + kBuildingOffset.z) + m_world.Depth() * 0.5f;
             const int   left = std::max(0, static_cast<int>((x - radius) / cellX)), right = std::min(static_cast<int>(m_maskWidth) - 1, static_cast<int>((x + radius) / cellX));
@@ -1931,7 +1991,7 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     //! 光の粒を撒きます。
     //----------------------------------------------------------------------------
-    void BoardScene::Sparkle(const hlslpp::float3& position, int count) {
+    void BoardScene::Sparkle(const hlslpp::float3& position, int count, const hlslpp::float4& colorA, const hlslpp::float4& colorB) {
         BurstParams params;
         params.count      = count;
         params.speedMin   = 0.6f;
@@ -1945,8 +2005,8 @@ namespace LostHeritage {
         params.drag       = 0.8f;
         params.radius     = 1.2f;
         params.delayMax   = 0.5f;
-        params.colorA     = hlslpp::float4(2.4f, 1.6f, 0.6f, 1.0f);
-        params.colorB     = hlslpp::float4(2.0f, 1.1f, 0.3f, 1.0f);
+        params.colorA     = colorA;
+        params.colorB     = colorB;
         BurstEmitter::Emit(m_scene, m_glow, params, position + hlslpp::float3(0, 0.4f, 0), m_sparkleRandom);
     }
 

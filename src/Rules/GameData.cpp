@@ -96,6 +96,18 @@ namespace LostHeritage {
     }
 
     template <class Archive>
+    void load(Archive& archive, BlessingData& b) {
+        archive(make_nvp("name", b.name),
+                make_nvp("text", b.text),
+                make_nvp("months", b.months),
+                make_nvp("percent", b.percent),
+                make_nvp("amount", b.amount),
+                make_nvp("hemisphere", b.hemisphere),
+                make_nvp("shapes", b.shapes),
+                make_nvp("heritages", b.heritages));
+    }
+
+    template <class Archive>
     void load(Archive& archive, MapData& m) {
         archive(make_nvp("name", m.name),
                 make_nvp("startHeritage", m.startHeritage),
@@ -186,6 +198,16 @@ namespace LostHeritage {
             return {};
         }
     }    // namespace
+
+    //----------------------------------------------------------------------------
+    //! 季節の恵みが、その遺産でその月に起き得るかを返します。
+    //----------------------------------------------------------------------------
+    bool GameData::BlessesIn(u32 blessing, u32 heritage, i32 month) const {
+        const BlessingData& row = blessings.Rows()[blessing];
+        // 遺産のマスの番号は、遺産の番号と同じ
+        const i32 shift = row.hemisphere && board.Node(heritage).position.lat < 0.0 ? 6 : 0;
+        return std::any_of(row.months.begin(), row.months.end(), [&](i32 m) { return (m + shift - 1) % 12 + 1 == month; });
+    }
 
     //----------------------------------------------------------------------------
     //! 全事業の費用の合計を返します。
@@ -318,6 +340,25 @@ namespace LostHeritage {
             if(card.weight < 0 || (card.effect == CardEffect::Dice && card.amount < 1)
                || (card.effect == CardEffect::Discount && (card.amount < 1 || card.amount > 99)))
                 return fail("card '" + card.id + "': the amount or weight is out of range");
+        }
+
+        if(!blessings.Load(folder + "/Blessings.json", "blessings"))
+            return fail(blessings.Error());
+        blessed.assign(blessings.Rows().size(), {});
+        blessingsOf.assign(heritages.Rows().size(), {});
+        for(std::size_t b = 0; b < blessings.Rows().size(); ++b) {
+            const BlessingData& blessing = blessings.Rows()[b];
+            if(blessing.months.empty() || blessing.percent < 1 || blessing.percent > 100 || blessing.amount < 1
+               || std::any_of(blessing.months.begin(), blessing.months.end(), [](i32 month) { return month < 1 || month > 12; }))
+                return fail("blessing '" + blessing.id + "': months must be 1 to 12, percent 1 to 100, and amount positive");
+            for(u32 h = 0; h < heritages.Rows().size(); ++h) {
+                const HeritageData& heritage = heritages.Rows()[h];
+                const auto has = [](const std::vector<std::string>& list, const std::string& key) { return std::find(list.begin(), list.end(), key) != list.end(); };
+                if(heritage.kind == HeritageKind::Normal && (has(blessing.shapes, heritage.shape) || has(blessing.heritages, heritage.id))) {
+                    blessed[b].push_back(h);
+                    blessingsOf[h].push_back(static_cast<u32>(b));
+                }
+            }
         }
 
         if(!board.Build(sites, routes.Rows(), error))

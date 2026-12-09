@@ -22,6 +22,7 @@ namespace LostHeritage {
         Shadow,     // 忘却の影
         Card,       // カード
         Event,      // 世界の出来事
+        Blessing,   // 季節の恵み
         Result,     // 決算
         Select,     // 選んだ
         Count,

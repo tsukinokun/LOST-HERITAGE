@@ -834,6 +834,49 @@ TEST(WorldEventsHappen) {
     CHECK(seen.size() == RealData().events.Rows().size());
 }
 
+// 季節の恵みは、決まった月に、当てはまる遺産に事業を持つ人だけが受け取る
+TEST(BlessingsRewardOwners) {
+    const GameData& data  = RealData();
+    const auto      index = [&](const char* id) { return static_cast<u32>(data.heritages.Find(id) - data.heritages.Rows().data()); };
+    const auto      row   = [&](const char* id) { return static_cast<u32>(data.blessings.Find(id) - data.blessings.Rows().data()); };
+    // 南半球では季節がずれる
+    CHECK(data.BlessesIn(row("blossom"), index("kyoto"), 4) && !data.BlessesIn(row("blossom"), index("kyoto"), 10));
+    CHECK(data.BlessesIn(row("summer_sea"), index("great_barrier_reef"), 1) && !data.BlessesIn(row("summer_sea"), index("great_barrier_reef"), 7));
+    CHECK(data.BlessesIn(row("fireworks"), index("sydney_opera"), 12));
+    // 記憶の地と待つ地は対象にしない
+    for(const auto& places : data.blessed) {
+        for(const u32 h : places) CHECK(data.heritages.Rows()[h].kind == HeritageKind::Normal);
+    }
+
+    u32    seen = 0;
+    double gifts = 0, settled = 0;
+    for(Tsukino::u64 seed = 0; seed < 40; ++seed) {
+        Match    match(RealData(), CpuPlayers(4), 3, seed);
+        CpuAgent cpu;
+        while(match.State().phase != Phase::MatchEnd) {
+            const CommandResult result = match.Submit(cpu.Decide(match));
+            if(!result.accepted)
+                break;
+            for(std::size_t e = 0; e < result.events.size(); ++e) {
+                const GameEvent& event = result.events[e];
+                if(event.type != EventType::Blessing)
+                    continue;
+                ++seen;
+                CHECK(data.BlessesIn(event.index, event.node, match.State().month));
+                // 続く CashGiven は、その遺産に事業を持つ人だけで、額は正
+                for(std::size_t g = e + 1; g < result.events.size() && result.events[g].type == EventType::CashGiven; ++g) {
+                    const auto& owners = match.State().owners[event.node];
+                    CHECK(result.events[g].amount > 0 && std::count(owners.begin(), owners.end(), static_cast<i32>(result.events[g].player)) > 0);
+                    gifts += static_cast<double>(result.events[g].amount);
+                }
+            }
+            for(const GameEvent& event : result.events) settled += event.type == EventType::YearSettled ? static_cast<double>(event.amount) : 0.0;
+        }
+    }
+    std::printf("  blessings: %u in 40 matches, %.1f%% of the yearly income\n", seen, settled > 0 ? gifts * 100 / settled : 0.0);
+    CHECK(seen > 0);
+}
+
 // 全試合が最後まで進むこと。あわせてバランス調整の材料を出す
 TEST(CpuMatchesAlwaysFinish) {
 #ifdef NDEBUG
@@ -870,9 +913,9 @@ TEST(CpuMatchesAlwaysFinish) {
             const auto each = [&](EventType type) { return static_cast<double>(counts[static_cast<int>(type)]) / matches; };
             std::printf("  %s %3d years x %d: 1st %.0f, 4th %.0f, restored %.1f%%, commands %.0f, in debt %d, wins by seat %d/%d/%d/%d\n", data->map.id.c_str(), years, matches,
                         winner / matches, loser / matches, restored / matches, commands / matches, debts, wins[0], wins[1], wins[2], wins[3]);
-            std::printf("     per match: torches %.1f, cards %.1f, sold %.1f, shadow moved %.1f took %.1f weathered %.1f, events %.1f\n", each(EventType::TorchReached),
+            std::printf("     per match: torches %.1f, cards %.1f, sold %.1f, shadow moved %.1f took %.1f weathered %.1f, events %.1f, blessings %.1f\n", each(EventType::TorchReached),
                         each(EventType::CardUsed), each(EventType::ProjectSold), each(EventType::ShadowMoved), each(EventType::ShadowTook),
-                        each(EventType::ShadowWeathered), each(EventType::WorldEvent));
+                        each(EventType::ShadowWeathered), each(EventType::WorldEvent), each(EventType::Blessing));
             std::printf("     wins: balanced %d, explorer %d, investor %d, trickster %d\n", styles[0], styles[1], styles[2], styles[3]);
         }
     }

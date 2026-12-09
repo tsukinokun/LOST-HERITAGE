@@ -141,6 +141,7 @@ namespace LostHeritage {
             ++m.m_state.month;
             m.m_state.currentPlayer = 0;
             m.Emit({EventType::MonthStarted});
+            m.Bless();
             if(m.m_state.random.NextInt(1, 100) <= m.m_data->rules.eventPercent)
                 m.StartWorldEvent();
             m.Go(Phase::TurnStart);
@@ -201,6 +202,7 @@ namespace LostHeritage {
         m_state.month         = 1;
         m_state.currentPlayer = 0;
         Emit({EventType::MonthStarted});
+        Bless();
         Go(Phase::TurnStart);
     }
 
@@ -719,6 +721,45 @@ namespace LostHeritage {
             Emit({EventType::ShadowWeathered, player, owned.front().heritage, owned.front().project});
         } else {
             Emit({EventType::ShadowIdled, player});
+        }
+    }
+
+    //----------------------------------------------------------------------------
+    //! その月の季節の恵みを抽選します。
+    //----------------------------------------------------------------------------
+    void Match::Bless() {
+        const u32 count = static_cast<u32>(m_state.players.size());
+        for(u32 b = 0; b < m_data->blessings.Rows().size(); ++b) {
+            // 持ち主のいる、当てはまる遺産と、そこへの投資額
+            std::vector<u32> places;
+            std::vector<i32> weights;
+            for(const u32 heritage : m_data->blessed[b]) {
+                if(!m_data->BlessesIn(b, heritage, m_state.month))
+                    continue;
+                i64 invested = 0;
+                for(u32 p = 0; p < m_state.owners[heritage].size(); ++p) {
+                    if(m_state.owners[heritage][p] >= 0)
+                        invested += m_data->heritages.Rows()[heritage].projects[p].cost;
+                }
+                if(invested > 0) {
+                    places.push_back(heritage);
+                    weights.push_back(static_cast<i32>(std::min<i64>(invested, 1'000'000)));
+                }
+            }
+            // 持ち主がいなければ乱数を使わない
+            if(places.empty() || m_state.random.NextInt(1, 100) > m_data->blessings.Rows()[b].percent)
+                continue;
+            const u32 heritage = places[m_state.random.NextWeighted(weights)];
+            Emit({EventType::Blessing, 0, heritage, b, 0});
+            std::vector<i64> invested(count, 0);
+            for(u32 p = 0; p < m_state.owners[heritage].size(); ++p) {
+                if(const i32 owner = m_state.owners[heritage][p]; owner >= 0)
+                    invested[static_cast<u32>(owner)] += m_data->heritages.Rows()[heritage].projects[p].cost;
+            }
+            for(u32 i = 0; i < count; ++i) {
+                if(const i64 amount = invested[i] * m_data->blessings.Rows()[b].amount / 100; amount > 0)
+                    ChangeCash(EventType::CashGiven, i, amount);
+            }
         }
     }
 

@@ -180,6 +180,17 @@ def effects():
     tone(b, 0, 880, 0.15, 1, [(1, 1, 35), (2, 0.3, 50)])
     save("Select", b, 0.3)
 
+    # 季節の恵み：鈴が転がるように昇り、最後に明るい和音が残る（ほかの音の乱数を変えないよう、最後に作る）
+    b = new(3.4)
+    for i, note in enumerate((72, 74, 76, 79, 81, 84, 86, 88, 91)):
+        tone(b, i * 0.07, hz(note), 1.2, 0.35 + 0.03 * i, BELL, release=0.5)
+    for i in range(10):
+        noise(b, 0.05 + i * 0.06, 0.05, 0.25, 0.7, 60, rng, high=0.5)
+    for note in (76, 79, 84, 88):
+        tone(b, 0.75, hz(note), 2.4, 0.4, BELL, release=0.9)
+        tone(b, 0.75, hz(note - 24), 2.4, 0.25, PIANO, release=0.9)
+    save("Blessing", b, 0.6)
+
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)

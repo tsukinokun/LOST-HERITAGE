@@ -37,7 +37,7 @@ namespace LostHeritage {
     //! 音を読み込みます。
     //----------------------------------------------------------------------------
     void Sound::Load(Tsukino::ECS::Scene& scene) {
-        constexpr const char* kEffects[] = {"Dice", "Step", "Gain", "Loss", "Torch", "Restore", "Shadow", "Card", "Event", "Result", "Select"};
+        constexpr const char* kEffects[] = {"Dice", "Step", "Gain", "Loss", "Torch", "Restore", "Shadow", "Card", "Event", "Blessing", "Result", "Select"};
         static_assert(std::size(kEffects) == static_cast<std::size_t>(Se::Count));
         for(std::size_t i = 0; i < m_effects.size(); ++i) m_effects[i] = LoadAsset(scene, std::string("Assets/Sound/") + kEffects[i] + ".wav");
 

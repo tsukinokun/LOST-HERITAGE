@@ -144,7 +144,13 @@ namespace LostHeritage {
                 if(end == state.torchNode)
                     score += 10;
                 switch(board.Node(end).type) {
-                    case SpaceType::Heritage: score += WantedProject(match, static_cast<u32>(board.Node(end).heritage)) >= 0 ? taste.heritage : 0; break;
+                    case SpaceType::Heritage: {
+                        // 季節の恵みのある遺産は、少しだけ好む
+                        const u32 heritage = static_cast<u32>(board.Node(end).heritage);
+                        if(WantedProject(match, heritage) >= 0)
+                            score += taste.heritage + (match.Data().blessingsOf[heritage].empty() ? 0 : 1);
+                        break;
+                    }
                     case SpaceType::Card: score += hasRoom ? taste.card : 0; break;
                     case SpaceType::Loss: score -= 2; break;
                     case SpaceType::Bonus: score += 1; break;

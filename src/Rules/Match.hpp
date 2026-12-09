@@ -109,6 +109,7 @@ namespace LostHeritage {
         ShadowLeft,        // 影が離れた
         MemoryHeard,       // 記憶の地で聴いた（node: 遺産のマス）
         ProjectSold,       // 事業を手放した（node: 遺産のマス、index: 事業の番号、amount: 戻った金額）
+        Blessing,          // 季節の恵み（node: 遺産のマス、index: 恵みの番号。続く CashGiven が受け取った分）
         WorldEvent,        // 世界の出来事（index: 出来事の番号、amount: 地域の番号。地域が関わらなければ -1）
         MonthStarted,      // 月が変わった
         YearSettled,       // 年末決算（amount: 収益。プレイヤーごとに1つ）
@@ -394,6 +395,9 @@ namespace LostHeritage {
         //! 世界の出来事を起こします。
         //! @return 起きたら true（選ばれた出来事に当てはまる地域が無ければ false）
         bool StartWorldEvent();
+
+        //! その月の季節の恵みを抽選します。当てはまる遺産に事業を持つ人がいる恵みだけを引きます。
+        void Bless();
 
         //! 手番のプレイヤーを返します。
         //! @return プレイヤー

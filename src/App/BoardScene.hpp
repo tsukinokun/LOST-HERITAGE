@@ -108,7 +108,8 @@ namespace LostHeritage {
         //! 光の粒を撒きます。
         //! @param  [in] position 位置
         //! @param  [in] count    粒の数
-        void Sparkle(const hlslpp::float3& position, int count);
+        void Sparkle(const hlslpp::float3& position, int count, const hlslpp::float4& colorA = hlslpp::float4(2.4f, 1.6f, 0.6f, 1.0f),
+                     const hlslpp::float4& colorB = hlslpp::float4(2.0f, 1.1f, 0.3f, 1.0f));
 
         //! 演出の速さを返します。
         //! @param  [in] player 演出の上で、手番のプレイヤー
@@ -272,6 +273,7 @@ namespace LostHeritage {
             Entity light{};          // 明かり
             float  target = 0.0f;    // 修復度（0〜1）
             float  shown  = 0.0f;    // 今見せている修復度（0〜1）
+            float  bloom  = 0.0f;    // 季節の恵みで、ひととき色が広がる残り（1 → 0）
 
             HeritageKind kind = HeritageKind::Normal;    // 扱い
         };
