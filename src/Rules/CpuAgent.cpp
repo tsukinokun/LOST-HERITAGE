@@ -195,6 +195,7 @@ namespace LostHeritage {
             case Phase::AwaitRoulette: return StopRoulette{};
             case Phase::AwaitFarewell: return Farewell{};
             case Phase::AwaitListen: return Listen{false};    // 聴くのは、人だけ
+            case Phase::AwaitQuiz: return AnswerQuiz{0};      // クイズは人だけに出るが、念のため
             case Phase::AwaitSell: {
                 // 1件で負債を返せる中で最も小さい物。無ければ、最も大きい物から手放す
                 const auto owned = match.OwnedProjects(state.currentPlayer);

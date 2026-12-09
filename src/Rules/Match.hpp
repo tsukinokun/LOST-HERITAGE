@@ -28,6 +28,7 @@ namespace LostHeritage {
         Arrival,           // 灯に着いた
         AwaitInvest,       // 【待ち】修復に投資する
         AwaitListen,       // 【待ち】記憶の地で、聴くか先へ進む
+        AwaitQuiz,         // 【待ち】初めての遺産のクイズに答える（人だけ）
         SpaceEffect,       // マスの効果
         AwaitRoulette,     // 【待ち】お金のルーレットを止める
         ShadowTurn,        // 忘却の影のいたずら
@@ -78,13 +79,18 @@ namespace LostHeritage {
         bool listen = true;    // 聴くか
     };
 
+    //! クイズに答える操作です。
+    struct AnswerQuiz {
+        u32 choice = 0;    // 選んだ番号
+    };
+
     //! 盤をすべて修復し終えた後の、旅を終えるか続けるかの操作です。
     struct Farewell {
         bool end = true;    // 終えるか
     };
 
     //! プレイヤーの操作です。
-    using Command = std::variant<RollDice, StepTo, StepBack, ConfirmMove, BuyProject, EndInvest, UseCard, SellProject, StopRoulette, Farewell, Listen>;
+    using Command = std::variant<RollDice, StepTo, StepBack, ConfirmMove, BuyProject, EndInvest, UseCard, SellProject, StopRoulette, Farewell, Listen, AnswerQuiz>;
 
     //! 起きたことの種類です。
     enum class EventType {
@@ -109,6 +115,7 @@ namespace LostHeritage {
         ShadowLeft,        // 影が離れた
         MemoryHeard,       // 記憶の地で聴いた（node: 遺産のマス）
         ProjectSold,       // 事業を手放した（node: 遺産のマス、index: 事業の番号、amount: 戻った金額）
+        QuizAnswered,      // クイズに答えた（node: 遺産のマス、index: 選んだ番号、amount: 正解なら 1。正解なら続く CashGiven が賞金）
         Blessing,          // 季節の恵み（node: 遺産のマス、index: 恵みの番号。続く CashGiven が受け取った分）
         WorldEvent,        // 世界の出来事（index: 出来事の番号、amount: 地域の番号。地域が関わらなければ -1）
         MonthStarted,      // 月が変わった
@@ -152,6 +159,22 @@ namespace LostHeritage {
         bool             slowed = false;    // 次のサイコロの目が半分までになるか
     };
 
+    //! クイズの問いの種類です。
+    enum class QuizKind {
+        Place,        // ある国
+        Year,         // 登録年
+        Criterion,    // 登録基準
+        Category,     // 文化・自然・複合
+    };
+
+    //! クイズ1問です。
+    struct Quiz {
+        u32                      heritage = 0;                   // 遺産の番号
+        QuizKind                 kind     = QuizKind::Place;     // 問いの種類
+        std::vector<std::string> choices;                        // 選択肢
+        u32                      answer   = 0;                   // 正解の番号
+    };
+
     //! 試合の状態です。ここにある値だけで、試合の続きを再現できます。
     struct MatchState {
         Phase                         phase = Phase::TurnStart;    // 進行の段階
@@ -173,6 +196,9 @@ namespace LostHeritage {
         std::vector<i32>              diceFaces;                   // サイコロごとの出目（見せるためだけに使う）
         RouletteKind                  roulette      = RouletteKind::Income;    // 回しているルーレット
         std::vector<u32>              path;                        // この手番で通ったマス（先頭は出発したマス）
+        bool                          quizzes = false;             // 人が初めての遺産に止まったとき、クイズを出すか（記録しない。画面の設定に従う）
+        std::vector<bool>             quizzed;                     // [遺産] この試合でクイズに答えたか
+        Quiz                          quiz;                        // 出しているクイズ
 
         //! 残りの歩数を返します。
         //! @return 残りの歩数
@@ -307,6 +333,14 @@ namespace LostHeritage {
         //! @return 買えれば true。
         [[nodiscard]] bool CanBuy(u32 heritage, u32 project) const;
 
+        //! 人が初めての遺産に止まったとき、クイズを出すかを決めます。
+        //! @param  [in] on 出すなら true
+        void EnableQuizzes(bool on) { m_state.quizzes = on; }
+
+        //! クイズの賞金を返します。
+        //! @return 賞金（万）
+        [[nodiscard]] i64 QuizReward() const { return Scale(m_data->rules.incomeMin * Growth()); }
+
     private:
         static constexpr i32 kFastYears = 10;    // この年までは、金額が毎年増える
         static constexpr i32 kSlowYears = 4;     // その後は、この年数ごとに増える（長い旅で金額が膨らみすぎないように）
@@ -330,6 +364,14 @@ namespace LostHeritage {
         std::string Handle(const StopRoulette& command);
         std::string Handle(const Farewell& command);
         std::string Handle(const Listen& command);
+        std::string Handle(const AnswerQuiz& command);
+
+        //! 遺産に止まった後の続きへ進みます（灯・投資・マスの効果）。
+        void AfterVisit();
+
+        //! 今いる遺産のクイズを作ります。
+        //! @param  [in] heritage 遺産の番号
+        void MakeQuiz(u32 heritage);
 
         //! 次の年を始めます。
         void StartYear();

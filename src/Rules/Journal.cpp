@@ -18,7 +18,7 @@ namespace LostHeritage {
     using cereal::make_nvp;
 
     namespace {
-        constexpr i32 kVersion = 2;    // 記録の形式の番号
+        constexpr i32 kVersion = 3;    // 記録の形式の番号
 
         //! 保存する1件です（1番の形式。カードの記録が無い）。
         struct OldEntry {
@@ -37,6 +37,15 @@ namespace LostHeritage {
             void serialize(Archive& archive) {
                 OldEntry::serialize(archive);
                 archive(make_nvp("heard", entry.heard), make_nvp("card", entry.card));
+            }
+        };
+
+        //! 保存する1件です（3番の形式から、クイズの正解を書く）。
+        struct SolvedEntry : SavedEntry {
+            template <class Archive>
+            void serialize(Archive& archive) {
+                SavedEntry::serialize(archive);
+                archive(make_nvp("solved", entry.solved));
             }
         };
     }    // namespace
@@ -63,6 +72,13 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
+    //! クイズに正解した遺産の数を返します。
+    //----------------------------------------------------------------------------
+    i32 Journal::SolvedCount() const {
+        return static_cast<i32>(std::count_if(m_entries.begin(), m_entries.end(), [](const auto& pair) { return pair.second.solved; }));
+    }
+
+    //----------------------------------------------------------------------------
     //! 遺産の記録を返します。
     //----------------------------------------------------------------------------
     JournalEntry Journal::Find(i32 number) const {
@@ -74,8 +90,8 @@ namespace LostHeritage {
     //! 保存する文字列にします。
     //----------------------------------------------------------------------------
     std::string Journal::Write() const {
-        std::vector<SavedEntry> entries;
-        for(const auto& [number, entry] : m_entries) entries.push_back({{number, entry}});
+        std::vector<SolvedEntry> entries;
+        for(const auto& [number, entry] : m_entries) entries.push_back({{{number, entry}}});
         std::ostringstream stream;
         {
             // アーカイブは壊すときに閉じ括弧を書く
@@ -107,8 +123,10 @@ namespace LostHeritage {
             };
             if(version == 1)
                 read(std::vector<OldEntry>{});
-            else if(version == kVersion)
+            else if(version == 2)
                 read(std::vector<SavedEntry>{});
+            else if(version == kVersion)
+                read(std::vector<SolvedEntry>{});
             else
                 throw std::runtime_error("the version is not supported");
             return true;

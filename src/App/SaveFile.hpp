@@ -57,4 +57,12 @@ namespace LostHeritage::SaveFile {
     //! @return 音量（0〜100）
     [[nodiscard]] int ReadVolume();
 
+    //! クイズを出すかを書きます。
+    //! @param  [in] on 出すなら true
+    void WriteQuizzes(bool on);
+
+    //! クイズを出すかを読みます。
+    //! @return 出すなら true（書いていなければ true）
+    [[nodiscard]] bool ReadQuizzes();
+
 }    // namespace LostHeritage::SaveFile

@@ -195,6 +195,9 @@ namespace LostHeritage {
         //! 投資の画面を出します。
         void ShowInvestPanel();
 
+        //! クイズの画面を出します。
+        void ShowQuizPanel();
+
         //! 手札の画面を出します。
         void ShowCardPanel();
 

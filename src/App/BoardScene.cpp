@@ -195,6 +195,7 @@ namespace LostHeritage {
             Tsukino::Core::Log::Info("Match seed: " + std::to_string(m_options.seed));
             m_match = std::make_unique<Match>(m_data, players, m_options.years, m_options.seed);
         }
+        m_match->EnableQuizzes(SaveFile::ReadQuizzes());
         m_shownTorch  = m_match->State().torchNode;
         m_shownPlayer = m_match->State().currentPlayer;
         m_shownShadow = m_match->State().shadowPlayer;
@@ -690,11 +691,16 @@ namespace LostHeritage {
         bool changed = false;
         m_newCards.clear();
         for(const GameEvent& event : events) {
-            if(event.type != EventType::HeritageVisited && event.type != EventType::ProjectBought && event.type != EventType::MemoryHeard)
+            if(event.type != EventType::HeritageVisited && event.type != EventType::ProjectBought && event.type != EventType::MemoryHeard
+               && event.type != EventType::QuizAnswered)
                 continue;
             const u32 heritage = static_cast<u32>(m_data.board.Node(event.node).heritage);
             const i32 number   = m_data.heritages.Rows()[heritage].number;
             bool      card     = false;    // カードをもらえるか
+            if(event.type == EventType::QuizAnswered) {
+                changed |= event.amount > 0 && m_journal.Solve(number);
+                continue;
+            }
             if(event.type == EventType::ProjectBought) {
                 changed |= m_journal.Restore(number, m_match->RestorationPercent(heritage));
                 card = m_match->EarnsCard(heritage);
@@ -886,6 +892,19 @@ namespace LostHeritage {
                     say(text, 2.0f);
                     break;
                 }
+                case EventType::QuizAnswered: {
+                    const Quiz& quiz = m_match->State().quiz;
+                    if(event.amount > 0) {
+                        se(Se::Gain);
+                        m_sequencer.Schedule(delay, [this, event] { Sparkle(m_nodePositions[event.node] + kBuildingOffset, 30, hlslpp::float4(1.6f, 2.0f, 2.4f, 1.0f), hlslpp::float4(2.2f, 2.2f, 2.4f, 1.0f)); });
+                        say("正解！　" + quiz.choices[quiz.answer], 1.2f);
+                    } else {
+                        se(Se::Select);
+                        say("答えは「" + quiz.choices[quiz.answer] + "」", 1.8f);
+                    }
+                    // 何が評価されたかは、続く投資の画面の下に出る
+                    break;
+                }
                 case EventType::HeritageVisited: {
                     const HeritageKind kind = m_data.heritages.Rows()[m_data.board.Node(event.node).heritage].kind;
                     if(kind == HeritageKind::Waiting)
@@ -893,8 +912,8 @@ namespace LostHeritage {
                     else if(kind == HeritageKind::Normal && m_options.autosave && !players[event.player].isCpu && m_journal.Find(m_data.heritages.Rows()[m_data.board.Node(event.node).heritage].number).visits == 1) {
                         se(Se::Card);
                         say("記録帳に、新しい切手が増えた", 1.0f);
-                        // 初めて訪れた遺産は、何が評価されたかを知らせる
-                        if(const HeritageData& heritage = m_data.heritages.Rows()[m_data.board.Node(event.node).heritage]; !heritage.note.empty())
+                        // 初めて訪れた遺産は、何が評価されたかを知らせる（クイズに答えたときに見せるなら、ここでは出さない）
+                        if(const HeritageData& heritage = m_data.heritages.Rows()[m_data.board.Node(event.node).heritage]; !heritage.note.empty() && !m_match->State().quizzes)
                             say(heritage.note, 2.6f);
                     }
                     if(m_data.IsLarge() || kind != HeritageKind::Normal)
@@ -1243,6 +1262,8 @@ namespace LostHeritage {
         } else if(state.phase == Phase::AwaitMove) {
             guide = state.StepsLeft() > 0 ? "あと " + std::to_string(state.StepsLeft()) + " 歩　旗をクリック：一気に進む　明るいマス／WASD：1歩　ホイール：見渡す　右クリック：戻る"
                                           : "右クリック／Backspace：戻る";
+        } else if(state.phase == Phase::AwaitQuiz) {
+            guide = "数字キー／クリック：答える";
         } else if(state.phase == Phase::AwaitInvest) {
             guide = "数字キー／クリック：修復に投資する　Enter：終わる";
         } else if(state.phase == Phase::AwaitSell) {
@@ -1287,6 +1308,8 @@ namespace LostHeritage {
             return;
         if(state.phase == Phase::AwaitFarewell)
             ShowFarewellPanel();
+        else if(state.phase == Phase::AwaitQuiz)
+            ShowQuizPanel();
         else if(state.phase == Phase::AwaitInvest)
             ShowInvestPanel();
         else if(state.phase == Phase::AwaitSell)
@@ -1295,6 +1318,24 @@ namespace LostHeritage {
             ShowTargetPanel();
         else if(state.phase == Phase::AwaitAction && !state.cardUsed && !m_match->Current().cards.empty())
             ShowCardPanel();
+    }
+
+    //----------------------------------------------------------------------------
+    //! クイズの画面を出します。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowQuizPanel() {
+        const Quiz&         quiz     = m_match->State().quiz;
+        const HeritageData& heritage = m_data.heritages.Rows()[quiz.heritage];
+        std::string         question;
+        switch(quiz.kind) {
+            case QuizKind::Place: question = "この遺産がある国は？"; break;
+            case QuizKind::Year: question = "世界遺産になった年は？"; break;
+            case QuizKind::Criterion: question = "この遺産の登録基準に含まれるのは？"; break;
+            case QuizKind::Category: question = "文化遺産・自然遺産・複合遺産のどれ？"; break;
+        }
+        std::vector<Choice> choices;
+        for(u32 i = 0; i < quiz.choices.size(); ++i) choices.push_back({quiz.choices[i], "", true, false, [this, i] { Submit(AnswerQuiz{i}); }});
+        m_panel.Show(m_scene, PanelLook::Tickets, heritage.name, "旅のクイズ　正解で +" + Money(m_match->QuizReward()), question, std::move(choices), {"", "", false, false, [] {}});
     }
 
     //----------------------------------------------------------------------------
@@ -1441,6 +1482,13 @@ namespace LostHeritage {
         choices.push_back({"操作を見る", "", true, false, [this] {
                                m_panel.Clear(m_scene);
                                OpenHelp();
+                           }});
+        const bool quizzes = SaveFile::ReadQuizzes();
+        choices.push_back({std::string("旅のクイズ　") + (quizzes ? "あり" : "なし"), "初めての遺産で1問、正解すると賞金", true, false, [this, quizzes] {
+                               SaveFile::WriteQuizzes(!quizzes);
+                               m_match->EnableQuizzes(!quizzes);
+                               m_sound.Play(m_scene, Se::Select);
+                               ShowPausePanel();
                            }});
         const int volume = SaveFile::ReadVolume();
         choices.push_back({"音量　" + std::to_string(volume) + "%", "", true, false, [this, volume] {

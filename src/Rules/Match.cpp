@@ -27,6 +27,7 @@ namespace LostHeritage {
         m_state.random     = Tsukino::Core::Math::Random(seed);
         m_state.totalYears = std::max(years, 1);
         for(const HeritageData& heritage : data.heritages.Rows()) m_state.owners.emplace_back(heritage.projects.size(), -1);
+        m_state.quizzed.assign(data.heritages.Rows().size(), false);
 
         // 遺産の番号とマスの番号は同じ（Board::Build が遺産を先に並べる）
         const u32 start = data.heritages.IndexOf(data.map.startHeritage).value_or(0);
@@ -75,17 +76,21 @@ namespace LostHeritage {
                 kind = m.m_data->heritages.Rows()[static_cast<u32>(m.CurrentHeritage())].kind;
                 m.Emit({EventType::HeritageVisited, m.m_state.currentPlayer, m.Player().node});
             }
-            if(kind == HeritageKind::Memory)
+            const i32 heritage = m.CurrentHeritage();
+            if(kind == HeritageKind::Memory) {
                 m.Go(Phase::AwaitListen);
-            else if(kind == HeritageKind::Waiting)
+            } else if(kind == HeritageKind::Waiting) {
                 m.Go(Phase::ShadowTurn);
-            else if(m.Player().node == m.m_state.torchNode)
-                m.Go(Phase::Arrival);
-            else if(m.CurrentHeritage() >= 0)
-                m.Go(Phase::AwaitInvest);
-            else
-                m.Go(Phase::SpaceEffect);
+            } else if(heritage >= 0 && m.m_state.quizzes && !m.Player().isCpu && !m.m_state.quizzed[static_cast<u32>(heritage)]) {
+                // 人が初めて止まった遺産では、先にクイズを出す
+                m.MakeQuiz(static_cast<u32>(heritage));
+                m.Go(Phase::AwaitQuiz);
+            } else {
+                m.AfterVisit();
+            }
         });
+
+        onEnter(Phase::AwaitQuiz, [](Match&) {});
 
         onEnter(Phase::Arrival, [](Match& m) { m.StartRoulette(RouletteKind::Torch); });
 
@@ -236,6 +241,120 @@ namespace LostHeritage {
         }
         Go(Phase::ShadowTurn);
         return {};
+    }
+
+    //----------------------------------------------------------------------------
+    //! クイズに答えます。
+    //----------------------------------------------------------------------------
+    std::string Match::Handle(const AnswerQuiz& command) {
+        if(m_state.phase != Phase::AwaitQuiz)
+            return "there is no quiz to answer";
+        if(command.choice >= m_state.quiz.choices.size())
+            return "the choice is out of range";
+        const bool right                        = command.choice == m_state.quiz.answer;
+        m_state.quizzed[m_state.quiz.heritage] = true;
+        Emit({EventType::QuizAnswered, m_state.currentPlayer, Player().node, command.choice, right ? 1 : 0});
+        if(right)
+            ChangeCash(EventType::CashGiven, m_state.currentPlayer, QuizReward());
+        AfterVisit();
+        return {};
+    }
+
+    //----------------------------------------------------------------------------
+    //! 遺産に止まった後の続きへ進みます。
+    //----------------------------------------------------------------------------
+    void Match::AfterVisit() {
+        if(Player().node == m_state.torchNode)
+            Go(Phase::Arrival);
+        else if(CurrentHeritage() >= 0)
+            Go(Phase::AwaitInvest);
+        else
+            Go(Phase::SpaceEffect);
+    }
+
+    //----------------------------------------------------------------------------
+    //! 今いる遺産のクイズを作ります。問いと答えは表から組み立てるので、書き間違いが入らない。
+    //----------------------------------------------------------------------------
+    void Match::MakeQuiz(u32 heritage) {
+        const auto&         rows = m_data->heritages.Rows();
+        const HeritageData& self = rows[heritage];
+        auto&               rng  = m_state.random;
+        Quiz                quiz;
+        quiz.heritage = heritage;
+
+        // 出せる問いを集める
+        std::vector<QuizKind> kinds;
+        std::vector<std::string> places;    // ほかの遺産のある国（同じ地域を先に）
+        if(!self.place.empty()) {
+            for(const bool same : {true, false}) {
+                for(const HeritageData& other : rows) {
+                    if((other.region == self.region) == same && !other.place.empty() && other.place.find(self.place) == std::string::npos
+                       && self.place.find(other.place) == std::string::npos && std::find(places.begin(), places.end(), other.place) == places.end())
+                        places.push_back(other.place);
+                }
+                if(places.size() >= 3)
+                    break;
+            }
+            if(places.size() >= 3)
+                kinds.push_back(QuizKind::Place);
+        }
+        if(self.year > 0)
+            kinds.push_back(QuizKind::Year);
+        if(!self.criteria.empty() && self.criteria.size() <= m_data->criteria.Rows().size() - 3)
+            kinds.push_back(QuizKind::Criterion);
+        kinds.push_back(QuizKind::Category);
+        quiz.kind = kinds[static_cast<std::size_t>(rng.NextInt(0, static_cast<i32>(kinds.size()) - 1))];
+
+        // 正解と、ほかの選択肢
+        std::string              right;
+        std::vector<std::string> others;
+        const auto               criterion = [this](const std::string& id) { return "(" + id + ") " + m_data->criteria.Find(id)->label; };
+        switch(quiz.kind) {
+            case QuizKind::Place:
+                right = self.place;
+                // 同じ地域の国を多めに混ぜる
+                for(std::size_t i = 0; i < places.size() && others.size() < 3; ++i) {
+                    const std::size_t pick = i + static_cast<std::size_t>(rng.NextInt(0, static_cast<i32>(std::min<std::size_t>(places.size() - i, 6)) - 1));
+                    std::swap(places[i], places[pick]);
+                    others.push_back(places[i]);
+                }
+                break;
+            case QuizKind::Year:
+                right = std::to_string(self.year) + "年";
+                while(others.size() < 3) {
+                    const i32         year = std::max(1978, self.year + rng.NextInt(-8, 8));
+                    const std::string text = std::to_string(year) + "年";
+                    if(text != right && std::find(others.begin(), others.end(), text) == others.end())
+                        others.push_back(text);
+                }
+                break;
+            case QuizKind::Criterion: {
+                right = criterion(self.criteria[static_cast<std::size_t>(rng.NextInt(0, static_cast<i32>(self.criteria.size()) - 1))]);
+                std::vector<std::string> rest;
+                for(const CriterionData& row : m_data->criteria.Rows()) {
+                    if(std::find(self.criteria.begin(), self.criteria.end(), row.id) == self.criteria.end())
+                        rest.push_back(criterion(row.id));
+                }
+                while(others.size() < 3) {
+                    const std::size_t pick = static_cast<std::size_t>(rng.NextInt(0, static_cast<i32>(rest.size()) - 1));
+                    others.push_back(rest[pick]);
+                    rest.erase(rest.begin() + static_cast<std::ptrdiff_t>(pick));
+                }
+                break;
+            }
+            case QuizKind::Category:
+                right  = self.category == "natural" ? "自然遺産" : self.category == "mixed" ? "複合遺産" : "文化遺産";
+                for(const char* name : {"文化遺産", "自然遺産", "複合遺産"}) {
+                    if(right != name)
+                        others.push_back(name);
+                }
+                break;
+        }
+        // 正解の場所を混ぜる
+        quiz.choices = std::move(others);
+        quiz.answer  = static_cast<u32>(rng.NextInt(0, static_cast<i32>(quiz.choices.size())));
+        quiz.choices.insert(quiz.choices.begin() + quiz.answer, right);
+        m_state.quiz = std::move(quiz);
     }
 
     //----------------------------------------------------------------------------

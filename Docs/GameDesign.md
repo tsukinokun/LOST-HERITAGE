@@ -37,6 +37,8 @@
 - **忘却の影**：灯に着いた人が出ると、その灯から最も遠い人に憑く。憑かれた人の番の終わりに、資金を奪う・いちばん小さな事業を風化させる（持ち主のいない状態に戻す）・見つめるだけ、のどれかが起きる。人のいるマスを通るか止まると、その人に移る
 - **強制売却**：番の終わりに所持金がマイナスなら、0 以上になるまで事業を半額で手放す。手放した分だけ修復度も下がる。手放す物が無ければマイナスのまま続く
 - **世界の出来事**：1月を除く月の初めに、25% の確率で起きる
+- **旅のクイズ**：人がその試合で初めて止まった遺産で、4択を1問出す（ある国・登録年・登録基準・文化／自然／複合のどれか）。問いと答えは表から組み立てるので、答えの文を手で書かない。正解すると収入マスの下限ほどの賞金、間違えても損はしない。CPU には出ない。一休みの画面で「なし」にできる（`quiz.txt`）
+- **知る**：投資の画面と記録帳に、登録基準と何が評価されたかを出す。正解した遺産は記録帳に残る
 - **季節の恵み**：決まった月の初めに、当てはまる遺産（桜の京都、夏至の巨石、収穫祭のブドウ畑など）に事業を持つ人が、その遺産への投資額の一部を受け取る。起きる月と確率は投資の画面に出る。南半球の遺産では季節の物は6か月ずれる。持ち主のいない恵みは抽選しない
 - **CPU の性格**：旅人（ほどほど）／探検家（灯を追う）／篤志家（修復に惜しまない）／策士（カードと邪魔）。重みは `src/Rules/CpuAgent.cpp` の `TasteOf`
 
@@ -90,7 +92,7 @@ TurnStart → [AwaitAction] → [AwaitMove] → Landing ┬→ Arrival → [Awai
 
 ### セーブ
 
-- `%APPDATA%\LostHeritage\LostHeritage` に、試合の `match.json`、記録帳の `journal.json`、音量の `volume.txt` を書く。試合の記録は1つだけ
+- `%APPDATA%\LostHeritage\LostHeritage` に、試合の `match.json`、記録帳の `journal.json`、音量の `volume.txt`、クイズを出すかの `quiz.txt` を書く。試合の記録は1つだけ
 - 遺産やマスは id で書く（`src/Rules/SaveData`）。形式を変えたら version を上げる
 - 起動の引数で人数・年数・種を指定した試合は、記録帳にも残さない
 - `journal.json` が壊れていたら、`journal_broken.json` に写して空から始める
@@ -114,6 +116,8 @@ TurnStart → [AwaitAction] → [AwaitMove] → Landing ┬→ Arrival → [Awai
 - `Heritage.json`：遺産。`id` はセーブの鍵になるので、一度決めたら変えない
 - `Board.json`：航路。途中のマスは `spaces` の数だけ自動で作られる。遺産には2本以上の航路が要る（行き止まりは起動時に誤りになる）
 - `Cards.json`：カード。`effect` は dice / choose / warp / swap / cash / discount / banish / slow。`weight` が大きいほど引きやすい
+- `Criteria.json`：世界遺産の登録基準 (i)〜(x) の短い名前と意味。自分たちの言葉で書く
+- `Heritage.json` の `criteria` は登録基準、`note` は何が評価されたか（空なら、登録基準の短い名前を並べる）。`criteria` は Wikidata（P2614）から、`note` は `Tools/heritage_notes.txt`（番号<TAB>文）から `make_heritage.py` が書く。文化・自然・複合も登録基準から決まる。`note` はユネスコの文を写さず、出典と照らして確かめる
 - `Blessings.json`：季節の恵み。`months` は北半球の暦の月、`percent` は起きる確率、`amount` はその遺産への投資額の何%を受け取るか。当てはまる遺産は `shapes`（形）か `heritages`（id）。`hemisphere` が true なら南半球では6か月ずらす。記憶の地と待つ地は当てはまらない。恵みで入る額は年末の収益の1〜2割を目安にする（テストの `BlessingsRewardOwners` が割合を出す）
 - `Events.json`：世界の出来事。`effect` は cash_all / cash_last / region_bonus / region_loss / torch_moves / card_all。文の `{region}` は地域の名前になる
 - `Rules.json`：調整値。金額の単位は万。`economy` は試合の年数ごとの倍率で、初期資金・マスの増減・賞金に掛かる（CPU 対戦での平均修復度の目安：3年 51%・5年 69%・10年 91%）

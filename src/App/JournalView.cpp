@@ -87,6 +87,8 @@ namespace LostHeritage {
         scene.GetRegistry().GetComponent<SpriteComponent>(bowl).uvRect = float4(left, upper, left + 0.2f, upper + 0.5f);
         m_notebook.Write(scene, "訪れた遺産　" + std::to_string(total.visited) + " ／ " + std::to_string(catalog.maps.front().heritages.size()), float2(-290, 180), kPen, 0.66f, Align::Center);
         m_notebook.Write(scene, "これまでに取り戻した世界　" + std::to_string(total.percent) + "%", float2(-290, 216), kPen, 0.55f, Align::Center);
+        if(const i32 solved = m_journal.SolvedCount(); solved > 0)
+            m_notebook.Write(scene, "クイズに正解した遺産　" + std::to_string(solved), float2(-290, 246), kPencil, 0.5f, Align::Center);
         m_notebook.Tape(scene, "記憶の地（M）", float2(-302, 284), 158, [this, &scene] { Open(scene, Chapter::Memories); });
         m_notebook.Tape(scene, "記憶のカード（C）", float2(-112, 284), 200, [this, &scene] { Open(scene, Chapter::Cards); });
         for(std::size_t i = 0; i < catalog.regions.size(); ++i) {
@@ -248,7 +250,7 @@ namespace LostHeritage {
         }
         m_notebook.Write(scene, Paper::Wrap(memory ? "ここには、まだ聴いていない話がある。" : entry.percent >= 100 ? heritage.restoredText : heritage.ruinText, 24), float2(56, -56), kPen, 0.6f, Align::Left, 490);
         m_notebook.Write(scene, "初めて訪れた日　" + entry.day, float2(56, 26), kPencil, 0.55f);
-        m_notebook.Write(scene, "訪れた回数　" + std::to_string(entry.visits) + "回", float2(56, 62), kPencil, 0.55f);
+        m_notebook.Write(scene, "訪れた回数　" + std::to_string(entry.visits) + "回" + (entry.solved ? "　クイズに正解した" : ""), float2(56, 62), kPencil, 0.55f);
         if(heritage.kind == HeritageKind::Normal)
             m_notebook.Write(scene, entry.percent >= 100 ? "すべて修復した" : "修復度　" + std::to_string(entry.percent) + "%", float2(56, 98), kPencil, 0.55f);
         // 何が評価されたか

@@ -20,6 +20,7 @@ namespace LostHeritage {
         std::string day;            // 初めて止まった日（例 "2026.12.7"）
         bool        heard = false;    // 記憶の地で、話を聴いたか
         bool        card  = false;    // 記憶のカードをもらったか
+        bool        solved = false;   // クイズに正解したことがあるか
     };
 
     //! 旅の記録帳です。
@@ -45,6 +46,15 @@ namespace LostHeritage {
         //! @param  [in] number 世界遺産の番号
         //! @return 初めてもらったなら true
         bool GiveCard(i32 number) { return !std::exchange(m_entries[number].card, true); }
+
+        //! クイズに正解したことを書きます。
+        //! @param  [in] number 世界遺産の番号
+        //! @return 初めての正解なら true
+        bool Solve(i32 number) { return !std::exchange(m_entries[number].solved, true); }
+
+        //! クイズに正解した遺産の数を返します。
+        //! @return 数
+        [[nodiscard]] i32 SolvedCount() const;
 
         //! 遺産の記録を返します。
         //! @param  [in] number 世界遺産の番号

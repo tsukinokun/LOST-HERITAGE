@@ -17,7 +17,7 @@ namespace LostHeritage {
     using cereal::make_nvp;
 
     namespace {
-        constexpr i32 kVersion = 3;    // 記録の形式の番号。読めなくなる変更をしたら上げる
+        constexpr i32 kVersion = 4;    // 記録の形式の番号。読めなくなる変更をしたら上げる
 
         //! 記録するプレイヤー1人です。
         struct SavedPlayer {
@@ -60,6 +60,7 @@ namespace LostHeritage {
             Tsukino::Core::Math::Random random;
             std::vector<SavedPlayer>    players;
             std::vector<SavedProject>   projects;
+            std::vector<std::string>    quizzed;    // クイズに答えた遺産（4番の形式から）
 
             template <class Archive>
             void serialize(Archive& archive) {
@@ -70,6 +71,8 @@ namespace LostHeritage {
                     archive(make_nvp("map", map));
                 if(version >= 3)
                     archive(make_nvp("lingering", lingering));
+                if(version >= 4)
+                    archive(make_nvp("quizzed", quizzed));
                 archive(make_nvp("year", year), make_nvp("month", month), make_nvp("totalYears", totalYears), make_nvp("currentPlayer", currentPlayer),
                         make_nvp("shadowPlayer", shadowPlayer), make_nvp("torch", torch), make_nvp("random", random), make_nvp("players", players),
                         make_nvp("projects", projects));
@@ -142,6 +145,12 @@ namespace LostHeritage {
                 Require(found != rows.end() && project.owner >= 0 && project.owner < count, "the project '" + project.project + "' is broken");
                 state.owners[*heritage][static_cast<std::size_t>(found - rows.begin())] = project.owner;
             }
+            state.quizzed.assign(data.heritages.Rows().size(), false);
+            for(const std::string& id : saved.quizzed) {
+                const auto heritage = data.heritages.IndexOf(id);
+                Require(heritage.has_value(), "the heritage '" + id + "' does not exist");
+                state.quizzed[*heritage] = true;
+            }
             return state;
         }
     }    // namespace
@@ -171,6 +180,8 @@ namespace LostHeritage {
                 if(state.owners[h][p] >= 0)
                     saved.projects.push_back({heritage.id, heritage.projects[p].id, state.owners[h][p]});
             }
+            if(h < state.quizzed.size() && state.quizzed[h])
+                saved.quizzed.push_back(heritage.id);
         }
 
         std::ostringstream stream;

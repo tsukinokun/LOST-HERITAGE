@@ -642,11 +642,11 @@ TEST(SaveKeepsTheChoiceToLinger) {
     CHECK(kept && kept->lingering);
 
     // 前の形式の記録も読める
-    const auto version = text.find("\"version\": 3");
+    const auto version = text.find("\"version\": 4");
     const auto line    = text.find("\"lingering\": true,");
     CHECK(version != std::string::npos && line != std::string::npos);
     text.erase(line, std::string("\"lingering\": true,").size());
-    text.replace(version, std::string("\"version\": 3").size(), "\"version\": 2");
+    text.replace(version, std::string("\"version\": 4").size(), "\"version\": 2");
     const auto old = ReadSave(RealData(), text, error);
     CHECK(old && !old->lingering);
 }
@@ -665,7 +665,7 @@ TEST(BrokenSaveIsRejected) {
     broken("\"month\": 1", "\"month\": 13");
     broken("\"currentPlayer\": 0", "\"currentPlayer\": 2");
     broken("\"world\"", "\"east_asia\"");
-    broken("\"version\": 3", "\"version\": 99");
+    broken("\"version\": 4", "\"version\": 99");
     broken("{", "");
     std::string error;
     CHECK(!ReadSave(RealData(), "", error));
@@ -832,6 +832,72 @@ TEST(WorldEventsHappen) {
         }
     }
     CHECK(seen.size() == RealData().events.Rows().size());
+}
+
+// 人が初めての遺産に止まると、表から作ったクイズが出る。正解なら賞金、答えた遺産は記録に残る
+TEST(QuizzesComeFromTheTables) {
+    const GameData& data    = RealData();
+    const u32       kyoto   = static_cast<u32>(data.heritages.Find("kyoto") - data.heritages.Rows().data());
+    const auto      landOn  = [&](u32 heritage, Tsukino::u64 seed, bool quizzes = true) {
+        MatchState state      = Match(data, kTwoPlayers, 3, seed).State();
+        state.quizzes         = quizzes;
+        state.players[0].node = data.board.GetGraph().Links(heritage).front().to;
+        state.phase           = Phase::AwaitMove;
+        state.dice            = 1;
+        state.path            = {state.players[0].node};
+        Match match(data, state);
+        CHECK(match.Submit(StepTo{heritage}).accepted && match.Submit(ConfirmMove{}).accepted);
+        return match;
+    };
+    std::set<int> kinds;
+    for(u32 h = 0; h < data.heritages.Rows().size(); ++h) {
+        const HeritageData& heritage = data.heritages.Rows()[h];
+        // 遺産のマスの番号は、遺産の番号と同じ。灯の遺産では、灯の演出が先になるので除く
+        if(heritage.kind != HeritageKind::Normal || h == Match(data, kTwoPlayers, 3, 1).State().torchNode)
+            continue;
+        for(Tsukino::u64 seed = h * 16 + 1; seed <= h * 16 + 6; ++seed) {
+            Match match = landOn(h, seed);
+            CHECK(match.State().phase == Phase::AwaitQuiz);
+            const Quiz& quiz = match.State().quiz;
+            kinds.insert(static_cast<int>(quiz.kind));
+            // 選択肢は重ならず、正解は表と合う
+            const std::set<std::string> unique(quiz.choices.begin(), quiz.choices.end());
+            CHECK(unique.size() == quiz.choices.size() && quiz.choices.size() >= 3 && quiz.answer < quiz.choices.size());
+            const std::string& right = quiz.choices[quiz.answer];
+            switch(quiz.kind) {
+                case QuizKind::Place: CHECK(right == heritage.place); break;
+                case QuizKind::Year: CHECK(right == std::to_string(heritage.year) + "年"); break;
+                case QuizKind::Criterion: {
+                    const std::string mark = right.substr(1, right.find(')') - 1);
+                    CHECK(std::find(heritage.criteria.begin(), heritage.criteria.end(), mark) != heritage.criteria.end());
+                    for(u32 i = 0; i < quiz.choices.size(); ++i) {
+                        const std::string other = quiz.choices[i].substr(1, quiz.choices[i].find(')') - 1);
+                        CHECK(i == quiz.answer || std::find(heritage.criteria.begin(), heritage.criteria.end(), other) == heritage.criteria.end());
+                    }
+                    break;
+                }
+                case QuizKind::Category: CHECK(right == (heritage.category == "natural" ? "自然遺産" : heritage.category == "mixed" ? "複合遺産" : "文化遺産")); break;
+            }
+            // 同じ種なら同じ問い
+            CHECK(landOn(h, seed).State().quiz.choices == quiz.choices);
+        }
+    }
+    CHECK(kinds.size() == 4);
+
+    // 正解すると賞金が入り、答えた遺産には二度と出ない。記録にも残る
+    Match      match  = landOn(kyoto, 3);
+    const i64  before = match.State().players[0].cash;
+    const auto result = match.Submit(AnswerQuiz{match.State().quiz.answer});
+    CHECK(result.accepted && match.State().players[0].cash == before + match.QuizReward() && match.State().quizzed[kyoto]);
+    CHECK(match.State().phase != Phase::AwaitQuiz);
+    std::string error;
+    const auto  saved = ReadSave(data, WriteSave(data, match.State()), error);
+    CHECK(saved && saved->quizzed[kyoto]);
+    // 間違えても損はしない
+    Match wrong = landOn(kyoto, 3);
+    CHECK(wrong.Submit(AnswerQuiz{(wrong.State().quiz.answer + 1) % 3}).accepted && wrong.State().players[0].cash == before);
+    // クイズを出さない設定なら出ない
+    CHECK(landOn(kyoto, 3, false).State().phase == Phase::AwaitInvest);
 }
 
 // 季節の恵みは、決まった月に、当てはまる遺産に事業を持つ人だけが受け取る
