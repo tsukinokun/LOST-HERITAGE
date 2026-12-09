@@ -78,6 +78,9 @@ namespace LostHeritage {
         //! 遺産の建物・木立・明かりを置きます。
         void CreateLandmarks();
 
+        //! 遺産の建物を置く場所を決めます。ほかのマスや航路、建物に掛からず、マスを後ろに隠さない向きを選びます。
+        void PlaceBuildings();
+
         //! 航路の線を置きます。地図の端をまたぐ線は、両端に分けて置きます。
         void CreateRoutes();
 
@@ -298,6 +301,7 @@ namespace LostHeritage {
         Tsukino::Asset::AssetHandle m_glow{};           // 光の粒の絵
         std::mt19937                m_sparkleRandom;    // 光の粒のばらつき（試合の結果には関わらない）
         std::vector<hlslpp::float3> m_nodePositions;    // マスの位置
+        std::vector<hlslpp::float3> m_buildingSpots;    // [マス] 遺産の建物を置く場所（遺産のマスでなければマスの位置）
         std::vector<Entity>         m_nodes;            // マス
         std::vector<Entity>         m_pawns;            // コマ
         std::vector<u32>            m_shownNodes;       // 演出の上で、コマがいるマス

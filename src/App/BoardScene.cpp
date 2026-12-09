@@ -1,4 +1,4 @@
-//----------------------------------------------------------------------------
+﻿//----------------------------------------------------------------------------
 //! @file   BoardScene.cpp
 //! @brief  盤面のシーンの実装
 //----------------------------------------------------------------------------
@@ -86,7 +86,7 @@ namespace LostHeritage {
         constexpr float kFastForward   = 3.0f;      // 早送りの速さ
 
         // 建物はマスの奥に立てる（手前のコマと重ならない）
-        const hlslpp::float3 kBuildingOffset(0.0f, 0.0f, 1.9f);
+        const hlslpp::float3 kBuildingOffset(0.0f, 0.0f, 1.9f);    // 遺産の建物のいつもの位置（マスの奥）。込み合う所では PlaceBuildings が向きを変える
 
         //----------------------------------------------------------------------------
         //! プレイヤーの色を返します。
@@ -263,6 +263,7 @@ namespace LostHeritage {
         for(u32 i = 0; i < board.NodeCount(); ++i)
             m_nodes.push_back(CreateModel(m_scene, board.Node(i).heritage >= 0 ? largeTile : smallTile, m_nodePositions[i]));
         CreateRoutes();
+        PlaceBuildings();
         CreateLandmarks();
 
         m_dice.Create(m_scene);
@@ -472,6 +473,88 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
+    //! 遺産の建物を置く場所を決めます。
+    //! カメラは手前（-z）から見下ろすので、建物はその奥にある物も隠す。奥へ伸ばした影の分まで、ほかのマスに掛からない場所を探す。
+    //----------------------------------------------------------------------------
+    void BoardScene::PlaceBuildings() {
+        constexpr float kRadius = 1.0f;     // 建物の広がり
+        constexpr float kShadow = 1.5f;     // 建物が奥へ隠す長さ
+        constexpr float kRoom   = 0.5f;     // これだけ空いていれば、それ以上は比べない（いつもの向きを選ぶ）
+        constexpr float kNear   = 3.5f;     // 建物からこれより遠い物は比べない
+        constexpr int   kTurns  = 16;       // 試す向きの数
+
+        const Board& board = m_data.board;
+        const auto&  graph = board.GetGraph();
+        m_buildingSpots    = m_nodePositions;
+        std::vector<u32> placed;    // 置き終えた建物のマス
+
+        for(u32 node = 0; node < board.NodeCount(); ++node) {
+            if(board.Node(node).heritage < 0)
+                continue;
+            const float ox = float(m_nodePositions[node].x), oz = float(m_nodePositions[node].z);
+            // 近くのマス・航路・建物だけを先に拾っておく
+            const float      span = kNear + float(kBuildingOffset.z) + 1.0f;
+            const auto       near = [&](const hlslpp::float3& p) { return std::abs(m_world.WrappedDelta(ox, float(p.x))) < span && std::abs(float(p.z) - oz) < span; };
+            std::vector<u32> nodes, edges, buildings;
+            for(u32 other = 0; other < board.NodeCount(); ++other) {
+                if(near(m_nodePositions[other]))
+                    nodes.push_back(other);
+            }
+            for(u32 e = 0; e < graph.EdgeCount(); ++e) {
+                const BoardEdge& edge = graph.Edge(e);
+                const float      ax = m_world.WrappedDelta(ox, float(m_nodePositions[edge.a].x)), az = float(m_nodePositions[edge.a].z) - oz;
+                const float      bx = ax + m_world.WrappedDelta(float(m_nodePositions[edge.a].x), float(m_nodePositions[edge.b].x)), bz = float(m_nodePositions[edge.b].z) - oz;
+                if(std::max(ax, bx) > -span && std::min(ax, bx) < span && std::max(az, bz) > -span && std::min(az, bz) < span)
+                    edges.push_back(e);
+            }
+            for(const u32 other : placed) {
+                if(near(m_buildingSpots[other]))
+                    buildings.push_back(other);
+            }
+            float bestScore = -1.0e9f, bestX = ox, bestZ = oz + kBuildingOffset.z;
+            for(const float reach : {float(kBuildingOffset.z), float(kBuildingOffset.z) + 0.5f, float(kBuildingOffset.z) + 1.0f}) {
+                for(int turn = 0; turn < kTurns; ++turn) {
+                    const float angle = static_cast<float>(turn) * 6.2831853f / static_cast<float>(kTurns);
+                    const float cx = ox + std::sin(angle) * reach, cz = oz + std::cos(angle) * reach;
+                    float       clear = kRoom;
+                    // マス。建物の足もとと、その奥の影に入らないか
+                    for(const u32 other : nodes) {
+                        const float dx = m_world.WrappedDelta(cx, float(m_nodePositions[other].x)), dz = float(m_nodePositions[other].z) - cz;
+                        const float behind = dz - std::clamp(dz, 0.0f, kShadow);
+                        // 自分のマスには、少しなら掛かってよい
+                        const float tile = other == node ? 0.75f : board.Node(other).heritage >= 0 ? 0.95f : 0.55f;
+                        clear            = std::min(clear, std::sqrt(dx * dx + behind * behind) - tile - kRadius);
+                    }
+                    // 航路。線には少しなら掛かってよい
+                    for(const u32 e : edges) {
+                        const BoardEdge& edge = graph.Edge(e);
+                        const float      ax = m_world.WrappedDelta(cx, float(m_nodePositions[edge.a].x)), az = float(m_nodePositions[edge.a].z) - cz;
+                        const float bx = ax + m_world.WrappedDelta(float(m_nodePositions[edge.a].x), float(m_nodePositions[edge.b].x)), bz = float(m_nodePositions[edge.b].z) - cz;
+                        const float lx = bx - ax, lz = bz - az, length2 = lx * lx + lz * lz;
+                        const float t  = length2 > 0.0f ? std::clamp(-(ax * lx + az * lz) / length2, 0.0f, 1.0f) : 0.0f;
+                        const float px = ax + lx * t, pz = az + lz * t;
+                        clear          = std::min(clear, std::sqrt(px * px + pz * pz) - kRadius * 0.7f);
+                    }
+                    // ほかの建物
+                    for(const u32 other : buildings) {
+                        const float dx = m_world.WrappedDelta(cx, float(m_buildingSpots[other].x)), dz = float(m_buildingSpots[other].z) - cz;
+                        clear          = std::min(clear, std::sqrt(dx * dx + dz * dz) - kRadius * 1.8f);
+                    }
+                    // 奥に置くのがいつもの形。手前や遠くは、少しだけ嫌う
+                    const float score = clear - 0.1f * (1.0f - std::cos(angle)) - 0.15f * (reach - float(kBuildingOffset.z));
+                    if(score > bestScore) {
+                        bestScore = score;
+                        bestX     = cx;
+                        bestZ     = cz;
+                    }
+                }
+            }
+            m_buildingSpots[node] = hlslpp::float3(bestX, float(m_nodePositions[node].y), bestZ);
+            placed.push_back(node);
+        }
+    }
+
+    //----------------------------------------------------------------------------
     //! 遺産の建物・木立・明かりを置きます。
     //----------------------------------------------------------------------------
     void BoardScene::CreateLandmarks() {
@@ -489,7 +572,7 @@ namespace LostHeritage {
             stone.roughness = 1.0f;
             stone.specular  = 0.05f;
 
-            hlslpp::float3 position = m_nodePositions[i] + kBuildingOffset;
+            hlslpp::float3 position = m_buildingSpots[i];
             position.y              = m_world.Height(float(position.x), float(position.z)) - 0.02f;
             LandmarkView view;
             view.building = CreateModel(m_scene, CreateModelAsset(m_scene, "landmark_" + Landmarks::ShapeOf(heritage.shape), landmark.mesh, stone), position);
@@ -794,14 +877,14 @@ namespace LostHeritage {
                     m_sequencer.Schedule(delay, [this, event] {
                         const u32 heritage           = static_cast<u32>(m_data.board.Node(event.node).heritage);
                         m_landmarks[heritage].target = static_cast<float>(m_match->RestorationPercent(heritage)) / 100.0f;
-                        Sparkle(m_nodePositions[event.node] + kBuildingOffset, 28);
+                        Sparkle(m_buildingSpots[event.node], 28);
                     });
                     say(name + " は「" + projectName(event) + "」を修復した", 1.0f);
                     PlayCard(static_cast<u32>(m_data.board.Node(event.node).heritage), delay);
                     break;
                 case EventType::SoleRestored:
                     se(Se::Torch);
-                    m_sequencer.Schedule(delay, [this, event] { Sparkle(m_nodePositions[event.node] + kBuildingOffset, 90); });
+                    m_sequencer.Schedule(delay, [this, event] { Sparkle(m_buildingSpots[event.node], 90); });
                     say("単独復興！　" + m_data.heritages.Rows()[m_data.board.Node(event.node).heritage].restoredText, 2.2f);
                     break;
                 case EventType::CardDrawn:
@@ -876,7 +959,7 @@ namespace LostHeritage {
                         m_sequencer.Schedule(delay + 0.45f * static_cast<float>(wave), [this, event, wave, colorA, colorB] {
                             if(wave == 0)
                                 m_landmarks[static_cast<u32>(m_data.board.Node(event.node).heritage)].bloom = 1.0f;
-                            Sparkle(m_nodePositions[event.node] + kBuildingOffset, 70, colorA, colorB);
+                            Sparkle(m_buildingSpots[event.node], 70, colorA, colorB);
                         });
                     }
                     say("季節の恵み　" + text, 2.6f);
@@ -896,7 +979,7 @@ namespace LostHeritage {
                     const Quiz& quiz = m_match->State().quiz;
                     if(event.amount > 0) {
                         se(Se::Gain);
-                        m_sequencer.Schedule(delay, [this, event] { Sparkle(m_nodePositions[event.node] + kBuildingOffset, 30, hlslpp::float4(1.6f, 2.0f, 2.4f, 1.0f), hlslpp::float4(2.2f, 2.2f, 2.4f, 1.0f)); });
+                        m_sequencer.Schedule(delay, [this, event] { Sparkle(m_buildingSpots[event.node], 30, hlslpp::float4(1.6f, 2.0f, 2.4f, 1.0f), hlslpp::float4(2.2f, 2.2f, 2.4f, 1.0f)); });
                         say("正解！　" + quiz.choices[quiz.answer], 1.2f);
                     } else {
                         se(Se::Select);
@@ -1348,11 +1431,14 @@ namespace LostHeritage {
         for(u32 i = 0; i < heritage.projects.size(); ++i) {
             const ProjectData& project = heritage.projects[i];
             const i32          owner   = m_match->State().owners[index][i];
-            const std::string  detail  = owner >= 0 ? m_match->State().players[owner].name + " が修復済み"
-                                                    : Money(m_match->Price(index, i)) + "　年 " + std::to_string(project.yieldPercent) + "%";
-            choices.push_back({project.name, detail, m_match->CanBuy(index, i), owner >= 0, [this, i] { Submit(BuyProject{i}); }});
+            const i64          price   = m_match->Price(index, i);
+            const i64          short_  = price - m_match->Current().cash;
+            std::string        detail  = owner >= 0 ? m_match->State().players[owner].name + " が修復済み" : "年 " + std::to_string(project.yieldPercent) + "% の収入";
+            if(owner < 0 && short_ > 0)
+                detail += "　あと " + Money(short_) + " 足りない";
+            choices.push_back({project.name, detail, m_match->CanBuy(index, i), owner >= 0, [this, i] { Submit(BuyProject{i}); }, Money(price)});
         }
-        const std::string discount = m_match->State().discount > 0 ? "　" + std::to_string(m_match->State().discount) + "% 引き" : "";
+        const std::string discount = (m_match->State().discount > 0 ? "　" + std::to_string(m_match->State().discount) + "% 引き" : "") + "　所持金 " + Money(m_match->Current().cash);
         // 登録基準と評価、季節の恵み（何月に何%）
         std::string footer;
         if(!heritage.criteria.empty())
@@ -1769,8 +1855,8 @@ namespace LostHeritage {
             const float bloom    = std::sin(m_landmarks[i].bloom * 3.14159265f);
             const float radius   = 4.0f + 12.0f * reach * std::sqrt(p) + (m_visited[i] ? 2.0f : 0.0f) + 14.0f * bloom;
             const float strength = std::max(bloom, p <= 0.001f ? (m_visited[i] ? 0.45f : 0.0f) : std::min(1.0f, p * 40.0f) * std::min(1.0f, 0.5f + p * 2.0f));    // 最初の1件でも、はっきり変わる
-            const float x        = float(m_nodePositions[i].x + kBuildingOffset.x) + m_world.Width() * 0.5f;
-            const float z        = float(m_nodePositions[i].z + kBuildingOffset.z) + m_world.Depth() * 0.5f;
+            const float x        = float(m_buildingSpots[i].x) + m_world.Width() * 0.5f;
+            const float z        = float(m_buildingSpots[i].z) + m_world.Depth() * 0.5f;
             const int   left = std::max(0, static_cast<int>((x - radius) / cellX)), right = std::min(static_cast<int>(m_maskWidth) - 1, static_cast<int>((x + radius) / cellX));
             const int   top = std::max(0, static_cast<int>((z - radius) / cellZ)), bottom = std::min(static_cast<int>(m_maskHeight) - 1, static_cast<int>((z + radius) / cellZ));
             for(int r = top; r <= bottom; ++r) {

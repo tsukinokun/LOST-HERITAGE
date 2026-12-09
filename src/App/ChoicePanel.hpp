@@ -22,6 +22,7 @@ namespace LostHeritage {
         bool                  enabled = true;    // 選べるか
         bool                  done    = false;   // もう済んでいるか（切符なら、半券が無く判子が押してある）
         std::function<void()> action;            // 選んだときの処理
+        std::string           price;             // 値段（切符の見た目だけ。空なら書かない）
     };
 
     //! 選ぶ画面の見た目です。

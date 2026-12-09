@@ -107,8 +107,13 @@ namespace LostHeritage {
             item.tilt               = static_cast<float>(static_cast<int>(i * 5 % 7) - 3) * 0.007f;
             item.body               = Paper::Picture(scene, "Ticket" + kind, float2(x, y), float2(386, 62), kOrder + 2, m_base);
             m_parts.push_back(item.body);
-            m_parts.push_back(Paper::Write(scene, item.choice.label, float2(-172, -14), color, 0.58f, kOrder + 3, item.body, false, Paper::Align::Left, 340.0f));
-            m_parts.push_back(Paper::Write(scene, item.choice.detail, float2(-172, 9), kPencil, 0.45f, kOrder + 3, item.body, false, Paper::Align::Left, 340.0f));
+            // 値段は右に大きく書き、その分だけ見出しを詰める
+            const bool  priced = !item.choice.price.empty() && !item.choice.done;
+            const float width  = priced ? 220.0f : 340.0f;
+            m_parts.push_back(Paper::Write(scene, item.choice.label, float2(-172, -14), color, 0.58f, kOrder + 3, item.body, false, Paper::Align::Left, width));
+            m_parts.push_back(Paper::Write(scene, item.choice.detail, float2(-172, 9), kPencil, 0.45f, kOrder + 3, item.body, false, Paper::Align::Left, width));
+            if(priced)
+                m_parts.push_back(Paper::Write(scene, item.choice.price, float2(180, -2), item.choice.enabled ? kRed : kPencil, 0.66f, kOrder + 3, item.body, true, Paper::Align::Right, 140.0f));
             if(item.choice.done) {
                 const Entity mark = Paper::Picture(scene, "Postmark", float2(150, 2), float2(62, 62), kOrder + 4, item.body);
                 scene.GetRegistry().GetComponent<SpriteComponent>(mark).tintColor = kRed;
