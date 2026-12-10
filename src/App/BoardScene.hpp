@@ -335,6 +335,7 @@ namespace LostHeritage {
         DiceView            m_dice;              // サイコロ
         RouletteView        m_roulette;          // お金のルーレット
         bool                m_rolling = false;   // 人がサイコロを振っている最中か
+        bool                m_autoStop = false;  // 人が歩き終えたら、Enter を待たずに止まるか（記録して次の試合でも使う）
         int                 m_cpuSpeed = 0;      // CPU の番の速さの段（0：ふつう、1：速い、2：とても速い。記録して次の試合でも使う）
         float               m_rattle  = 0.0f;    // 次に手の中で鳴る時刻
         Hud                 m_hud;               // 旅の手帳

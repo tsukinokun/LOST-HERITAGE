@@ -200,6 +200,7 @@ namespace LostHeritage {
         }
         m_match->EnableQuizzes(SaveFile::ReadQuizzes());
         m_cpuSpeed = SaveFile::ReadCpuSpeed();
+        m_autoStop = SaveFile::ReadAutoStop();
         m_shownTorch  = m_match->State().torchNode;
         m_shownPlayer = m_match->State().currentPlayer;
         m_shownShadow = m_match->State().shadowPlayer;
@@ -1121,7 +1122,8 @@ namespace LostHeritage {
                 m_walk.clear();
             return;
         }
-        if(confirm && state.StepsLeft() == 0) {
+        // 自動で止まる設定なら、最後の1歩の演出が終わったところで止まる（演出の間に戻る操作をすれば戻れる）
+        if((confirm || m_autoStop) && state.StepsLeft() == 0) {
             m_jump = 0;
             Submit(ConfirmMove{});
             return;
@@ -1359,7 +1361,7 @@ namespace LostHeritage {
             guide = std::string(m_panel.IsOpen() ? "数字キー：カードを使う　" : "") + "Tab：世界を見渡す　Esc：一休み";
         } else if(state.phase == Phase::AwaitMove) {
             guide = state.StepsLeft() > 0 ? "あと " + std::to_string(state.StepsLeft()) + " 歩　旗をクリック：一気に進む　明るいマス／WASD：1歩　ホイール：見渡す　右クリック：戻る"
-                                          : "右クリック／Backspace：戻る";
+                                          : m_autoStop ? "" : "右クリック／Backspace：戻る";
         } else if(state.phase == Phase::AwaitQuiz) {
             guide = "数字キー／クリック：答える";
         } else if(state.phase == Phase::AwaitInvest) {
@@ -1383,7 +1385,7 @@ namespace LostHeritage {
             m_hud.SetGuide(m_scene, "Space／クリック：ルーレットを止める");
         } else if(mine && state.phase == Phase::AwaitAction && m_pendingCard < 0)
             m_hud.SetTag(m_scene, "サイコロを振る", "Space");
-        else if(mine && state.phase == Phase::AwaitMove && state.StepsLeft() == 0)
+        else if(mine && state.phase == Phase::AwaitMove && state.StepsLeft() == 0 && !m_autoStop)
             m_hud.SetTag(m_scene, "ここに止まる", "Enter");
         else
             m_hud.SetTag(m_scene, "", "");
@@ -1595,6 +1597,12 @@ namespace LostHeritage {
                                m_sound.Play(m_scene, Se::Select);
                                ShowPausePanel();
                            }});
+        choices.push_back({std::string("止まるマス　") + (m_autoStop ? "自動で止まる" : "Enter で決める"), "歩き終えたら、そのマスに止まる", true, false, [this] {
+                               m_autoStop = !m_autoStop;
+                               SaveFile::WriteAutoStop(m_autoStop);
+                               m_sound.Play(m_scene, Se::Select);
+                               ShowPausePanel();
+                           }});
         const int volume = SaveFile::ReadVolume();
         choices.push_back({"音量　" + std::to_string(volume) + "%", "", true, false, [this, volume] {
                                const int next = volume >= 100 ? 0 : std::min(100, volume + 10);
@@ -1624,7 +1632,7 @@ namespace LostHeritage {
                                    {"明るいマスをクリック", "1歩進む"},
                                    {"WASD・矢印", "その向きへ1歩進む"},
                                    {"右クリック・Backspace", "戻る（一気に進んだ分はまとめて）"},
-                                   {"Enter", "ここに止まる"}};
+                                   {"Enter", "ここに止まる（自動で止まる設定では要らない）"}};
         constexpr Line kOther[] = {{"ホイール", "進む先を選ぶ間、引いたり寄ったりする"},
                                    {"Tab", "押している間、地図を見渡す"},
                                    {"F", "CPU の番の速さを変える（ふつう・速い・とても速い）"},

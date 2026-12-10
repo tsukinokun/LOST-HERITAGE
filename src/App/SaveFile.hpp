@@ -1,4 +1,4 @@
-//----------------------------------------------------------------------------
+﻿//----------------------------------------------------------------------------
 //! @file   SaveFile.hpp
 //! @brief  記録と設定のファイル
 //! @detail ユーザーごとのフォルダ（Windows なら %APPDATA%/LostHeritage）に置きます。
@@ -72,5 +72,13 @@ namespace LostHeritage::SaveFile {
     //! CPU の番の速さを読みます。
     //! @return 速さの段（0〜2。書いていなければ 0）
     [[nodiscard]] int ReadCpuSpeed();
+
+    //! 歩き終えたら自動で止まるかを書きます。
+    //! @param  [in] on 自動で止まるなら true
+    void WriteAutoStop(bool on);
+
+    //! 歩き終えたら自動で止まるかを読みます。
+    //! @return 自動で止まるなら true（書いていなければ false。Enter で決める）
+    [[nodiscard]] bool ReadAutoStop();
 
 }    // namespace LostHeritage::SaveFile
