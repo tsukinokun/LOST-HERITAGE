@@ -17,7 +17,7 @@ namespace LostHeritage {
     using cereal::make_nvp;
 
     namespace {
-        constexpr i32 kVersion = 4;    // 記録の形式の番号。読めなくなる変更をしたら上げる
+        constexpr i32 kVersion = 5;    // 記録の形式の番号。読めなくなる変更をしたら上げる
 
         //! 記録するプレイヤー1人です。
         struct SavedPlayer {
@@ -61,6 +61,7 @@ namespace LostHeritage {
             std::vector<SavedPlayer>    players;
             std::vector<SavedProject>   projects;
             std::vector<std::string>    quizzed;    // クイズに答えた遺産（4番の形式から）
+            std::vector<i32>            boosts;     // [プレイヤー] 次のサイコロに足す数（5番の形式から）
 
             template <class Archive>
             void serialize(Archive& archive) {
@@ -73,6 +74,8 @@ namespace LostHeritage {
                     archive(make_nvp("lingering", lingering));
                 if(version >= 4)
                     archive(make_nvp("quizzed", quizzed));
+                if(version >= 5)
+                    archive(make_nvp("boosts", boosts));
                 archive(make_nvp("year", year), make_nvp("month", month), make_nvp("totalYears", totalYears), make_nvp("currentPlayer", currentPlayer),
                         make_nvp("shadowPlayer", shadowPlayer), make_nvp("torch", torch), make_nvp("random", random), make_nvp("players", players),
                         make_nvp("projects", projects));
@@ -106,6 +109,7 @@ namespace LostHeritage {
             const i32 count = static_cast<i32>(saved.players.size());
             Require(count >= 1 && count <= 4, "the number of players is out of range");
             Require(saved.currentPlayer < saved.players.size() && saved.shadowPlayer >= -1 && saved.shadowPlayer < count, "a player number is out of range");
+            Require(saved.boosts.empty() || saved.boosts.size() == saved.players.size(), "the dice boosts do not match the players");
             Require(saved.year >= 1 && saved.year <= saved.totalYears && saved.month >= 1 && saved.month <= 12, "the date is out of range");
 
             MatchState state;
@@ -129,6 +133,7 @@ namespace LostHeritage {
                 restored.cash   = player.cash;
                 restored.node   = findNode(player.node);
                 restored.slowed = player.slowed;
+                restored.boost  = saved.boosts.empty() ? 0 : std::max(saved.boosts[state.players.size()], 0);
                 for(const std::string& id : player.cards) {
                     const auto card = data.cards.IndexOf(id);
                     Require(card.has_value(), "the card '" + id + "' does not exist");
@@ -173,6 +178,7 @@ namespace LostHeritage {
             SavedPlayer row{player.name, player.isCpu, static_cast<i32>(player.style), player.cash, data.board.Node(player.node).id, {}, player.slowed};
             for(const u32 card : player.cards) row.cards.push_back(data.cards.Rows()[card].id);
             saved.players.push_back(std::move(row));
+            saved.boosts.push_back(player.boost);
         }
         for(u32 h = 0; h < state.owners.size(); ++h) {
             const HeritageData& heritage = data.heritages.Rows()[h];

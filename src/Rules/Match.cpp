@@ -92,6 +92,8 @@ namespace LostHeritage {
 
         onEnter(Phase::AwaitQuiz, [](Match&) {});
 
+        onEnter(Phase::AwaitPlaceChoice, [](Match&) {});
+
         onEnter(Phase::Arrival, [](Match& m) { m.StartRoulette(RouletteKind::Torch); });
 
         onEnter(Phase::AwaitInvest, [](Match& m) {
@@ -267,9 +269,93 @@ namespace LostHeritage {
         if(Player().node == m_state.torchNode)
             Go(Phase::Arrival);
         else if(CurrentHeritage() >= 0)
-            Go(Phase::AwaitInvest);
+            Go(StartPlaceEvent() ? Phase::AwaitPlaceChoice : Phase::AwaitInvest);
         else
             Go(Phase::SpaceEffect);
+    }
+
+    //----------------------------------------------------------------------------
+    //! 遺産の出来事で、どうするかを選びます。
+    //----------------------------------------------------------------------------
+    std::string Match::Handle(const ChoosePlace& command) {
+        if(m_state.phase != Phase::AwaitPlaceChoice || m_state.placeEvent < 0)
+            return "there is nothing to choose";
+        const PlaceEventData& event = m_data->placeEvents.Rows()[static_cast<u32>(m_state.placeEvent)];
+        if(command.choice >= event.choices.size())
+            return "the choice is out of range";
+        Emit({EventType::PlaceChosen, m_state.currentPlayer, Player().node, static_cast<u32>(m_state.placeEvent), command.choice});
+        m_state.placeEvent = -1;
+        ApplyPlaceEffects(event.choices[command.choice].effects);
+        Go(Phase::AwaitInvest);
+        return {};
+    }
+
+    //----------------------------------------------------------------------------
+    //! 今いる遺産の出来事を抽選します。
+    //----------------------------------------------------------------------------
+    bool Match::StartPlaceEvent() {
+        const u32        heritage = static_cast<u32>(CurrentHeritage());
+        std::vector<u32> candidates;
+        for(const u32 e : m_data->placeEventsOf[heritage]) {
+            if(m_data->PlaceEventIn(e, heritage, m_state.month))
+                candidates.push_back(e);
+        }
+        // 当てはまる出来事が無ければ乱数を使わない（出来事の無い遺産で、試合の流れが変わらないように）
+        if(candidates.empty())
+            return false;
+        const u32 index = candidates[static_cast<std::size_t>(m_state.random.NextInt(0, static_cast<i32>(candidates.size()) - 1))];
+        const PlaceEventData& event = m_data->placeEvents.Rows()[index];
+        if(m_state.random.NextInt(1, 100) > event.percent)
+            return false;
+        Emit({EventType::PlaceEvent, m_state.currentPlayer, Player().node, index});
+        if(!event.choices.empty()) {
+            m_state.placeEvent = static_cast<i32>(index);
+            return true;
+        }
+        ApplyPlaceEffects(event.effects);
+        return false;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 遺産の出来事の効果を起こします。
+    //----------------------------------------------------------------------------
+    void Match::ApplyPlaceEffects(const std::vector<PlaceEffectData>& effects) {
+        const u32 heritage = static_cast<u32>(CurrentHeritage());
+        const u32 player   = m_state.currentPlayer;
+        const auto noted   = [&](const PlaceEffectData& effect) { Emit({EventType::PlaceEffected, player, Player().node, static_cast<u32>(effect.kind), effect.amount}); };
+        for(const PlaceEffectData& effect : effects) {
+            switch(effect.kind) {
+                case PlaceEffect::Cash: ChangeCash(EventType::CashGiven, player, PlaceCash(effect.amount)); break;
+                case PlaceEffect::Card:
+                    for(i64 i = 0; i < effect.amount; ++i) DrawCard(player);
+                    break;
+                case PlaceEffect::Discount:
+                    m_state.discount = static_cast<i32>(std::min<i64>(m_state.discount + effect.amount, 90));
+                    noted(effect);
+                    break;
+                case PlaceEffect::Yield: {
+                    std::vector<i64> invested(m_state.players.size(), 0);
+                    for(u32 p = 0; p < m_state.owners[heritage].size(); ++p) {
+                        if(const i32 owner = m_state.owners[heritage][p]; owner >= 0)
+                            invested[static_cast<u32>(owner)] += m_data->heritages.Rows()[heritage].projects[p].cost;
+                    }
+                    noted(effect);
+                    for(u32 i = 0; i < invested.size(); ++i) {
+                        if(const i64 amount = invested[i] * effect.amount / 100; amount != 0)
+                            ChangeCash(EventType::CashGiven, i, amount);
+                    }
+                    break;
+                }
+                case PlaceEffect::Slow:
+                    Player().slowed = true;
+                    noted(effect);
+                    break;
+                case PlaceEffect::Dice:
+                    Player().boost += static_cast<i32>(effect.amount);
+                    noted(effect);
+                    break;
+            }
+        }
     }
 
     //----------------------------------------------------------------------------
@@ -361,6 +447,8 @@ namespace LostHeritage {
             m_state.diceFaces = {m_state.fixedDice};
         m_state.dice = 0;
         for(const i32 face : m_state.diceFaces) m_state.dice += face;
+        m_state.dice += Player().boost;
+        Player().boost  = 0;
         Player().slowed = false;
         m_state.path = {Player().node};
         Emit({EventType::DiceRolled, m_state.currentPlayer, Player().node, 0, m_state.dice});

@@ -125,6 +125,43 @@ namespace LostHeritage {
         std::vector<std::string> heritages;              // 当てはまる遺産の id
     };
 
+    //! 遺産の出来事の効果の種類です。
+    enum class PlaceEffect {
+        Cash,        // amount（1年目の万）を受け取る。負なら払う
+        Card,        // カードを amount 枚引く
+        Discount,    // この手番の修復を amount % 引きにする
+        Yield,       // この遺産の持ち主それぞれが、投資額の amount % を受け取る（負なら失う）
+        Slow,        // 自分の次のサイコロの目が半分までになる
+        Dice,        // 自分の次のサイコロの目に amount を足す
+    };
+
+    //! 遺産の出来事の効果1つです。
+    struct PlaceEffectData {
+        PlaceEffect kind   = PlaceEffect::Cash;    // 種類
+        i64         amount = 0;                    // 量
+    };
+
+    //! 遺産の出来事の選択肢1つです。
+    struct PlaceChoiceData {
+        std::string                  label;      // 選択肢の名前
+        std::string                  text;       // 選んだ後に出す文
+        std::vector<PlaceEffectData> effects;    // 効果（空なら何も起きない）
+    };
+
+    //! 遺産の出来事1種類です。当てはまる遺産に止まったとき、percent の確率で起きます。
+    struct PlaceEventData {
+        std::string                  id;                    // id
+        std::string                  name;                  // 短い名前（投資の画面に出す）
+        std::string                  text;                  // 表示する文（{heritage} は遺産の名前になる）
+        std::vector<i32>             months;                // 起きる月（北半球の暦。空なら一年中）
+        i32                          percent    = 0;        // 起きる確率
+        bool                         hemisphere = false;    // 南半球の遺産では、月を6か月ずらすか
+        std::vector<std::string>     shapes;                // 当てはまる遺産の形
+        std::vector<std::string>     heritages;             // 当てはまる遺産の id
+        std::vector<PlaceEffectData> effects;               // 選択肢が無いときの効果
+        std::vector<PlaceChoiceData> choices;               // 選択肢（空なら effects がすぐ効く）
+    };
+
     //! 試合の長さごとの、お金の動きの大きさです。
     struct EconomyScale {
         i32 years   = 0;      // この年数以上の試合に使う
@@ -211,6 +248,8 @@ namespace LostHeritage {
         Tsukino::IO::DataTable<CriterionData>  criteria;     // 世界遺産の登録基準
         std::vector<std::vector<u32>>          blessed;      // [恵み] 当てはまる遺産の番号（記憶の地と待つ地は除く）
         std::vector<std::vector<u32>>          blessingsOf;  // [遺産] 当てはまる恵みの番号
+        Tsukino::IO::DataTable<PlaceEventData> placeEvents;    // 遺産の出来事
+        std::vector<std::vector<u32>>          placeEventsOf;  // [遺産] 当てはまる遺産の出来事の番号（記憶の地と待つ地は除く）
         std::vector<std::string>               regions;      // 地域（遺産の表に出てくる順）
         MapData                                map;          // 地図（全世界の盤なら、開始地点のある地図の物。id と名前だけ違う）
         std::vector<MapPage>                   pages;        // 盤に並べる地図（地域の盤なら1枚）
@@ -245,6 +284,13 @@ namespace LostHeritage {
         //! @param  [in] month    月（1〜12）
         //! @return 起き得るなら true
         [[nodiscard]] bool BlessesIn(u32 blessing, u32 heritage, i32 month) const;
+
+        //! 遺産の出来事が、その遺産でその月に起き得るかを返します。
+        //! @param  [in] event    出来事の番号
+        //! @param  [in] heritage 遺産の番号（placeEventsOf に入っている物）
+        //! @param  [in] month    月（1〜12）
+        //! @return 起き得るなら true
+        [[nodiscard]] bool PlaceEventIn(u32 event, u32 heritage, i32 month) const;
 
         //! 全世界の盤（地図を何枚も並べた物）かを返します。
         //! @return 全世界の盤なら true

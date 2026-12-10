@@ -11,8 +11,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace LostHeritage;
@@ -637,18 +639,19 @@ TEST(SaveAndLoadContinuesTheSameMatch) {
 TEST(SaveKeepsTheChoiceToLinger) {
     MatchState state = Match(RealData(), kTwoPlayers, 3, 1).State();
     state.lingering  = true;
+    state.players[1].boost = 2;
     std::string text = WriteSave(RealData(), state), error;
     const auto  kept = ReadSave(RealData(), text, error);
-    CHECK(kept && kept->lingering);
+    CHECK(kept && kept->lingering && kept->players[0].boost == 0 && kept->players[1].boost == 2);
 
     // 前の形式の記録も読める
-    const auto version = text.find("\"version\": 4");
+    const auto version = text.find("\"version\": 5");
     const auto line    = text.find("\"lingering\": true,");
     CHECK(version != std::string::npos && line != std::string::npos);
     text.erase(line, std::string("\"lingering\": true,").size());
-    text.replace(version, std::string("\"version\": 4").size(), "\"version\": 2");
+    text.replace(version, std::string("\"version\": 5").size(), "\"version\": 2");
     const auto old = ReadSave(RealData(), text, error);
-    CHECK(old && !old->lingering);
+    CHECK(old && !old->lingering && old->players[1].boost == 0);
 }
 
 TEST(BrokenSaveIsRejected) {
@@ -665,7 +668,7 @@ TEST(BrokenSaveIsRejected) {
     broken("\"month\": 1", "\"month\": 13");
     broken("\"currentPlayer\": 0", "\"currentPlayer\": 2");
     broken("\"world\"", "\"east_asia\"");
-    broken("\"version\": 4", "\"version\": 99");
+    broken("\"version\": 5", "\"version\": 99");
     broken("{", "");
     std::string error;
     CHECK(!ReadSave(RealData(), "", error));
@@ -942,6 +945,112 @@ TEST(BlessingsRewardOwners) {
     CHECK(seen > 0);
 }
 
+// 遺産の出来事の表は、ひとつの世界の盤（全部の遺産）で読め、書いた遺産と形はどれもどこかにある
+TEST(PlaceEventsLoad) {
+    const GameData earth = LoadMap("earth");
+    CHECK(earth.error.empty() && !earth.placeEvents.Rows().empty());
+    for(u32 e = 0; e < earth.placeEvents.Rows().size(); ++e) {
+        const PlaceEventData& event = earth.placeEvents.Rows()[e];
+        for(const std::string& id : event.heritages) CHECK(earth.heritages.Find(id) != nullptr);
+        for(const std::string& shape : event.shapes) {
+            CHECK(std::any_of(earth.heritages.Rows().begin(), earth.heritages.Rows().end(), [&](const HeritageData& h) { return h.shape == shape && h.kind == HeritageKind::Normal; }));
+        }
+    }
+    // 記憶の地と待つ地には起きない
+    for(u32 h = 0; h < earth.heritages.Rows().size(); ++h) CHECK(earth.heritages.Rows()[h].kind == HeritageKind::Normal || earth.placeEventsOf[h].empty());
+}
+
+// 遺産に止まると出来事が起きることがあり、選んだ効果が表どおりに効く
+TEST(PlaceEventsHappen) {
+    const auto landOn = [](const GameData& data, const char* id, Tsukino::u64 seed, MatchState* base = nullptr) -> std::optional<std::pair<Match, CommandResult>> {
+        const u32  heritage   = *data.heritages.IndexOf(id);
+        MatchState state      = base ? *base : Match(data, kTwoPlayers, 3, seed).State();
+        state.random          = Tsukino::Core::Math::Random(seed);
+        state.players[0].node = data.board.GetGraph().Links(heritage).front().to;
+        state.phase           = Phase::AwaitMove;
+        state.dice            = 1;
+        state.path            = {state.players[0].node};
+        if(state.torchNode == heritage)
+            return std::nullopt;
+        Match match(data, state);
+        CHECK(match.Submit(StepTo{heritage}).accepted);
+        CommandResult result = match.Submit(ConfirmMove{});
+        CHECK(result.accepted);
+        return std::pair{std::move(match), std::move(result)};
+    };
+    const GameData& data = EastAsia();
+
+    // 選択肢のある出来事（白川郷の屋根替え：茅を運ぶ＝25% 引きと次のサイコロ半分、見守る＝カード1枚）
+    int chosen = 0, quiet = 0;
+    for(Tsukino::u64 seed = 1; seed <= 60; ++seed) {
+        auto landed = landOn(data, "w734", seed);
+        if(!landed)
+            continue;
+        auto& [match, result] = *landed;
+        if(!HasEvent(result, EventType::PlaceEvent)) {
+            ++quiet;
+            CHECK(match.State().phase != Phase::AwaitPlaceChoice);
+            continue;
+        }
+        ++chosen;
+        CHECK(match.State().phase == Phase::AwaitPlaceChoice && match.State().placeEvent >= 0);
+        CHECK(!match.Submit(EndInvest{}).accepted && !match.Submit(RollDice{}).accepted && !match.Submit(ChoosePlace{5}).accepted);
+        Match other = match;
+        const CommandResult carry = match.Submit(ChoosePlace{0});
+        CHECK(carry.accepted && HasEvent(carry, EventType::PlaceChosen) && match.State().placeEvent == -1);
+        CHECK(match.State().players[0].slowed && (match.State().discount == 25 || match.State().phase != Phase::AwaitInvest));
+        const CommandResult watch = other.Submit(ChoosePlace{1});
+        CHECK(watch.accepted && (HasEvent(watch, EventType::CardDrawn) || HasEvent(watch, EventType::HandFull)) && !other.State().players[0].slowed);
+        // CPU も選べる
+        CpuAgent cpu;
+        Match    third = landOn(data, "w734", seed)->first;
+        CHECK(third.Submit(cpu.Decide(third)).accepted && third.State().phase != Phase::AwaitPlaceChoice);
+    }
+    CHECK(chosen > 5 && quiet > 5);
+
+    // 選択肢の無い出来事は、その場で効く（厳島の潮の道：次のサイコロ +2）
+    bool boosted = false;
+    for(Tsukino::u64 seed = 1; seed <= 60 && !boosted; ++seed) {
+        auto landed = landOn(data, "w776", seed);
+        if(landed && HasEvent(landed->second, EventType::PlaceEvent)) {
+            boosted = true;
+            CHECK(landed->first.State().players[0].boost == 2 && HasEvent(landed->second, EventType::PlaceEffected));
+            CHECK(landed->first.State().phase != Phase::AwaitPlaceChoice);
+        }
+    }
+    CHECK(boosted);
+
+    // 足した目はサイコロに乗り、1回で消える
+    MatchState rolling     = Match(data, kTwoPlayers, 3, 1).State();
+    rolling.players[0].boost = 3;
+    Match roll(data, rolling);
+    const CommandResult rolled = roll.Submit(RollDice{});
+    i32 faces = 0;
+    for(const i32 face : roll.State().diceFaces) faces += face;
+    CHECK(rolled.accepted && roll.State().dice == faces + 3 && roll.State().players[0].boost == 0);
+
+    // 季節の外では起きない（富士山の山開きは 7・8 月。試合は 1 月に始まる）
+    for(Tsukino::u64 seed = 1; seed <= 40; ++seed) {
+        if(auto landed = landOn(data, "w1418", seed))
+            CHECK(!HasEvent(landed->second, EventType::PlaceEvent));
+    }
+
+    // 持ち主への支払い（アンコールの朝日の人波：持ち主が投資額の 8% を受け取る）
+    const GameData& world  = RealData();
+    const u32       angkor = *world.heritages.IndexOf("angkor");
+    MatchState      owned  = Match(world, kTwoPlayers, 3, 1).State();
+    owned.owners[angkor][0] = 1;
+    bool paid = false;
+    for(Tsukino::u64 seed = 1; seed <= 60 && !paid; ++seed) {
+        auto landed = landOn(world, "angkor", seed, &owned);
+        if(landed && HasEvent(landed->second, EventType::PlaceEvent)) {
+            paid = true;
+            CHECK(landed->first.State().players[1].cash == owned.players[1].cash + world.heritages.Rows()[angkor].projects[0].cost * 8 / 100);
+        }
+    }
+    CHECK(paid);
+}
+
 // 全試合が最後まで進むこと。あわせてバランス調整の材料を出す
 TEST(CpuMatchesAlwaysFinish) {
 #ifdef NDEBUG
@@ -978,9 +1087,9 @@ TEST(CpuMatchesAlwaysFinish) {
             const auto each = [&](EventType type) { return static_cast<double>(counts[static_cast<int>(type)]) / matches; };
             std::printf("  %s %3d years x %d: 1st %.0f, 4th %.0f, restored %.1f%%, commands %.0f, in debt %d, wins by seat %d/%d/%d/%d\n", data->map.id.c_str(), years, matches,
                         winner / matches, loser / matches, restored / matches, commands / matches, debts, wins[0], wins[1], wins[2], wins[3]);
-            std::printf("     per match: torches %.1f, cards %.1f, sold %.1f, shadow moved %.1f took %.1f weathered %.1f, events %.1f, blessings %.1f\n", each(EventType::TorchReached),
+            std::printf("     per match: torches %.1f, cards %.1f, sold %.1f, shadow moved %.1f took %.1f weathered %.1f, events %.1f, blessings %.1f, place events %.1f\n", each(EventType::TorchReached),
                         each(EventType::CardUsed), each(EventType::ProjectSold), each(EventType::ShadowMoved), each(EventType::ShadowTook),
-                        each(EventType::ShadowWeathered), each(EventType::WorldEvent), each(EventType::Blessing));
+                        each(EventType::ShadowWeathered), each(EventType::WorldEvent), each(EventType::Blessing), each(EventType::PlaceEvent));
             std::printf("     wins: balanced %d, explorer %d, investor %d, trickster %d\n", styles[0], styles[1], styles[2], styles[3]);
         }
     }

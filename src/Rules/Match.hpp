@@ -29,6 +29,7 @@ namespace LostHeritage {
         AwaitInvest,       // 【待ち】修復に投資する
         AwaitListen,       // 【待ち】記憶の地で、聴くか先へ進む
         AwaitQuiz,         // 【待ち】初めての遺産のクイズに答える（人だけ）
+        AwaitPlaceChoice,  // 【待ち】遺産の出来事で、どうするかを選ぶ
         SpaceEffect,       // マスの効果
         AwaitRoulette,     // 【待ち】お金のルーレットを止める
         ShadowTurn,        // 忘却の影のいたずら
@@ -84,18 +85,23 @@ namespace LostHeritage {
         u32 choice = 0;    // 選んだ番号
     };
 
+    //! 遺産の出来事で、どうするかを選ぶ操作です。
+    struct ChoosePlace {
+        u32 choice = 0;    // 選んだ番号
+    };
+
     //! 盤をすべて修復し終えた後の、旅を終えるか続けるかの操作です。
     struct Farewell {
         bool end = true;    // 終えるか
     };
 
     //! プレイヤーの操作です。
-    using Command = std::variant<RollDice, StepTo, StepBack, ConfirmMove, BuyProject, EndInvest, UseCard, SellProject, StopRoulette, Farewell, Listen, AnswerQuiz>;
+    using Command = std::variant<RollDice, StepTo, StepBack, ConfirmMove, BuyProject, EndInvest, UseCard, SellProject, StopRoulette, Farewell, Listen, AnswerQuiz, ChoosePlace>;
 
     //! 起きたことの種類です。
     enum class EventType {
         TurnStarted,       // 手番が始まった
-        DiceRolled,        // サイコロを振った（amount: 出目）
+        DiceRolled,        // サイコロを振った（amount: 出目。遺産の出来事で足した分も含む）
         Stepped,           // 1歩進んだ・戻った（node: 今のマス）
         CashChanged,       // マスの効果で所持金が変わった（amount: 増減）
         HeritageVisited,   // 遺産に止まった（node: 遺産のマス）
@@ -117,6 +123,9 @@ namespace LostHeritage {
         ProjectSold,       // 事業を手放した（node: 遺産のマス、index: 事業の番号、amount: 戻った金額）
         QuizAnswered,      // クイズに答えた（node: 遺産のマス、index: 選んだ番号、amount: 正解なら 1。正解なら続く CashGiven が賞金）
         Blessing,          // 季節の恵み（node: 遺産のマス、index: 恵みの番号。続く CashGiven が受け取った分）
+        PlaceEvent,        // 遺産の出来事が起きた（node: 遺産のマス、index: 出来事の番号。選択肢が無ければ、効果が続く）
+        PlaceChosen,       // 遺産の出来事で選んだ（node: 遺産のマス、index: 出来事の番号、amount: 選んだ番号。効果が続く）
+        PlaceEffected,     // 遺産の出来事の、起きたことの残らない効果（index: PlaceEffect の番号、amount: 量）
         WorldEvent,        // 世界の出来事（index: 出来事の番号、amount: 地域の番号。地域が関わらなければ -1）
         MonthStarted,      // 月が変わった
         YearSettled,       // 年末決算（amount: 収益。プレイヤーごとに1つ）
@@ -157,6 +166,7 @@ namespace LostHeritage {
 
         std::vector<u32> cards;             // 手札（カードの番号）
         bool             slowed = false;    // 次のサイコロの目が半分までになるか
+        i32              boost  = 0;        // 次のサイコロの目に足す数
     };
 
     //! クイズの問いの種類です。
@@ -198,6 +208,7 @@ namespace LostHeritage {
         bool                          quizzes = false;             // 人が初めての遺産に止まったとき、クイズを出すか（記録しない。画面の設定に従う）
         std::vector<bool>             quizzed;                     // [遺産] この試合でクイズに答えたか
         Quiz                          quiz;                        // 出しているクイズ
+        i32                           placeEvent = -1;             // 選ばせている遺産の出来事（無ければ -1）
 
         //! 残りの歩数を返します。
         //! @return 残りの歩数
@@ -340,6 +351,11 @@ namespace LostHeritage {
         //! @return 賞金（万）
         [[nodiscard]] i64 QuizReward() const { return Scale(m_data->rules.incomeMin * Growth()); }
 
+        //! 遺産の出来事の金額を、今の年と試合の長さに合わせて返します。
+        //! @param  [in] amount 表に書いた金額（1年目の万）
+        //! @return 金額（万）
+        [[nodiscard]] i64 PlaceCash(i64 amount) const { return Scale(amount * Growth()); }
+
     private:
         static constexpr i32 kFastYears = 10;    // この年までは、金額が毎年増える
         static constexpr i32 kSlowYears = 4;     // その後は、この年数ごとに増える（長い旅で金額が膨らみすぎないように）
@@ -364,9 +380,18 @@ namespace LostHeritage {
         std::string Handle(const Farewell& command);
         std::string Handle(const Listen& command);
         std::string Handle(const AnswerQuiz& command);
+        std::string Handle(const ChoosePlace& command);
 
         //! 遺産に止まった後の続きへ進みます（灯・投資・マスの効果）。
         void AfterVisit();
+
+        //! 今いる遺産の出来事を抽選します。当てはまる出来事が無ければ乱数を使いません。
+        //! @return 選ばせるために待つなら true（起きなかったか、もう効き終えたなら false）
+        bool StartPlaceEvent();
+
+        //! 遺産の出来事の効果を起こします。
+        //! @param  [in] effects 効果
+        void ApplyPlaceEffects(const std::vector<PlaceEffectData>& effects);
 
         //! 今いる遺産のクイズを作ります。
         //! @param  [in] heritage 遺産の番号

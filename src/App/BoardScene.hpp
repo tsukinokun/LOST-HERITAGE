@@ -204,6 +204,20 @@ namespace LostHeritage {
         //! クイズの画面を出します。
         void ShowQuizPanel();
 
+        //! 遺産の出来事で、どうするかを選ぶ画面を出します。
+        void ShowPlaceChoicePanel();
+
+        //! 遺産の出来事の効果を、短い文にします。
+        //! @param  [in] effect 効果
+        //! @return 文（例「+2400万」「次のサイコロ +2」）
+        [[nodiscard]] std::string PlaceEffectText(const PlaceEffectData& effect) const;
+
+        //! 遺産の出来事の文を、遺産の名前を入れて返します。
+        //! @param  [in] event 出来事の番号
+        //! @param  [in] node  遺産のマス
+        //! @return 文
+        [[nodiscard]] std::string PlaceEventText(u32 event, u32 node) const;
+
         //! 手札の画面を出します。
         void ShowCardPanel();
 

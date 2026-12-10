@@ -1,0 +1,77 @@
+{ "placeEvents": [
+  { "id": "gion", "name": "祇園の祭り", "text": "{heritage}は祭りの季節。通りを山鉾が進んでいく。", "months": [7], "percent": 70, "hemisphere": false, "shapes": ["kyoto"], "heritages": [], "effects": [],
+    "choices": [
+      { "label": "山鉾を見送る", "text": "鉦の音を背に、町の人から土産を持たされた。", "effects": [{ "kind": "card", "amount": 1 }] },
+      { "label": "祭りに寄付する", "text": "寄付の札に名前が並んだ。職人たちが修復を手伝ってくれるという。", "effects": [{ "kind": "cash", "amount": -800 }, { "kind": "discount", "amount": 30 }] } ] },
+
+  { "id": "yui", "name": "結の屋根替え", "text": "{heritage}で、村の人たちが総出で茅の屋根を葺き替えている。", "months": [], "percent": 60, "hemisphere": false, "shapes": ["gassho"], "heritages": [], "effects": [],
+    "choices": [
+      { "label": "茅を運ぶ", "text": "一日中茅を運んだ。腕は重いが、村の人が修復を手伝ってくれるという。", "effects": [{ "kind": "discount", "amount": 25 }, { "kind": "slow", "amount": 0 }] },
+      { "label": "見守る", "text": "新しい屋根が仕上がるのを見届け、お礼に手土産をもらった。", "effects": [{ "kind": "card", "amount": 1 }] } ] },
+
+  { "id": "low_tide", "name": "潮の道", "text": "{heritage}は大きく潮が引き、海の上の鳥居まで歩いて行けた。", "months": [], "percent": 50, "hemisphere": false, "shapes": ["torii"], "heritages": [], "choices": [],
+    "effects": [{ "kind": "dice", "amount": 2 }] },
+
+  { "id": "white_walls", "name": "白壁の塗り直し", "text": "{heritage}で、左官の職人が白壁を塗り直している。技を見せてもらえた。", "months": [], "percent": 50, "hemisphere": false, "shapes": ["castle"], "heritages": [], "choices": [],
+    "effects": [{ "kind": "discount", "amount": 20 }] },
+
+  { "id": "fuji_summit", "name": "山開き", "text": "{heritage}の山開き。山頂を目指す人の列が続いている。", "months": [7, 8], "percent": 70, "hemisphere": false, "shapes": [], "heritages": ["w1418"], "effects": [],
+    "choices": [
+      { "label": "頂上まで登る", "text": "御来光を見た。足は棒のようだが、忘れられない朝になった。", "effects": [{ "kind": "card", "amount": 2 }, { "kind": "slow", "amount": 0 }] },
+      { "label": "麓で休む", "text": "湧き水で喉を潤し、身軽になって歩き出した。", "effects": [{ "kind": "dice", "amount": 1 }] } ] },
+
+  { "id": "wall_walk", "name": "長城を歩く", "text": "{heritage}の上は、どこまでも続く石の道。", "months": [], "percent": 60, "hemisphere": false, "shapes": ["great_wall"], "heritages": [], "effects": [],
+    "choices": [
+      { "label": "城壁の上を歩く", "text": "峰から峰へ、思いのほか遠くまで歩いた。", "effects": [{ "kind": "dice", "amount": 3 }] },
+      { "label": "修復の寄付を募る", "text": "道行く人が、煉瓦一つぶんずつ寄付してくれた。", "effects": [{ "kind": "yield", "amount": 8 }] } ] },
+
+  { "id": "high_water", "name": "高潮", "text": "{heritage}に高潮が来て、広場が水に浸かった。", "months": [11, 12], "percent": 70, "hemisphere": false, "shapes": [], "heritages": ["w394"], "effects": [],
+    "choices": [
+      { "label": "渡し舟を雇う", "text": "舟で水の上を進み、先を急いだ。", "effects": [{ "kind": "cash", "amount": -1000 }, { "kind": "dice", "amount": 2 }] },
+      { "label": "水が引くのを待つ", "text": "水が引くまで、窓から潟を眺めて過ごした。", "effects": [{ "kind": "slow", "amount": 0 }] } ] },
+
+  { "id": "fountain_coin", "name": "泉のコイン", "text": "{heritage}の泉に後ろ向きでコインを投げると、またここへ来られるという。", "months": [], "percent": 60, "hemisphere": false, "shapes": [], "heritages": ["rome"], "effects": [],
+    "choices": [
+      { "label": "コインを投げる", "text": "コインは弧を描いて泉に落ちた。なんだか良いことがありそうだ。", "effects": [{ "kind": "cash", "amount": -300 }, { "kind": "card", "amount": 1 }] },
+      { "label": "投げずに眺める", "text": "人々が投げるコインのきらめきを、しばらく眺めていた。", "effects": [] } ] },
+
+  { "id": "scaffold", "name": "足場の技術者", "text": "{heritage}には修復の足場が組まれていた。石工の技術者が、古い石の継ぎ方を教えてくれた。", "months": [], "percent": 60, "hemisphere": false, "shapes": ["acropolis"], "heritages": [], "choices": [],
+    "effects": [{ "kind": "discount", "amount": 30 }] },
+
+  { "id": "candle_night", "name": "灯火の夜", "text": "{heritage}の谷が、夜には無数の灯火で照らされるという。", "months": [], "percent": 60, "hemisphere": false, "shapes": ["petra"], "heritages": [], "effects": [],
+    "choices": [
+      { "label": "灯火の夜を支える", "text": "灯火の夜に寄付をした。訪れる人が増え、遺産を支える人が潤った。", "effects": [{ "kind": "cash", "amount": -1000 }, { "kind": "yield", "amount": 10 }] },
+      { "label": "灯りを眺める", "text": "揺れる灯りの中、隊商の話を聞いた。", "effects": [{ "kind": "card", "amount": 1 }] } ] },
+
+  { "id": "marble_dawn", "name": "大理石の朝", "text": "朝の光を受けて、{heritage}の白い大理石が淡く色を変えていく。", "months": [], "percent": 50, "hemisphere": false, "shapes": ["taj_mahal"], "heritages": [], "choices": [],
+    "effects": [{ "kind": "card", "amount": 1 }] },
+
+  { "id": "inca_trail", "name": "インカの道", "text": "{heritage}へは、山を越える古い石の道が続いている。", "months": [], "percent": 60, "hemisphere": false, "shapes": ["machu_picchu"], "heritages": [], "effects": [],
+    "choices": [
+      { "label": "歩いて登る", "text": "何日もかけて峠を越えた。くたびれたが、出会いの多い旅だった。", "effects": [{ "kind": "card", "amount": 2 }, { "kind": "slow", "amount": 0 }] },
+      { "label": "バスで登る", "text": "つづら折りの道を一気に登った。", "effects": [{ "kind": "cash", "amount": -500 }, { "kind": "dice", "amount": 2 }] } ] },
+
+  { "id": "island_rules", "name": "島の決まり", "text": "{heritage}に入るには、島の決まりに従って費用を納める。島の自然を守るために使われるという。", "months": [], "percent": 60, "hemisphere": false, "shapes": ["galapagos"], "heritages": [], "choices": [],
+    "effects": [{ "kind": "cash", "amount": -800 }] },
+
+  { "id": "sunrise_crowd", "name": "朝日の人波", "text": "{heritage}の朝日を見ようと、夜明け前から大勢の人が集まっていた。", "months": [], "percent": 50, "hemisphere": false, "shapes": ["angkor"], "heritages": [], "choices": [],
+    "effects": [{ "kind": "yield", "amount": 8 }] },
+
+  { "id": "rising_tide", "name": "満ち潮", "text": "{heritage}のまわりに、潮がみるみる満ちてくる。", "months": [], "percent": 60, "hemisphere": false, "shapes": ["mont_saint_michel"], "heritages": [], "effects": [],
+    "choices": [
+      { "label": "急いで渡る", "text": "裾を濡らしながら、潮が満ちる前に渡りきった。", "effects": [{ "kind": "cash", "amount": -600 }, { "kind": "dice", "amount": 2 }] },
+      { "label": "潮が引くのを待つ", "text": "修道院で一晩を過ごし、ゆっくり出発した。", "effects": [{ "kind": "slow", "amount": 0 }, { "kind": "card", "amount": 1 }] } ] },
+
+  { "id": "grape_harvest", "name": "ぶどうの収穫", "text": "{heritage}はぶどうの収穫の季節。人手が足りないらしい。", "months": [9, 10], "percent": 40, "hemisphere": true, "shapes": ["vineyard"], "heritages": [], "effects": [],
+    "choices": [
+      { "label": "収穫を手伝う", "text": "籠いっぱいのぶどうを運び、手間賃をもらった。", "effects": [{ "kind": "cash", "amount": 1500 }, { "kind": "slow", "amount": 0 }] },
+      { "label": "一杯だけ味わう", "text": "今年の出来を味わい、旅の話に花が咲いた。", "effects": [{ "kind": "card", "amount": 1 }] } ] },
+
+  { "id": "choir", "name": "聖歌隊", "text": "{heritage}に聖歌隊の歌声が響いていた。", "months": [], "percent": 20, "hemisphere": false, "shapes": ["cathedral", "abbey"], "heritages": [], "choices": [],
+    "effects": [{ "kind": "dice", "amount": 1 }] },
+
+  { "id": "beach_cleanup", "name": "浜のごみ拾い", "text": "{heritage}の浜で、地元の人たちが流れ着いたごみを拾っている。", "months": [], "percent": 35, "hemisphere": false, "shapes": ["reef", "island"], "heritages": [], "effects": [],
+    "choices": [
+      { "label": "一緒に拾う", "text": "半日かけて浜がきれいになった。海を見に来る人が増えるという。", "effects": [{ "kind": "slow", "amount": 0 }, { "kind": "yield", "amount": 10 }] },
+      { "label": "先を急ぐ", "text": "会釈をして、浜を後にした。", "effects": [] } ] }
+] }

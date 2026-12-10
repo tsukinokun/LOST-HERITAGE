@@ -115,6 +115,37 @@ namespace LostHeritage {
     }
 
     template <class Archive>
+    void load(Archive& archive, PlaceEffectData& e) {
+        std::string kind;
+        archive(make_nvp("kind", kind), make_nvp("amount", e.amount));
+        e.kind = ParseEffect<PlaceEffect>(kind,
+                                          {{"cash", PlaceEffect::Cash},
+                                           {"card", PlaceEffect::Card},
+                                           {"discount", PlaceEffect::Discount},
+                                           {"yield", PlaceEffect::Yield},
+                                           {"slow", PlaceEffect::Slow},
+                                           {"dice", PlaceEffect::Dice}});
+    }
+
+    template <class Archive>
+    void load(Archive& archive, PlaceChoiceData& c) {
+        archive(make_nvp("label", c.label), make_nvp("text", c.text), make_nvp("effects", c.effects));
+    }
+
+    template <class Archive>
+    void load(Archive& archive, PlaceEventData& e) {
+        archive(make_nvp("name", e.name),
+                make_nvp("text", e.text),
+                make_nvp("months", e.months),
+                make_nvp("percent", e.percent),
+                make_nvp("hemisphere", e.hemisphere),
+                make_nvp("shapes", e.shapes),
+                make_nvp("heritages", e.heritages),
+                make_nvp("effects", e.effects),
+                make_nvp("choices", e.choices));
+    }
+
+    template <class Archive>
     void load(Archive& archive, MapData& m) {
         archive(make_nvp("name", m.name),
                 make_nvp("startHeritage", m.startHeritage),
@@ -204,6 +235,38 @@ namespace LostHeritage {
             }
             return {};
         }
+
+        //----------------------------------------------------------------------------
+        //! 遺産の出来事の効果の誤りを調べます。
+        //! @param  [in] effects 効果
+        //! @return 誤りが無ければ true
+        //----------------------------------------------------------------------------
+        bool ValidPlaceEffects(const std::vector<PlaceEffectData>& effects) {
+            return std::all_of(effects.begin(), effects.end(), [](const PlaceEffectData& e) {
+                switch(e.kind) {
+                    case PlaceEffect::Cash: return e.amount != 0;
+                    case PlaceEffect::Card: return e.amount >= 1 && e.amount <= 3;
+                    case PlaceEffect::Discount: return e.amount >= 1 && e.amount <= 90;
+                    case PlaceEffect::Yield: return e.amount != 0 && e.amount >= -50 && e.amount <= 50;
+                    case PlaceEffect::Slow: return true;
+                    case PlaceEffect::Dice: return e.amount >= 1 && e.amount <= 6;
+                }
+                return false;
+            });
+        }
+
+        //----------------------------------------------------------------------------
+        //! 決まった月にだけ起きることが、その遺産でその月に起きるかを返します。
+        //! @param  [in] months     月（北半球の暦）
+        //! @param  [in] hemisphere 南半球で6か月ずらすか
+        //! @param  [in] lat        遺産の緯度
+        //! @param  [in] month      月（1〜12）
+        //! @return 起きるなら true
+        //----------------------------------------------------------------------------
+        bool InSeason(const std::vector<i32>& months, bool hemisphere, double lat, i32 month) {
+            const i32 shift = hemisphere && lat < 0.0 ? 6 : 0;
+            return std::any_of(months.begin(), months.end(), [&](i32 m) { return (m + shift - 1) % 12 + 1 == month; });
+        }
     }    // namespace
 
     //----------------------------------------------------------------------------
@@ -235,8 +298,15 @@ namespace LostHeritage {
     bool GameData::BlessesIn(u32 blessing, u32 heritage, i32 month) const {
         const BlessingData& row = blessings.Rows()[blessing];
         // 遺産のマスの番号は、遺産の番号と同じ
-        const i32 shift = row.hemisphere && board.Node(heritage).position.lat < 0.0 ? 6 : 0;
-        return std::any_of(row.months.begin(), row.months.end(), [&](i32 m) { return (m + shift - 1) % 12 + 1 == month; });
+        return InSeason(row.months, row.hemisphere, board.Node(heritage).position.lat, month);
+    }
+
+    //----------------------------------------------------------------------------
+    //! 遺産の出来事が、その遺産でその月に起き得るかを返します。
+    //----------------------------------------------------------------------------
+    bool GameData::PlaceEventIn(u32 event, u32 heritage, i32 month) const {
+        const PlaceEventData& row = placeEvents.Rows()[event];
+        return row.months.empty() || InSeason(row.months, row.hemisphere, board.Node(heritage).position.lat, month);
     }
 
     //----------------------------------------------------------------------------
@@ -397,6 +467,35 @@ namespace LostHeritage {
                     blessed[b].push_back(h);
                     blessingsOf[h].push_back(static_cast<u32>(b));
                 }
+            }
+        }
+
+        if(!placeEvents.Load(folder + "/PlaceEvents.json", "placeEvents"))
+            return fail(placeEvents.Error());
+        placeEventsOf.assign(heritages.Rows().size(), {});
+        for(std::size_t e = 0; e < placeEvents.Rows().size(); ++e) {
+            const PlaceEventData& event = placeEvents.Rows()[e];
+            const std::string     where = "place event '" + event.id + "': ";
+            if(event.percent < 1 || event.percent > 100 || std::any_of(event.months.begin(), event.months.end(), [](i32 month) { return month < 1 || month > 12; }))
+                return fail(where + "months must be 1 to 12, and percent 1 to 100");
+            if(event.shapes.empty() && event.heritages.empty())
+                return fail(where + "it needs shapes or heritages");
+            if(event.choices.empty() ? event.effects.empty() : (!event.effects.empty() || event.choices.size() < 2 || event.choices.size() > 3))
+                return fail(where + "write either effects, or two or three choices");
+            bool valid = ValidPlaceEffects(event.effects);
+            for(const PlaceChoiceData& choice : event.choices) valid = valid && !choice.label.empty() && ValidPlaceEffects(choice.effects);
+            if(!valid)
+                return fail(where + "a choice has no label, or an effect amount is out of range");
+            // 置き換えは {heritage} だけ
+            std::string rest = event.text;
+            for(std::size_t at; (at = rest.find("{heritage}")) != std::string::npos;) rest.erase(at, 10);
+            if(rest.find('{') != std::string::npos || rest.find('}') != std::string::npos)
+                return fail(where + "only {heritage} can be written in braces");
+            for(u32 h = 0; h < heritages.Rows().size(); ++h) {
+                const HeritageData& heritage = heritages.Rows()[h];
+                const auto has = [](const std::vector<std::string>& list, const std::string& key) { return std::find(list.begin(), list.end(), key) != list.end(); };
+                if(heritage.kind == HeritageKind::Normal && (has(event.shapes, heritage.shape) || has(event.heritages, heritage.id)))
+                    placeEventsOf[h].push_back(static_cast<u32>(e));
             }
         }
 

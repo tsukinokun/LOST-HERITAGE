@@ -174,6 +174,51 @@ namespace LostHeritage {
                 return StepBack{};
             return StepTo{best[state.path.size()]};
         }
+
+        //----------------------------------------------------------------------------
+        //! 遺産の出来事の選択肢を、お金に直した値で比べて選びます。
+        //! @param  [in] match 試合
+        //! @return 操作
+        //----------------------------------------------------------------------------
+        Command ChoosePlaceChoice(const Match& match) {
+            const MatchState&     state    = match.State();
+            const PlaceEventData& event    = match.Data().placeEvents.Rows()[static_cast<u32>(state.placeEvent)];
+            const u32             heritage = static_cast<u32>(match.CurrentHeritage());
+            const HeritageData&   row      = match.Data().heritages.Rows()[heritage];
+            const Taste           taste    = TasteOf(match.Current().style);
+            const i64             unit     = match.QuizReward();    // カード1枚や1マスの目安
+            // 割引で得をするのは、この後に買いたい事業の分
+            i64 wanted = 0;
+            for(u32 p = 0; p < row.projects.size(); ++p) {
+                if(state.owners[heritage][p] < 0 && row.projects[p].cost <= match.Current().cash)
+                    wanted = std::max(wanted, row.projects[p].cost);
+            }
+            i64 invested = 0;
+            for(u32 p = 0; p < row.projects.size(); ++p) {
+                if(state.owners[heritage][p] == static_cast<i32>(state.currentPlayer))
+                    invested += row.projects[p].cost;
+            }
+            u32 best      = 0;
+            i64 bestValue = std::numeric_limits<i64>::min();
+            for(u32 c = 0; c < event.choices.size(); ++c) {
+                i64 value = 0;
+                for(const PlaceEffectData& effect : event.choices[c].effects) {
+                    switch(effect.kind) {
+                        case PlaceEffect::Cash: value += match.PlaceCash(effect.amount); break;
+                        case PlaceEffect::Card: value += effect.amount * unit * taste.card / 2; break;
+                        case PlaceEffect::Discount: value += wanted * effect.amount / 100 * taste.heritage / 3; break;
+                        case PlaceEffect::Yield: value += invested * effect.amount / 100; break;
+                        case PlaceEffect::Slow: value -= unit * taste.torch / 4; break;
+                        case PlaceEffect::Dice: value += effect.amount * unit * taste.torch / 8; break;
+                    }
+                }
+                if(value > bestValue) {
+                    best      = c;
+                    bestValue = value;
+                }
+            }
+            return ChoosePlace{best};
+        }
     }    // namespace
 
     //----------------------------------------------------------------------------
@@ -196,6 +241,7 @@ namespace LostHeritage {
             case Phase::AwaitFarewell: return Farewell{};
             case Phase::AwaitListen: return Listen{false};    // 聴くのは、人だけ
             case Phase::AwaitQuiz: return AnswerQuiz{0};      // クイズは人だけに出るが、念のため
+            case Phase::AwaitPlaceChoice: return ChoosePlaceChoice(match);
             case Phase::AwaitSell: {
                 // 1件で負債を返せる中で最も小さい物。無ければ、最も大きい物から手放す
                 const auto owned = match.OwnedProjects(state.currentPlayer);

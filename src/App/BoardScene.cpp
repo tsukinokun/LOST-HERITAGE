@@ -982,6 +982,41 @@ namespace LostHeritage {
                     m_sequencer.Schedule(delay, [this] { m_lookNode = -1; });
                     break;
                 }
+                case EventType::PlaceEvent: {
+                    // 出来事の起きた遺産へ寄る。選択肢があれば、選ぶまで見たまま
+                    const PlaceEventData& place = m_data.placeEvents.Rows()[event.index];
+                    m_sequencer.Schedule(delay, [this, event] { m_lookNode = static_cast<i32>(event.node); });
+                    delay += 0.6f;
+                    se(Se::Event);
+                    m_sequencer.Schedule(delay, [this, event] { Sparkle(m_buildingSpots[event.node], 30, hlslpp::float4(2.2f, 1.8f, 1.2f, 1.0f), hlslpp::float4(2.4f, 2.2f, 1.8f, 1.0f)); });
+                    say("この地の出来事　" + PlaceEventText(event.index, event.node), place.choices.empty() ? 2.4f : 1.2f);
+                    if(place.choices.empty())
+                        m_sequencer.Schedule(delay, [this] { m_lookNode = -1; });
+                    break;
+                }
+                case EventType::PlaceChosen: {
+                    se(Se::Select);
+                    say(m_data.placeEvents.Rows()[event.index].choices[static_cast<std::size_t>(event.amount)].text, 2.2f);
+                    m_sequencer.Schedule(delay, [this] { m_lookNode = -1; });
+                    break;
+                }
+                case EventType::PlaceEffected: {
+                    const auto        kind   = static_cast<PlaceEffect>(event.index);
+                    const std::string amount = std::to_string(event.amount);
+                    if(kind == PlaceEffect::Discount) {
+                        se(Se::Gain);
+                        say("この番の修復が " + amount + "% 引きになった", 1.0f);
+                    } else if(kind == PlaceEffect::Slow) {
+                        se(Se::Loss);
+                        say(name + " の次のサイコロは、半分までになる", 1.0f);
+                    } else if(kind == PlaceEffect::Dice) {
+                        se(Se::Gain);
+                        say(name + " の次のサイコロに +" + amount, 1.0f);
+                    } else if(kind == PlaceEffect::Yield) {
+                        say(std::string("この遺産の持ち主は、投資額の ") + (event.amount >= 0 ? "" : "マイナス ") + std::to_string(std::abs(event.amount)) + "% を受け取る", 1.0f);
+                    }
+                    break;
+                }
                 case EventType::WorldEvent: {
                     se(Se::Event);
                     std::string       text = m_data.events.Rows()[event.index].text;
@@ -1364,6 +1399,8 @@ namespace LostHeritage {
                                           : m_autoStop ? "" : "右クリック／Backspace：戻る";
         } else if(state.phase == Phase::AwaitQuiz) {
             guide = "数字キー／クリック：答える";
+        } else if(state.phase == Phase::AwaitPlaceChoice) {
+            guide = "数字キー／クリック：選ぶ";
         } else if(state.phase == Phase::AwaitInvest) {
             guide = "数字キー／クリック：修復に投資する　Enter：終わる";
         } else if(state.phase == Phase::AwaitSell) {
@@ -1410,6 +1447,8 @@ namespace LostHeritage {
             ShowFarewellPanel();
         else if(state.phase == Phase::AwaitQuiz)
             ShowQuizPanel();
+        else if(state.phase == Phase::AwaitPlaceChoice)
+            ShowPlaceChoicePanel();
         else if(state.phase == Phase::AwaitInvest)
             ShowInvestPanel();
         else if(state.phase == Phase::AwaitSell)
@@ -1435,6 +1474,51 @@ namespace LostHeritage {
         std::vector<Choice> choices;
         for(u32 i = 0; i < quiz.choices.size(); ++i) choices.push_back({quiz.choices[i], "", true, false, [this, i] { Submit(AnswerQuiz{i}); }});
         m_panel.Show(m_scene, PanelLook::Tickets, heritage.name, "旅のクイズ　正解で +" + Money(m_match->QuizReward()), question, std::move(choices), {"", "", false, false, [] {}});
+    }
+
+    //----------------------------------------------------------------------------
+    //! 遺産の出来事で、どうするかを選ぶ画面を出します。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowPlaceChoicePanel() {
+        const u32             index = static_cast<u32>(m_match->State().placeEvent);
+        const PlaceEventData& event = m_data.placeEvents.Rows()[index];
+        const u32             node  = m_match->Current().node;
+        std::vector<Choice>   choices;
+        for(u32 i = 0; i < event.choices.size(); ++i) {
+            std::string detail;
+            for(const PlaceEffectData& effect : event.choices[i].effects) detail += (detail.empty() ? "" : "　") + PlaceEffectText(effect);
+            choices.push_back({event.choices[i].label, detail.empty() ? "何も起きない" : detail, true, false, [this, i] { Submit(ChoosePlace{i}); }});
+        }
+        m_panel.Show(m_scene, PanelLook::Tickets, NodeName(node), "この地の出来事　" + event.name, PlaceEventText(index, node), std::move(choices), {"", "", false, false, [] {}});
+    }
+
+    //----------------------------------------------------------------------------
+    //! 遺産の出来事の効果を、短い文にします。
+    //----------------------------------------------------------------------------
+    std::string BoardScene::PlaceEffectText(const PlaceEffectData& effect) const {
+        const std::string amount = std::to_string(std::abs(effect.amount));
+        switch(effect.kind) {
+            case PlaceEffect::Cash: {
+                const i64 cash = m_match->PlaceCash(effect.amount);
+                return (cash >= 0 ? "+" : "") + Money(cash);
+            }
+            case PlaceEffect::Card: return "カード " + amount + " 枚";
+            case PlaceEffect::Discount: return "修復 " + amount + "% 引き";
+            case PlaceEffect::Yield: return "持ち主に投資額の " + std::string(effect.amount < 0 ? "-" : "+") + amount + "%";
+            case PlaceEffect::Slow: return "次のサイコロは半分まで";
+            case PlaceEffect::Dice: return "次のサイコロ +" + amount;
+        }
+        return {};
+    }
+
+    //----------------------------------------------------------------------------
+    //! 遺産の出来事の文を、遺産の名前を入れて返します。
+    //----------------------------------------------------------------------------
+    std::string BoardScene::PlaceEventText(u32 event, u32 node) const {
+        std::string       text = m_data.placeEvents.Rows()[event].text;
+        const std::string mark = "{heritage}";
+        for(std::size_t at; (at = text.find(mark)) != std::string::npos;) text.replace(at, mark.size(), NodeName(node));
+        return text;
     }
 
     //----------------------------------------------------------------------------
@@ -1472,6 +1556,19 @@ namespace LostHeritage {
         }
         if(!blessings.empty())
             footer += (footer.empty() ? "" : "\n") + blessings;
+        // この遺産で起きることのある出来事（何月に何%）
+        std::string places;
+        for(const u32 e : m_data.placeEventsOf[index]) {
+            const PlaceEventData& event = m_data.placeEvents.Rows()[e];
+            std::string           months;
+            for(i32 month = 1; month <= 12 && !event.months.empty(); ++month) {
+                if(m_data.PlaceEventIn(e, index, month))
+                    months += (months.empty() ? "" : "・") + std::to_string(month);
+            }
+            places += (places.empty() ? "この地の出来事　" : "　") + (months.empty() ? "" : months + "月 ") + event.name + " " + std::to_string(event.percent) + "%";
+        }
+        if(!places.empty())
+            footer += (footer.empty() ? "" : "\n") + places;
         m_panel.Show(m_scene, PanelLook::Tickets, heritage.name,
                   "修復度 " + std::to_string(percent) + "%" + discount,
                   percent == 100 ? heritage.restoredText : heritage.ruinText,
