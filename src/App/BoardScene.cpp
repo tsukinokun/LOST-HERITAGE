@@ -83,7 +83,10 @@ namespace LostHeritage {
         constexpr float kPickRadius    = 64.0f;     // クリックを受け取る、マスからの距離（高さ720の画面での画素）
         constexpr float kPullStep      = 0.14f;     // ホイール1目盛りで引く量
         constexpr float kAutoPull      = 0.30f;     // 進む先を見せるために、ひとりでに引く量の上限
-        constexpr float kFastForward   = 3.0f;      // 早送りの速さ
+        constexpr float kFastForward   = 3.0f;      // 人の番に F を押している間の速さ
+
+        constexpr float       kCpuSpeeds[]     = {1.0f, 3.0f, 8.0f};                  // CPU の番の速さの段
+        constexpr const char* kCpuSpeedNames[] = {"ふつう", "速い", "とても速い"};    // 速さの段の名前
 
         // 建物はマスの奥に立てる（手前のコマと重ならない）
         const hlslpp::float3 kBuildingOffset(0.0f, 0.0f, 1.9f);    // 遺産の建物のいつもの位置（マスの奥）。込み合う所では PlaceBuildings が向きを変える
@@ -196,6 +199,7 @@ namespace LostHeritage {
             m_match = std::make_unique<Match>(m_data, players, m_options.years, m_options.seed);
         }
         m_match->EnableQuizzes(SaveFile::ReadQuizzes());
+        m_cpuSpeed = SaveFile::ReadCpuSpeed();
         m_shownTorch  = m_match->State().torchNode;
         m_shownPlayer = m_match->State().currentPlayer;
         m_shownShadow = m_match->State().shadowPlayer;
@@ -673,9 +677,9 @@ namespace LostHeritage {
                 // 一気に進んでいる途中でも、戻る操作を受け取る
                 if(!m_walk.empty() && Keys::IsBackPressed(input))
                     m_turnBack = true;
-                // CPU の番に F を押すと、次に押すまで CPU の番を早送りする
+                // CPU の番に F を押すと、CPU の番の速さが1段変わる
                 if(input.IsKeyPressed(KeyCode::F) && !ended && m_match->State().players[m_shownPlayer].isCpu) {
-                    m_fast = !m_fast;
+                    ChangeCpuSpeed();
                     m_hud.SetGuide(m_scene, CpuGuide());
                     m_sound.Play(m_scene, Se::Select);
                 }
@@ -716,20 +720,31 @@ namespace LostHeritage {
     float BoardScene::PlaySpeed(u32 player) {
         const bool held = GetEngineContext(m_scene).inputSystem->IsKeyDown(KeyCode::F);
         const bool cpu  = m_match->State().players[player].isCpu;
-        return (cpu ? m_fast : held) ? kFastForward : 1.0f;
+        if(cpu)
+            return kCpuSpeeds[m_cpuSpeed];
+        return held ? kFastForward : 1.0f;
+    }
+
+    //----------------------------------------------------------------------------
+    //! CPU の番の速さを1段変えて、記録します。いちばん速い次は、ふつうに戻ります。
+    //----------------------------------------------------------------------------
+    void BoardScene::ChangeCpuSpeed() {
+        m_cpuSpeed = (m_cpuSpeed + 1) % static_cast<int>(std::size(kCpuSpeeds));
+        SaveFile::WriteCpuSpeed(m_cpuSpeed);
     }
 
     //----------------------------------------------------------------------------
     //! CPU の番の案内を返します。
     //----------------------------------------------------------------------------
     std::string BoardScene::CpuGuide() const {
-        return std::string(m_fast ? "CPU の番を早送りしています　F：元の速さに戻す" : "CPU が考えています　F：早送り") + "　Esc：一休み";
+        return std::string("CPU が考えています（速さ：") + kCpuSpeedNames[m_cpuSpeed] + "）　F：速さを変える　Esc：一休み";
     }
 
     //----------------------------------------------------------------------------
     //! 操作を試合に渡し、起きたことの演出を予約します。
     //----------------------------------------------------------------------------
     void BoardScene::Submit(const Command& command) {
+        const bool          cpu    = m_match->Current().isCpu;    // CPU の動きの演出の間は、CPU の番の案内（今の速さ）を出したままにする
         const CommandResult result = m_match->Submit(command);
         if(!result.accepted) {
             Tsukino::Core::Log::Info("Command rejected: " + result.reason);
@@ -738,7 +753,7 @@ namespace LostHeritage {
         KeepJournal(result.events);
         Play(result.events);
         m_hud.SetTag(m_scene, "", "");
-        m_hud.SetGuide(m_scene, "");
+        m_hud.SetGuide(m_scene, cpu && m_match->State().phase != Phase::MatchEnd ? CpuGuide() : "");
         m_viewDirty = true;
         Autosave();
     }
@@ -1575,6 +1590,11 @@ namespace LostHeritage {
                                m_sound.Play(m_scene, Se::Select);
                                ShowPausePanel();
                            }});
+        choices.push_back({std::string("CPU の速さ　") + kCpuSpeedNames[m_cpuSpeed], "CPU の番の動きを見せる速さ（F でも変わる）", true, false, [this] {
+                               ChangeCpuSpeed();
+                               m_sound.Play(m_scene, Se::Select);
+                               ShowPausePanel();
+                           }});
         const int volume = SaveFile::ReadVolume();
         choices.push_back({"音量　" + std::to_string(volume) + "%", "", true, false, [this, volume] {
                                const int next = volume >= 100 ? 0 : std::min(100, volume + 10);
@@ -1607,7 +1627,7 @@ namespace LostHeritage {
                                    {"Enter", "ここに止まる"}};
         constexpr Line kOther[] = {{"ホイール", "進む先を選ぶ間、引いたり寄ったりする"},
                                    {"Tab", "押している間、地図を見渡す"},
-                                   {"F", "CPU の番を早送りする（もう一度で戻る）"},
+                                   {"F", "CPU の番の速さを変える（ふつう・速い・とても速い）"},
                                    {"数字キー", "手札や事業を選ぶ"},
                                    {"F11", "全画面にする"},
                                    {"Esc", "一休みする"}};

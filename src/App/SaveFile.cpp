@@ -153,4 +153,19 @@ namespace LostHeritage::SaveFile {
         return Read("quiz.txt").rfind("off", 0) != 0;
     }
 
+    //----------------------------------------------------------------------------
+    //! CPU の番の速さを書きます。
+    //----------------------------------------------------------------------------
+    void WriteCpuSpeed(int level) {
+        Write("cpu_speed.txt", std::to_string(level));
+    }
+
+    //----------------------------------------------------------------------------
+    //! CPU の番の速さを読みます。
+    //----------------------------------------------------------------------------
+    int ReadCpuSpeed() {
+        const std::string text = Read("cpu_speed.txt");
+        return text.empty() ? 0 : std::clamp(std::atoi(text.c_str()), 0, 2);
+    }
+
 }    // namespace LostHeritage::SaveFile

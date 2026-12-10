@@ -65,4 +65,12 @@ namespace LostHeritage::SaveFile {
     //! @return 出すなら true（書いていなければ true）
     [[nodiscard]] bool ReadQuizzes();
 
+    //! CPU の番の速さを書きます。
+    //! @param  [in] level 速さの段（0：ふつう、1：速い、2：とても速い）
+    void WriteCpuSpeed(int level);
+
+    //! CPU の番の速さを読みます。
+    //! @return 速さの段（0〜2。書いていなければ 0）
+    [[nodiscard]] int ReadCpuSpeed();
+
 }    // namespace LostHeritage::SaveFile
