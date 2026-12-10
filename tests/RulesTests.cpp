@@ -1031,8 +1031,9 @@ TEST(PlaceEventsHappen) {
 
     // 季節の外では起きない（富士山の山開きは 7・8 月。試合は 1 月に始まる）
     for(Tsukino::u64 seed = 1; seed <= 40; ++seed) {
-        if(auto landed = landOn(data, "w1418", seed))
-            CHECK(!HasEvent(landed->second, EventType::PlaceEvent));
+        if(auto landed = landOn(data, "w1418", seed)) {
+            for(const GameEvent& event : landed->second.events) CHECK(event.type != EventType::PlaceEvent || data.placeEvents.Rows()[event.index].id != "fuji_summit");
+        }
     }
 
     // 持ち主への支払い（アンコールの朝日の人波：持ち主が投資額の 8% を受け取る）
