@@ -44,7 +44,7 @@ namespace LostHeritage {
                 m_options.map = summary->map;
         }
         if(!m_data.Load("Assets", m_options.map)) {
-            CreateUIText(m_scene, "データを読み込めませんでした（Esc：タイトルへ）\n" + m_data.error, hlslpp::float2(40, 40), kPaper);
+            CreateUIText(m_scene, "データを読み込めませんでした（Esc・START：タイトルへ）\n" + m_data.error, hlslpp::float2(40, 40), kPaper);
             return;
         }
 
@@ -71,6 +71,8 @@ namespace LostHeritage {
         m_cpuSpeed = SaveFile::ReadCpuSpeed();
         m_autoStop = SaveFile::ReadAutoStop();
         m_hints.Load();
+        Controls::Get().AssignDevices(*GetEngineContext(m_scene).inputSystem);
+        UpdateOwner();
         m_shownTorch  = m_match->State().torchNode;
         m_shownPlayer = m_match->State().currentPlayer;
         m_shownShadow = m_match->State().shadowPlayer;
@@ -118,12 +120,15 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     void BoardScene::OnUpdate(EngineAPI& api, float deltaTime) {
         m_time += deltaTime;
-        const auto& input = *GetEngineContext(m_scene).inputSystem;
-        if(!m_match && input.IsKeyPressed(KeyCode::Escape))
+        const auto& input    = *GetEngineContext(m_scene).inputSystem;
+        const auto& controls = Controls::Get();
+        if(!m_match && Controls::IsPausePressed(input))
             m_toTitle = true;
+        if(m_match)
+            UpdateOwner();
         if(m_match && !m_turn.IsCovering()) {
             // 一休みから戻る操作が、そのまま次の操作にならないようにする
-            const bool resting = m_paused, reading = m_journalView.IsOpen() || m_help.IsOpen();
+            const bool resting = m_paused, reading = m_journalView.IsOpen() || m_help.IsOpen() || m_controlsView.IsOpen();
             const bool ended = m_match->State().phase == Phase::MatchEnd;
             m_sound.SetQuiet(m_memoryView.IsOpen());
             m_sound.Update(m_scene, m_worldRatio, deltaTime);
@@ -131,14 +136,29 @@ namespace LostHeritage {
                 m_journalView.Update(m_scene, deltaTime);
                 if(!m_journalView.IsOpen())
                     ShowPausePanel();
+            } else if(m_controlsView.IsOpen()) {
+                m_controlsView.Update(m_scene, deltaTime);
+                if(!m_controlsView.IsOpen()) {
+                    // 抜けたので開いたのなら、そのまま旅に戻る（まだ抜けていれば、また開く）
+                    if(m_unplugged) {
+                        m_unplugged = m_paused = false;
+                        m_viewDirty = true;
+                    } else {
+                        ShowSettingsPanel();
+                    }
+                }
+            } else if(!m_paused && !ended && IsUnplugged()) {
+                m_paused = m_unplugged = true;
+                m_panel.Clear(m_scene);
+                m_controlsView.Open(m_scene, m_sound, Humans(), false);
             } else if(m_help.IsOpen()) {
                 m_help.Update(m_scene, deltaTime);
-                if(m_closeHelp || input.IsKeyPressed(KeyCode::Escape) || input.IsKeyPressed(KeyCode::Space) || Keys::IsBackPressed(input)) {
+                if(m_closeHelp || Controls::IsPausePressed(input) || controls.IsPressed(input, Act::Decide) || controls.IsPressed(input, Act::Back)) {
                     m_help.Close(m_scene);
                     m_sound.Play(m_scene, Se::Select);
                     ShowPausePanel();
                 }
-            } else if(input.IsKeyPressed(KeyCode::Escape) && !ended && !m_memoryView.IsOpen() && !m_cardView.IsOpen()) {
+            } else if(Controls::IsPausePressed(input) && !ended && !m_memoryView.IsOpen() && !m_cardView.IsOpen()) {
                 m_paused    = !m_paused;
                 m_viewDirty = true;
                 m_panel.Clear(m_scene);
@@ -146,22 +166,22 @@ namespace LostHeritage {
                     ShowPausePanel();
             }
             if(m_paused) {
-                if(resting && !reading && !m_journalView.IsOpen() && !m_help.IsOpen())
+                if(resting && !reading && !m_journalView.IsOpen() && !m_help.IsOpen() && !m_controlsView.IsOpen())
                     m_panel.Update(m_scene);
             } else if(m_cardView.IsOpen()) {
                 m_cardView.Update(m_scene, deltaTime);
             } else {
                 // 一気に進んでいる途中でも、戻る操作を受け取る
-                if(!m_walk.empty() && Keys::IsBackPressed(input))
+                if(!m_walk.empty() && controls.IsPressed(input, Act::Back))
                     m_turnBack = true;
-                // CPU の番に F を押すと、CPU の番の速さが1段変わる
-                if(input.IsKeyPressed(KeyCode::F) && !ended && m_match->State().players[m_shownPlayer].isCpu) {
+                // CPU の番に早送りの操作をすると、CPU の番の速さが1段変わる
+                if(controls.IsPressed(input, Act::Speed) && !ended && m_match->State().players[m_shownPlayer].isCpu) {
                     ChangeCpuSpeed();
                     m_hud.SetGuide(m_scene, CpuGuide());
                     m_sound.Play(m_scene, Se::Select);
                 }
                 m_sequencer.Update(deltaTime * PlaySpeed(m_shownPlayer));
-                if(ended && !m_sequencer.IsBusy() && (input.IsKeyPressed(KeyCode::Space) || input.IsKeyPressed(KeyCode::Enter) || input.IsKeyPressed(KeyCode::LButton)))
+                if(ended && !m_sequencer.IsBusy() && controls.IsTapped(input))
                     m_toTitle = true;
             }
             // 演出が終わってから、次の操作を受け付ける
@@ -192,10 +212,51 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
+    //! 人の数を返します。
+    //----------------------------------------------------------------------------
+    int BoardScene::Humans() const {
+        const auto& players = m_match->State().players;
+        return static_cast<int>(std::count_if(players.begin(), players.end(), [](const PlayerState& player) { return !player.isCpu; }));
+    }
+
+    //----------------------------------------------------------------------------
+    //! 番の人のコントローラーが抜けているかを返します。
+    //----------------------------------------------------------------------------
+    bool BoardScene::IsUnplugged() {
+        // 記憶の地とカードの画面は、だれの機器でも閉じられるので、終わるまで待つ
+        const MatchState& state = m_match->State();
+        return Humans() > 1 && !m_match->Current().isCpu && state.phase != Phase::AwaitFarewell && !m_memoryView.IsOpen() && !m_cardView.IsOpen()
+               && !Controls::IsConnected(*GetEngineContext(m_scene).inputSystem, Controls::Get().Player(static_cast<int>(state.currentPlayer)).device);
+    }
+
+    //----------------------------------------------------------------------------
+    //! 今操作してよい人を決めます。
+    //----------------------------------------------------------------------------
+    void BoardScene::UpdateOwner() {
+        const MatchState& state    = m_match->State();
+        const auto&       input    = *GetEngineContext(m_scene).inputSystem;
+        auto&             controls = Controls::Get();
+        // 演出の間は、演出の上で手番の人が早送りできる
+        const u32  player = m_sequencer.IsBusy() || m_cardView.IsOpen() ? m_shownPlayer : state.currentPlayer;
+        const bool shared = m_paused || state.phase == Phase::MatchEnd || state.phase == Phase::AwaitFarewell || state.players[player].isCpu
+                            || !Controls::IsConnected(input, controls.Player(static_cast<int>(player)).device);
+        if(m_controlsView.IsOpen())
+            controls.SetOwner(Controls::kDefault, true);
+        else if(Humans() <= 1)
+            controls.SetOwner(Humans() == 1 ? 0 : Controls::kDefault, true);    // 1人なら、どの機器でもその人の割り当てで動く
+        else if(shared)
+            controls.SetOwner(Controls::kDefault, true);
+        else
+            controls.SetOwner(static_cast<int>(player), false);
+        if(controls.Refresh(input))
+            m_viewDirty = true;    // 案内に書いたボタンの名前を変える
+    }
+
+    //----------------------------------------------------------------------------
     //! 演出の速さを返します。
     //----------------------------------------------------------------------------
     float BoardScene::PlaySpeed(u32 player) {
-        const bool held = GetEngineContext(m_scene).inputSystem->IsKeyDown(KeyCode::F);
+        const bool held = Controls::Get().IsDown(*GetEngineContext(m_scene).inputSystem, Act::Speed);
         const bool cpu  = m_match->State().players[player].isCpu;
         if(cpu)
             return kCpuSpeeds[m_cpuSpeed];
@@ -242,7 +303,7 @@ namespace LostHeritage {
     //! CPU の番の案内を返します。
     //----------------------------------------------------------------------------
     std::string BoardScene::CpuGuide() const {
-        return std::string("CPU が考えています（速さ：") + kCpuSpeedNames[m_cpuSpeed] + "）　F：速さを変える　Esc：一休み";
+        return std::string("CPU が考えています（速さ：") + kCpuSpeedNames[m_cpuSpeed] + "）　" + Controls::Get().Name(Act::Speed) + "：速さを変える　" + Controls::Get().PauseName() + "：一休み";
     }
 
     //----------------------------------------------------------------------------
@@ -312,8 +373,8 @@ namespace LostHeritage {
             return;
         }
         const auto& input  = *GetEngineContext(m_scene).inputSystem;
-        const bool  tag    = m_hud.IsTagClicked(m_scene);
-        const bool  decide = tag || input.IsKeyPressed(KeyCode::Space) || input.IsKeyPressed(KeyCode::Enter);
+        const bool  tag    = Controls::Get().UsesKeyboard() && m_hud.IsTagClicked(m_scene);
+        const bool  decide = tag || Controls::Get().IsPressed(input, Act::Decide);
 
         switch(m_match->State().phase) {
             case Phase::AwaitAction:
@@ -333,8 +394,9 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     void BoardScene::HandleMove(bool confirm) {
         const auto&       input = *GetEngineContext(m_scene).inputSystem;
+        const auto&       controls = Controls::Get();
         const MatchState& state = m_match->State();
-        if((Keys::IsBackPressed(input) || m_turnBack) && state.path.size() > 1) {
+        if((controls.IsPressed(input, Act::Back) || m_turnBack) && state.path.size() > 1) {
             // 一気に進んだ分は、まとめて戻る
             m_undo = m_jump > 0 && m_jump < state.path.size() ? m_jump : state.path.size() - 1;
             m_jump = 0;
@@ -362,11 +424,15 @@ namespace LostHeritage {
             Submit(ConfirmMove{});
             return;
         }
+        AimFlag();
         i32 node = NeighborFromArrowKeys();
-        if(node < 0 && input.IsKeyPressed(KeyCode::LButton) && !m_hud.IsPointed(m_scene))
+        if(node < 0 && controls.UsesKeyboard() && input.IsKeyPressed(KeyCode::LButton) && !m_hud.IsPointed(m_scene))
             node = PickTarget();
+        if(node < 0 && confirm)
+            node = m_aim;
         if(node < 0)
             return;
+        m_aim = -1;
         const auto* way = WayTo(static_cast<u32>(node));
         if(way && !m_data.board.IsNeighbor(m_match->Current().node, static_cast<u32>(node))) {
             m_jump = state.path.size();
@@ -375,6 +441,31 @@ namespace LostHeritage {
             m_jump = 0;
             Submit(StepTo{static_cast<u32>(node)});
         }
+    }
+
+    //----------------------------------------------------------------------------
+    //! 前・次の操作で、行き先の旗を選びます。
+    //----------------------------------------------------------------------------
+    void BoardScene::AimFlag() {
+        const auto& input = *GetEngineContext(m_scene).inputSystem;
+        const int   step  = Controls::Get().IsPressed(input, Act::Next) ? 1 : Controls::Get().IsPressed(input, Act::Prev) ? -1 : 0;
+        i32         moveX = 0, moveY = 0;
+        input.GetMouseDelta(&moveX, &moveY);
+        if(Controls::Get().UsesKeyboard() && !Controls::Get().ShowsPad() && (moveX != 0 || moveY != 0))
+            m_aim = -1;    // マウスで選び始めた
+        if(step == 0 || m_ways.empty())
+            return;
+        // 画面の左から右へ順に選ぶ
+        std::vector<u32> flags;
+        for(const auto& way : m_ways) flags.push_back(way.back());
+        const float here = float(m_nodePositions[m_match->Current().node].x);
+        const auto  side = [&](u32 node) { return m_world.WrappedDelta(here, float(m_nodePositions[node].x)); };
+        std::sort(flags.begin(), flags.end(), [&](u32 a, u32 b) { return side(a) != side(b) ? side(a) < side(b) : a < b; });
+        const int  count = static_cast<int>(flags.size());
+        const auto found = std::find(flags.begin(), flags.end(), static_cast<u32>(m_aim));
+        const int  at    = m_aim < 0 || found == flags.end() ? (step > 0 ? 0 : count - 1) : (static_cast<int>(found - flags.begin()) + step + count) % count;
+        m_aim            = static_cast<i32>(flags[static_cast<std::size_t>(at)]);
+        m_sound.Play(m_scene, Se::Step);
     }
 
     //----------------------------------------------------------------------------
@@ -425,7 +516,7 @@ namespace LostHeritage {
                 m_rattle += 0.4f;
                 m_sound.Play(m_scene, Se::Dice);
             }
-            const bool held = input.IsKeyDown(KeyCode::Space) || input.IsKeyDown(KeyCode::Enter) || input.IsKeyDown(KeyCode::LButton);
+            const bool held = Controls::Get().IsHeld(input);
             if(held || m_dice.Time() < kMinShake)
                 return;
             m_sound.Play(m_scene, Se::Dice);
@@ -433,12 +524,12 @@ namespace LostHeritage {
                 m_dice.Show({m_match->State().fixedDice});
             else
                 m_dice.Throw(m_match->DiceSpins());
-            m_hud.SetTag(m_scene, "止める！", "Space");
-            m_hud.SetGuide(m_scene, "Space／クリック：サイコロを止める");
+            m_hud.SetTag(m_scene, "止める！", Controls::Get().Name(Act::Decide));
+            m_hud.SetGuide(m_scene, TapName() + "：サイコロを止める");
             m_hud.Say("どこで止めようか");
             return;
         }
-        const bool press = input.IsKeyPressed(KeyCode::Space) || input.IsKeyPressed(KeyCode::Enter) || input.IsKeyPressed(KeyCode::LButton);
+        const bool press = Controls::Get().IsTapped(input);
         if(m_dice.IsRolling() && m_match->State().fixedDice == 0 && (press || m_dice.Time() > kMaxRoll) && m_dice.Stop())
             m_sound.Play(m_scene, Se::Step);
         if(!m_dice.IsBusy())
@@ -459,13 +550,13 @@ namespace LostHeritage {
                 if(const auto* stop = std::get_if<StopRoulette>(&command))
                     m_roulette.StopAt(stop->stop);
             } else {
-                m_hud.SetTag(m_scene, "止める！", "Space");
-                m_hud.SetGuide(m_scene, "Space／クリック：ルーレットを止める");
+                m_hud.SetTag(m_scene, "止める！", Controls::Get().Name(Act::Decide));
+                m_hud.SetGuide(m_scene, TapName() + "：ルーレットを止める");
             }
             m_hud.Say(m_match->State().roulette == RouletteKind::Loss ? "風が強くなってきた……" : "いくら届くだろう");
         }
         if(!cpu && m_roulette.IsSpinning()) {
-            const bool press = input.IsKeyPressed(KeyCode::Space) || input.IsKeyPressed(KeyCode::Enter) || input.IsKeyPressed(KeyCode::LButton);
+            const bool press = Controls::Get().IsTapped(input);
             if((press || m_roulette.Time() > kMaxSpin) && m_roulette.Stop())
                 m_hud.SetTag(m_scene, "", "");
         }
@@ -523,12 +614,13 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
-    //! 矢印キーか WASD の向きにある、隣のマスを探します。
+    //! 上下左右の操作の向きにある、隣のマスを探します。
     //----------------------------------------------------------------------------
     i32 BoardScene::NeighborFromArrowKeys() {
         const auto& input = *GetEngineContext(m_scene).inputSystem;
-        const float x     = (Keys::IsPressed(input, Keys::Way::Right) ? 1.0f : 0.0f) - (Keys::IsPressed(input, Keys::Way::Left) ? 1.0f : 0.0f);
-        const float z     = (Keys::IsPressed(input, Keys::Way::Up) ? 1.0f : 0.0f) - (Keys::IsPressed(input, Keys::Way::Down) ? 1.0f : 0.0f);
+        const auto  way   = [&](Act act) { return Controls::Get().IsPressed(input, act) ? 1.0f : 0.0f; };
+        const float x     = way(Act::Right) - way(Act::Left);
+        const float z     = way(Act::Up) - way(Act::Down);
         if(x == 0.0f && z == 0.0f)
             return -1;
 
@@ -573,7 +665,10 @@ namespace LostHeritage {
 
         // 歩いている途中からは、来た道へ引き返さずに止まれるマスを探す
         m_ways.clear();
+        if(m_aim >= 0 && state.StepsLeft() == 0)
+            m_aim = -1;
         if(!IsChoosingWay()) {
+            m_aim = -1;
             m_walk.clear();
             m_jump = m_undo = 0;
             m_turnBack = false;
@@ -581,29 +676,41 @@ namespace LostHeritage {
             m_ways = m_data.board.PathsExactly(state.path.back(), static_cast<u32>(state.StepsLeft()), state.path.size() > 1 ? static_cast<i32>(state.path[state.path.size() - 2]) : -1);
         }
 
+        if(m_aim >= 0 && !WayTo(static_cast<u32>(m_aim)))
+            m_aim = -1;
+
         RebuildPanel();
-        std::string guide;
+        const auto&       controls = Controls::Get();
+        const bool        pad      = controls.ShowsPad();
+        const std::string decide   = controls.Name(Act::Decide);
+        const std::string pick     = pad ? controls.MoveName() + "で選び " + decide : "数字キー／クリック";    // 選ぶ画面での選び方
+        std::string       guide;
         if(state.phase == Phase::AwaitFarewell) {
             guide = "世界のすべてに、色が戻った";
         } else if(state.phase != Phase::MatchEnd && m_match->Current().isCpu) {
             guide = CpuGuide();
         } else if(state.phase == Phase::MatchEnd) {
-            guide = "Tab：世界を見渡す　Enter／クリック：タイトルへ";
+            guide = controls.Name(Act::Overview) + "：世界を見渡す　" + TapName() + "：タイトルへ";
         } else if(m_pendingCard >= 0) {
-            guide = "数字キー／クリック：選ぶ　Space：やめる";
+            guide = pick + "：選ぶ　" + controls.Name(pad ? Act::Back : Act::Decide) + "：やめる";
         } else if(state.phase == Phase::AwaitAction) {
-            guide = std::string(m_panel.IsOpen() ? "数字キー：カードを使う　" : "") + "Tab：世界を見渡す　Esc：一休み";
+            guide = (m_panel.IsOpen() ? (pad ? pick : std::string("数字キー")) + "：カードを使う　" : std::string()) + controls.Name(Act::Overview) + "：世界を見渡す　" + controls.PauseName() + "：一休み";
         } else if(state.phase == Phase::AwaitMove) {
-            guide = state.StepsLeft() > 0 ? "あと " + std::to_string(state.StepsLeft()) + " 歩　旗をクリック：一気に進む　明るいマス／WASD：1歩　ホイール：見渡す　右クリック：戻る"
-                                          : m_autoStop ? "" : "右クリック／Backspace：戻る";
+            const std::string back = pad ? controls.Name(Act::Back) : "右クリック／" + controls.Name(Act::Back);
+            if(state.StepsLeft() == 0)
+                guide = m_autoStop ? "" : back + "：戻る";
+            else if(pad)
+                guide = "あと " + std::to_string(state.StepsLeft()) + " 歩　" + controls.Name(Act::Prev) + "・" + controls.Name(Act::Next) + "：旗を選ぶ　" + decide + "：一気に進む　" + controls.MoveName() + "：1歩　右スティック：見渡す　" + back + "：戻る";
+            else
+                guide = "あと " + std::to_string(state.StepsLeft()) + " 歩　旗をクリック：一気に進む　明るいマス／" + controls.MoveName() + "：1歩　ホイール：見渡す　" + back + "：戻る";
         } else if(state.phase == Phase::AwaitQuiz) {
-            guide = "数字キー／クリック：答える";
+            guide = pick + "：答える";
         } else if(state.phase == Phase::AwaitPlaceChoice) {
-            guide = "数字キー／クリック：選ぶ";
+            guide = pick + "：選ぶ";
         } else if(state.phase == Phase::AwaitInvest) {
-            guide = "数字キー／クリック：修復に投資する　Enter：終わる";
+            guide = pick + "：修復に投資する" + (pad ? "" : "　" + decide + "：終わる");
         } else if(state.phase == Phase::AwaitSell) {
-            guide = "数字キー／クリック：事業を手放す　Enter：ほかの事業を見る";
+            guide = pick + "：事業を手放す" + (pad ? "" : "　" + decide + "：ほかの事業を見る");
         }
         m_hud.SetGuide(m_scene, guide);
         m_hints.Show(m_scene, HintIds());
@@ -615,15 +722,15 @@ namespace LostHeritage {
                                                             + std::to_string(m_data.board.Distance(m_match->Current().node, state.torchNode)) + " マス");
         if(m_rolling) {
             // 振っている途中で一休みしたときは、その続きに戻す
-            m_hud.SetTag(m_scene, m_dice.IsShaking() ? "" : "止める！", "Space");
-            m_hud.SetGuide(m_scene, m_dice.IsShaking() ? "離すと放る" : "Space／クリック：サイコロを止める");
+            m_hud.SetTag(m_scene, m_dice.IsShaking() ? "" : "止める！", controls.Name(Act::Decide));
+            m_hud.SetGuide(m_scene, m_dice.IsShaking() ? std::string("離すと放る") : TapName() + "：サイコロを止める");
         } else if(mine && state.phase == Phase::AwaitRoulette && m_roulette.IsOpen()) {
-            m_hud.SetTag(m_scene, m_roulette.IsSpinning() ? "止める！" : "", "Space");
-            m_hud.SetGuide(m_scene, "Space／クリック：ルーレットを止める");
+            m_hud.SetTag(m_scene, m_roulette.IsSpinning() ? "止める！" : "", controls.Name(Act::Decide));
+            m_hud.SetGuide(m_scene, TapName() + "：ルーレットを止める");
         } else if(mine && state.phase == Phase::AwaitAction && m_pendingCard < 0)
-            m_hud.SetTag(m_scene, "サイコロを振る", "Space");
+            m_hud.SetTag(m_scene, "サイコロを振る", controls.Name(Act::Decide));
         else if(mine && state.phase == Phase::AwaitMove && state.StepsLeft() == 0 && !m_autoStop)
-            m_hud.SetTag(m_scene, "ここに止まる", "Enter");
+            m_hud.SetTag(m_scene, "ここに止まる", controls.Name(Act::Decide));
         else
             m_hud.SetTag(m_scene, "", "");
     }

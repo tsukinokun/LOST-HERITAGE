@@ -4,9 +4,11 @@
 //----------------------------------------------------------------------------
 #include "App/Notebook.hpp"
 
+#include "App/Controls.hpp"
 #include "App/Style.hpp"
 
 #include <Tsukino/BuiltIn/ECS/Component/PointerTargetComponent.hpp>
+#include <Tsukino/BuiltIn/ECS/Component/SpriteComponent.hpp>
 #include <Tsukino/Core/Input/InputSystem.hpp>
 #include <Tsukino/Core/Math/Easing.hpp>
 #include <Tsukino/EngineIntegration/EngineContext.hpp>
@@ -84,7 +86,7 @@ namespace LostHeritage {
     void Notebook::Button(Scene& scene, Entity body, float tilt, std::function<void()> action) {
         scene.GetRegistry().AddComponent<PointerTargetComponent>(body);
         Paper::Pose(scene, body, float2(0, 0), tilt, 1.0f);
-        m_items.push_back({body, tilt, 0.0f, std::move(action)});
+        m_items.push_back({body, tilt, 0.0f, scene.GetRegistry().GetComponent<SpriteComponent>(body).tintColor, std::move(action)});
     }
 
     //----------------------------------------------------------------------------
@@ -119,9 +121,27 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
+    //! 選んでいる物を、次か前へ動かします。
+    //----------------------------------------------------------------------------
+    void Notebook::MoveFocus(int step) {
+        const int count = ItemCount();
+        if(count > 0)
+            m_focus = m_focus < 0 ? (step > 0 ? 0 : count - 1) : (m_focus + step + count) % count;
+    }
+
+    //----------------------------------------------------------------------------
+    //! その物が押され続けているかを返します。
+    //----------------------------------------------------------------------------
+    bool Notebook::IsHeld(Scene& scene, Entity body) const {
+        const auto& input = *Tsukino::EngineIntegration::GetEngineContext(scene).inputSystem;
+        return scene.GetRegistry().GetComponent<PointerTargetComponent>(body).pressed
+               || (m_focus >= 0 && m_items[static_cast<std::size_t>(m_focus)].body == body && Controls::Get().IsDown(input, Act::Decide));
+    }
+
+    //----------------------------------------------------------------------------
     //! 動かし、押された物の処理を呼びます。
     //----------------------------------------------------------------------------
-    void Notebook::Update(Scene& scene, float deltaTime) {
+    void Notebook::Update(Scene& scene, float deltaTime, bool listen) {
         if(!IsOpen())
             return;
         auto& registry = scene.GetRegistry();
@@ -130,19 +150,23 @@ namespace LostHeritage {
         m_open += deltaTime;
         m_time += deltaTime;
         const auto& input = *Tsukino::EngineIntegration::GetEngineContext(scene).inputSystem;
-        if(input.IsKeyPressed(Tsukino::Input::KeyCode::Tab) && !m_items.empty())
-            m_focus = (m_focus + 1) % static_cast<int>(m_items.size());
+        const auto& controls = Controls::Get();
+        if(listen && (controls.IsPressed(input, Act::Next) || (controls.UsesKeyboard() && input.IsKeyPressed(Tsukino::Input::KeyCode::Tab))))
+            MoveFocus(1);
+        else if(listen && controls.IsPressed(input, Act::Prev))
+            MoveFocus(-1);
         const float enter = std::exp(-m_open * 7.0f);
         Paper::Pose(scene, m_book, float2(0.0f, 900.0f * enter), 0.1f * enter);
         for(std::size_t i = 0; i < m_items.size(); ++i) {
             Item&       item   = m_items[i];
             const auto& target = registry.GetComponent<PointerTargetComponent>(item.body);
             const bool  focused = static_cast<int>(i) == m_focus;
-            item.hover         = Tsukino::Core::Math::Easing::Damp(item.hover, target.hovered || focused ? 1.0f : 0.0f, 14.0f, deltaTime);
+            item.hover         = Tsukino::Core::Math::Easing::Damp(item.hover, (target.hovered && controls.UsesKeyboard()) || focused ? 1.0f : 0.0f, 14.0f, deltaTime);
+            registry.GetComponent<SpriteComponent>(item.body).tintColor = focused ? float4(1.0f, 0.86f, 0.55f, 1.0f) : item.tint;
             // 1枚ずつ、上から置くように貼られていく
             const float late = std::exp(-std::max(0.0f, m_time - 0.018f * static_cast<float>(i)) * 14.0f);
             Paper::Pose(scene, item.body, float2(0.0f, -26.0f * late), item.tilt * (1.0f - 0.6f * item.hover) + 0.15f * late, 1.0f + 0.06f * item.hover + 0.12f * late);
-            if((target.clicked || (focused && input.IsKeyPressed(Tsukino::Input::KeyCode::Enter))) && m_time > 0.1f) {
+            if(listen && ((target.clicked && controls.UsesKeyboard()) || (focused && controls.IsPressed(input, Act::Decide))) && m_time > 0.1f) {
                 // 処理の中でめくられてもよいように、取り出してから呼ぶ
                 const auto action = item.action;
                 action();

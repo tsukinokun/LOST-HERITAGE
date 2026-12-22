@@ -6,7 +6,7 @@
 
 #include "App/CardArt.hpp"
 #include "App/Catalog.hpp"
-#include "App/Keys.hpp"
+#include "App/Controls.hpp"
 #include "App/Landmarks.hpp"
 #include "App/Style.hpp"
 
@@ -66,7 +66,7 @@ namespace LostHeritage {
         else
             ShowContents(scene);
         const bool inside = m_heritage || m_region >= 0 || m_chapter != Chapter::Places;
-        m_notebook.Tape(scene, inside ? "もどる（Esc・右クリック）" : "閉じる（Esc）", float2(inside ? -420.0f : -470.0f, 284), inside ? 270.0f : 170.0f, [this, &scene] { Back(scene); });
+        m_notebook.Tape(scene, (inside ? "もどる（" : "閉じる（") + Controls::Get().Name(Act::Back) + "）", float2(inside ? -420.0f : -470.0f, 284), inside ? 270.0f : 170.0f, [this, &scene] { Back(scene); });
     }
 
     //----------------------------------------------------------------------------
@@ -76,6 +76,7 @@ namespace LostHeritage {
         const Catalog& catalog = Catalog::Get();
         m_notebook.Write(scene, "旅の記録帳", float2(-290, -220), kPen, 1.3f, Align::Center, 420, true);
         m_notebook.Write(scene, "遺産に止まると、切手が増えていく", float2(-290, -170), kPencil, 0.5f, Align::Center);
+        m_notebook.Write(scene, Controls::Get().Name(Act::Prev) + "・" + Controls::Get().Name(Act::Next) + "：えらぶ　" + Controls::Get().Name(Act::Decide) + "：ひらく", float2(-290, -146), kPencil, 0.42f, Align::Center);
         if(catalog.maps.empty()) {
             m_notebook.Write(scene, "遺産の目録を読み込めませんでした", float2(-290, 0), kRed, 0.55f, Align::Center);
             return;
@@ -355,19 +356,20 @@ namespace LostHeritage {
     void JournalView::Update(Scene& scene, float deltaTime) {
         const auto& input = *Tsukino::EngineIntegration::GetEngineContext(scene).inputSystem;
         const bool  atIndex = !m_heritage && m_region < 0 && m_chapter == Chapter::Places;
-        if(input.IsKeyPressed(KeyCode::Escape) || Keys::IsBackPressed(input))
+        const auto& controls = Controls::Get();
+        if(Controls::IsPausePressed(input) || controls.IsPressed(input, Act::Back))
             Back(scene);
-        else if(Keys::IsPressed(input, Keys::Way::Right))
+        else if(controls.IsPressed(input, Act::Right))
             Advance(scene, 1);
-        else if(Keys::IsPressed(input, Keys::Way::Left))
+        else if(controls.IsPressed(input, Act::Left))
             Advance(scene, -1);
-        else if(Keys::IsPressed(input, Keys::Way::Down) && !m_heritage && m_chapter == Chapter::Places)
+        else if(controls.IsPressed(input, Act::Down) && !m_heritage && m_chapter == Chapter::Places)
             Jump(scene, 1);
-        else if(Keys::IsPressed(input, Keys::Way::Up) && !m_heritage && m_chapter == Chapter::Places)
+        else if(controls.IsPressed(input, Act::Up) && !m_heritage && m_chapter == Chapter::Places)
             Jump(scene, -1);
-        else if(input.IsKeyPressed(KeyCode::M) && atIndex)
+        else if(controls.UsesKeyboard() && input.IsKeyPressed(KeyCode::M) && atIndex)
             Open(scene, Chapter::Memories);
-        else if(input.IsKeyPressed(KeyCode::C) && atIndex)
+        else if(controls.UsesKeyboard() && input.IsKeyPressed(KeyCode::C) && atIndex)
             Open(scene, Chapter::Cards);
         m_notebook.Update(scene, deltaTime);
     }

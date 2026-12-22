@@ -6,7 +6,9 @@
 //!         人数・年数・種・地図のどれかを書くと、タイトルを飛ばして試合を始めます（記録は残しません）。
 //----------------------------------------------------------------------------
 #include "App/BoardScene.hpp"
+#include "App/Controls.hpp"
 #include "App/Landmarks.hpp"
+#include "App/SaveFile.hpp"
 #include "App/TitleScene.hpp"
 
 #include <Tsukino/Core/Input/InputSystem.hpp>
@@ -96,6 +98,8 @@ int main(int argc, char* argv[]) {
         if(const std::string text = argv[i]; text.rfind("--map=", 0) == 0)
             options.map = text.substr(6);
     }
+    if(const std::string controls = LostHeritage::SaveFile::ReadControls(); !LostHeritage::Controls::Get().Read(controls) && !controls.empty())
+        Tsukino::Core::Log::Warn("The controls cannot be loaded (using the defaults)");
     if(skipTitle)
         api.ChangeScene(std::make_unique<LostHeritage::BoardScene>(options));
     else

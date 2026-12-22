@@ -4,10 +4,12 @@
 //----------------------------------------------------------------------------
 #include "App/Hints.hpp"
 
+#include "App/Controls.hpp"
 #include "App/Paper.hpp"
 #include "App/Style.hpp"
 
 #include <algorithm>
+#include <utility>
 
 // 名前空間 : LostHeritage
 namespace LostHeritage {
@@ -24,12 +26,13 @@ namespace LostHeritage {
         };
 
         // 文は短く。操作は画面の下の行にも出ているので、遊びの決まりを先に書く
+        // {決める} などは、今の人のボタンの名前になる
         constexpr Hint kHints[] = {
-            {"dice", "Space を押している間サイコロを振り、離すと放る。もう一度押すと止まる。止めた瞬間の面で目が決まる"},
-            {"cards", "手札のカードは、サイコロの前に1つの番で1枚まで使える。数字キーか、カードをクリック"},
+            {"dice", "{決める} を押している間サイコロを振り、離すと放る。もう一度押すと止まる。止めた瞬間の面で目が決まる"},
+            {"cards", "手札のカードは、サイコロの前に1つの番で1枚まで使える。{上下左右}で選んで {決める}"},
             {"torch", "金色の「灯」へ一番乗りすると援助金。ちょうどの目で止まらないと着かない"},
             {"shadow", "忘却の影に憑かれると、番の終わりに資金や事業を奪われる。人のいるマスを通ると、その人に移る"},
-            {"move", "旗をクリックすると、ちょうど止まれる所まで一気に進む。明るいマスで1歩ずつ、右クリックで戻る"},
+            {"move", "{前}・{次} で旗を選び {決める} で、ちょうど止まれる所まで一気に進む。{上下左右}で1歩ずつ、{戻る} で戻る"},
             {"invest", "事業を買うと年末に収益が入る。総資産＝所持金＋投資額で順位が決まる。修復した世界はみんなの物"},
             {"quiz", "初めての遺産では1問。正解すると賞金、間違えても損はしない"},
             {"place", "この地の出来事。切符に書いた効果から1つ選ぶ"},
@@ -49,6 +52,26 @@ namespace LostHeritage {
             }
             return "";
         }
+
+        //----------------------------------------------------------------------------
+        //! 案内の文を、今の人のボタンの名前を入れて返します。
+        //! @param  [in] id 場面の id
+        //! @return 文
+        //----------------------------------------------------------------------------
+        std::string FullText(const std::string& id) {
+            const Controls& controls = Controls::Get();
+            std::string     text     = TextOf(id);
+            // マウスを使う人には、マウスでの選び方を出す
+            if(id == "move" && !controls.ShowsPad())
+                text = "旗をクリックすると、ちょうど止まれる所まで一気に進む。明るいマスで1歩ずつ、右クリックで戻る";
+            if(id == "cards" && !controls.ShowsPad())
+                text = "手札のカードは、サイコロの前に1つの番で1枚まで使える。数字キーか、カードをクリック";
+            const std::pair<const char*, std::string> names[] = {{"{決める}", controls.Name(Act::Decide)}, {"{戻る}", controls.Name(Act::Back)}, {"{前}", controls.Name(Act::Prev)}, {"{次}", controls.Name(Act::Next)}, {"{上下左右}", controls.MoveName()}};
+            for(const auto& [mark, name] : names) {
+                for(std::size_t at; (at = text.find(mark)) != std::string::npos;) text.replace(at, std::string(mark).size(), name);
+            }
+            return Paper::Wrap(text, 19);
+        }
     }    // namespace
 
     //----------------------------------------------------------------------------
@@ -62,8 +85,10 @@ namespace LostHeritage {
     //! 場面に合わせて付箋を出し替えます。
     //----------------------------------------------------------------------------
     void Hints::Show(Scene& scene, const std::vector<std::string>& candidates) {
-        if(!m_current.empty() && std::find(candidates.begin(), candidates.end(), m_current) != candidates.end())
+        if(!m_current.empty() && std::find(candidates.begin(), candidates.end(), m_current) != candidates.end()) {
+            Paper::SetText(scene, m_parts.back(), FullText(m_current));    // 機器が変わったら、ボタンの名前も変わる
             return;
+        }
         Clear(scene);
         const auto next = std::find_if(candidates.begin(), candidates.end(), [this](const std::string& id) { return IsNew(id); });
         if(next == candidates.end())
@@ -77,7 +102,7 @@ namespace LostHeritage {
         m_parts            = {paper,
                               Paper::Picture(scene, "Thumb", float2(-178, -54), float2(36, 36), kOrder + 1, paper),
                               Paper::Write(scene, "はじめての旅", float2(-150, -52), kRed, 0.42f, kOrder + 1, paper, true),
-                              Paper::Write(scene, Paper::Wrap(TextOf(id), 19), float2(-176, 14), kPen, 0.44f, kOrder + 1, paper)};
+                              Paper::Write(scene, FullText(id), float2(-176, 14), kPen, 0.44f, kOrder + 1, paper)};
     }
 
     //----------------------------------------------------------------------------

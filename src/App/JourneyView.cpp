@@ -5,10 +5,9 @@
 #include "App/JourneyView.hpp"
 
 #include "App/Catalog.hpp"
-#include "App/Keys.hpp"
+#include "App/Controls.hpp"
 #include "App/Style.hpp"
 
-#include <Tsukino/BuiltIn/ECS/Component/PointerTargetComponent.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/SpriteComponent.hpp>
 #include <Tsukino/Core/Input/InputSystem.hpp>
 #include <Tsukino/EngineIntegration/EngineContext.hpp>
@@ -25,7 +24,6 @@ namespace LostHeritage {
     using Paper::Align;
     using Tsukino::ECS::Entity;
     using Tsukino::ECS::Scene;
-    using Tsukino::Input::KeyCode;
 
     namespace {
         constexpr int kColumns = 6, kPerPage = 3;    // 地図の横の数と、片側のページの横の数
@@ -62,7 +60,7 @@ namespace LostHeritage {
         m_notebook.Turn(scene);
         m_sound->Play(scene, Se::Card);
         m_notebook.Write(scene, "旅先をえらぶ", float2(-540, -262), kPen, 1.0f, Align::Left, 0, true);
-        m_notebook.Write(scene, "WASD・矢印・クリック：えらぶ　Enter：決める", float2(540, -262), kPencil, 0.45f, Align::Right);
+        m_notebook.Write(scene, Controls::Get().MoveName() + (Controls::Get().ShowsPad() ? "" : "・クリック") + "：えらぶ　" + Controls::Get().Name(Act::Decide) + "：決める", float2(540, -262), kPencil, 0.45f, Align::Right);
         const auto& maps = Catalog::Get().maps;
         for(int i = 0; i < static_cast<int>(maps.size()); ++i) {
             const Catalog::Map&     entry    = maps[static_cast<std::size_t>(i)];
@@ -79,7 +77,7 @@ namespace LostHeritage {
         auto& sprite         = scene.GetRegistry().GetComponent<SpriteComponent>(m_mark);
         sprite.tintColor     = kRed;
         sprite.raycastTarget = false;
-        m_notebook.Tape(scene, "もどる（Esc・右クリック）", float2(-420, 284), 270, [this] { m_canceled = true; });
+        m_notebook.Tape(scene, "もどる（" + Controls::Get().Name(Act::Back) + "）", float2(-420, 284), 270, [this] { m_canceled = true; });
     }
 
     //----------------------------------------------------------------------------
@@ -116,9 +114,9 @@ namespace LostHeritage {
             const float2 at(216.0f + 14.0f * static_cast<float>(i % 2), -110.0f + 58.0f * static_cast<float>(i));
             m_notebook.Tape(scene, std::to_string(notes[i].first) + "年　" + notes[i].second, at, 300, [this, &scene, year = notes[i].first] { SetYears(scene, year); });
         }
-        m_notebook.Write(scene, "A・D／左右の矢印：1年ずつ（押し続けると速く）", float2(60, 196), kPencil, 0.46f);
-        m_notebook.Tape(scene, "決める（Enter）", float2(440, 270), 200, [this] { m_done = true; });
-        m_notebook.Tape(scene, "もどる（Esc・右クリック）", float2(-420, 284), 270, [this] { m_canceled = true; });
+        m_notebook.Write(scene, "左右（" + Controls::Get().Name(Act::Left) + "・" + Controls::Get().Name(Act::Right) + "）：1年ずつ（押し続けると速く）", float2(60, 196), kPencil, 0.46f);
+        m_notebook.Tape(scene, "決める（" + Controls::Get().Name(Act::Decide) + "）", float2(440, 270), 200, [this] { m_done = true; });
+        m_notebook.Tape(scene, "もどる（" + Controls::Get().Name(Act::Back) + "）", float2(-420, 284), 270, [this] { m_canceled = true; });
         SetYears(scene, years);
     }
 
@@ -141,12 +139,13 @@ namespace LostHeritage {
     //! 動かし、操作を受け取ります。
     //----------------------------------------------------------------------------
     bool JourneyView::Update(Scene& scene, float deltaTime) {
-        auto&       registry = scene.GetRegistry();
         const auto& input    = *Tsukino::EngineIntegration::GetEngineContext(scene).inputSystem;
+        const auto& controls = Controls::Get();
         if(m_choosingYears) {
+            if(controls.IsPressed(input, Act::Right) || controls.IsPressed(input, Act::Left))
+                m_notebook.SetFocus(-1);
             // 押し続けると、しだいに速くめくれる
-            const auto pressed = [&](Entity tape) { return registry.GetComponent<PointerTargetComponent>(tape).pressed; };
-            const int  step    = Keys::IsDown(input, Keys::Way::Right) || pressed(m_more) ? 1 : Keys::IsDown(input, Keys::Way::Left) || pressed(m_less) ? -1 : 0;
+            const int step = controls.IsDown(input, Act::Right) || m_notebook.IsHeld(scene, m_more) ? 1 : controls.IsDown(input, Act::Left) || m_notebook.IsHeld(scene, m_less) ? -1 : 0;
             if(step == 0) {
                 m_held = 0.0f;
                 m_next = 0.0f;
@@ -162,22 +161,24 @@ namespace LostHeritage {
             Paper::Pose(scene, m_sheet, t < 1.0f ? float2(90.0f * t, -60.0f * t + 700.0f * t * t) : float2(4000, 0), t * 0.7f);
         } else {
             const int  count = static_cast<int>(Catalog::Get().maps.size());
-            const auto move  = [&](Keys::Way way, int step) {
-                if(Keys::IsPressed(input, way) && m_cursor + step >= 0 && m_cursor + step < count) {
+            const auto move  = [&](Act way, int step) {
+                if(controls.IsPressed(input, way) && m_cursor + step >= 0 && m_cursor + step < count) {
+                    m_notebook.SetFocus(-1);
                     m_cursor += step;
                     m_sound->Play(scene, Se::Step);
                 }
             };
-            move(Keys::Way::Right, 1);
-            move(Keys::Way::Left, -1);
-            move(Keys::Way::Down, kColumns);
-            move(Keys::Way::Up, -kColumns);
+            move(Act::Right, 1);
+            move(Act::Left, -1);
+            move(Act::Down, kColumns);
+            move(Act::Up, -kColumns);
             Paper::Pose(scene, m_mark, PlaceOf(m_cursor) + float2(44, 22), -0.2f);
         }
+        const bool focused = m_notebook.Focus() >= 0;    // 貼った物を選んでいれば、決める操作はそちらへ渡す
         m_notebook.Update(scene, deltaTime);
 
-        const bool canceled = m_canceled || input.IsKeyPressed(KeyCode::Escape) || Keys::IsBackPressed(input);
-        const bool decided  = !canceled && (m_done || input.IsKeyPressed(KeyCode::Enter) || input.IsKeyPressed(KeyCode::Space));
+        const bool canceled = m_canceled || Controls::IsPausePressed(input) || controls.IsPressed(input, Act::Back);
+        const bool decided  = !canceled && (m_done || (!focused && controls.IsPressed(input, Act::Decide)));
         if(!canceled && !decided)
             return false;
         const auto& maps = Catalog::Get().maps;

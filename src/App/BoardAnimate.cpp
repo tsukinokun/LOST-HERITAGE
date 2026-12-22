@@ -59,8 +59,8 @@ namespace LostHeritage {
             shadow.dirty    = true;
         }
 
-        // Tab の間は、後ろの世界が見えるように成績表を画面の外へ逃がす
-        m_ledger.Update(m_scene, input.IsKeyDown(KeyCode::Tab), deltaTime);
+        // 見渡す操作の間は、後ろの世界が見えるように成績表を画面の外へ逃がす
+        m_ledger.Update(m_scene, Controls::Get().IsDown(input, Act::Overview), deltaTime);
         m_panel.Animate(m_scene, deltaTime);
 
         // サイコロは、画面の中央より少し手前に転がす
@@ -162,7 +162,7 @@ namespace LostHeritage {
             return;
         const auto&          lens    = registry.GetComponent<CameraComponent>(m_camera);
         const hlslpp::float3 eye     = registry.GetComponent<TransformComponent>(m_camera).position;
-        const i32            hovered = m_hud.IsPointed(m_scene) ? -1 : PickTarget();
+        const i32            hovered = m_aim >= 0 ? m_aim : !Controls::Get().UsesKeyboard() || Controls::Get().ShowsPad() || m_hud.IsPointed(m_scene) ? -1 : PickTarget();
         const float          pixel   = std::tan(lens.fov * 3.14159f / 360.0f) / 360.0f;    // 距離 1 での、1画素の大きさ
         for(const auto& link : m_data.board.GetGraph().Links(m_match->Current().node)) {
             if(!IsReachable(link.to))
@@ -218,15 +218,15 @@ namespace LostHeritage {
         auto&          registry = m_scene.GetRegistry();
         EngineContext& context  = GetEngineContext(m_scene);
 
-        // Tab の間と試合の終わりは世界全体を見渡す。投資するときは遺産に寄る
+        // 見渡す操作の間と試合の終わりは世界全体を見渡す。投資するときは遺産に寄る
         const bool ended    = !m_sequencer.IsBusy() && m_match->State().phase == Phase::MatchEnd;
-        const bool overview = ended || (!m_paused && !m_memoryView.IsOpen() && context.inputSystem->IsKeyDown(KeyCode::Tab));
-        // 進む先を選ぶ間は、ホイールで引いたまま選べる
+        const bool overview = ended || (!m_paused && !m_memoryView.IsOpen() && Controls::Get().IsDown(*context.inputSystem, Act::Overview));
+        // 進む先を選ぶ間は、ホイールか右スティックで引いたまま選べる
         if(!IsChoosingWay()) {
             m_pull   = 0.0f;
             m_pulled = false;
         } else if(!m_paused) {
-            const float wheel = context.inputSystem->GetWheelDelta();
+            const float wheel = (Controls::Get().UsesKeyboard() ? context.inputSystem->GetWheelDelta() : 0.0f) + Controls::Get().Zoom(*context.inputSystem) * deltaTime * 1.2f / kPullStep;
             m_pulled          = m_pulled || wheel != 0.0f;
             m_pull            = std::clamp(m_pull - wheel * kPullStep, 0.0f, 1.0f);
             // 人が動かすまでは、進む先が見えるところまで、ひとりでに少し引く
@@ -249,7 +249,7 @@ namespace LostHeritage {
         const bool           wraps   = m_data.pages.front().map.Wraps() && !m_data.IsEarth();
         const Atlas::Page&   page    = m_world.Pages()[m_world.PageAt(float(m_focus.x), float(m_focus.z))];
         hlslpp::float3       wide(page.x, page.height, page.z);
-        // ひとつの世界の盤では、ホイールで引くと今いる地方を、Tab で世界全体を見せる
+        // ひとつの世界の盤では、ホイールで引くと今いる地方を、見渡す操作で世界全体を見せる
         if(m_data.IsEarth() && !overview)
             wide = hlslpp::float3(m_focus.x, 1.4f, m_focus.z);
         if((m_data.IsAtlas() || (m_data.IsEarth() && !overview)) && IsChoosingWay() && m_match->State().StepsLeft() > 0)
@@ -280,7 +280,7 @@ namespace LostHeritage {
         const hlslpp::float2 screen(static_cast<float>(context.window->GetWidth()), static_cast<float>(context.window->GetHeight()));
 
         // 成績の本を読んでいる間は、地名を出さない
-        const bool ledger = m_ledger.IsOpen() && !context.inputSystem->IsKeyDown(KeyCode::Tab);
+        const bool ledger = m_ledger.IsOpen() && !Controls::Get().IsDown(*context.inputSystem, Act::Overview);
 
         // 灯と進む先を先頭に、あとは番号順に場所を取る
         std::vector<u32> order = {m_shownTorch};

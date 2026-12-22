@@ -207,7 +207,7 @@ namespace LostHeritage {
         m_panel.Show(m_scene, PanelLook::Postcards, card.name, "", card.text, std::move(choices), {"やめる", "", true, false, [this] {
                                                                      m_pendingCard = -1;
                                                                      m_viewDirty   = true;
-                                                                 }});
+                                                                 }, "", true});
     }
 
     //----------------------------------------------------------------------------
@@ -263,28 +263,48 @@ namespace LostHeritage {
                                m_panel.Clear(m_scene);
                                OpenHelp();
                            }});
+        choices.push_back({"設定", "操作の準備、クイズ、CPU の速さ、音量など", true, false, [this] {
+                               m_sound.Play(m_scene, Se::Select);
+                               ShowSettingsPanel();
+                           }});
+        m_panel.Show(m_scene, PanelLook::Tags, "一休み", "", "", std::move(choices), {"旅に戻る", "", true, false, [this] {
+                         m_paused    = false;
+                         m_viewDirty = true;
+                         m_panel.Clear(m_scene);
+                     }, "", true});
+    }
+
+    //----------------------------------------------------------------------------
+    //! 設定の画面を出します。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowSettingsPanel() {
+        std::vector<Choice> choices;
+        choices.push_back({"操作の準備", "だれが、どのコントローラーやキーで操作するか", true, false, [this] {
+                               m_panel.Clear(m_scene);
+                               m_controlsView.Open(m_scene, m_sound, std::max(1, Humans()), false);
+                           }});
         const bool quizzes = SaveFile::ReadQuizzes();
         choices.push_back({std::string("旅のクイズ　") + (quizzes ? "あり" : "なし"), "初めての遺産で1問、正解すると賞金", true, false, [this, quizzes] {
                                SaveFile::WriteQuizzes(!quizzes);
                                m_match->EnableQuizzes(!quizzes);
                                m_sound.Play(m_scene, Se::Select);
-                               ShowPausePanel();
+                               ShowSettingsPanel();
                            }});
-        choices.push_back({std::string("CPU の速さ　") + kCpuSpeedNames[m_cpuSpeed], "CPU の番の動きを見せる速さ（F でも変わる）", true, false, [this] {
+        choices.push_back({std::string("CPU の速さ　") + kCpuSpeedNames[m_cpuSpeed], "CPU の番の動きを見せる速さ（" + Controls::Get().Name(Act::Speed) + " でも変わる）", true, false, [this] {
                                ChangeCpuSpeed();
                                m_sound.Play(m_scene, Se::Select);
-                               ShowPausePanel();
+                               ShowSettingsPanel();
                            }});
-        choices.push_back({std::string("止まるマス　") + (m_autoStop ? "自動で止まる" : "Enter で決める"), "歩き終えたら、そのマスに止まる", true, false, [this] {
+        choices.push_back({std::string("止まるマス　") + (m_autoStop ? "自動で止まる" : Controls::Get().Name(Act::Decide) + " で決める"), "歩き終えたら、そのマスに止まる", true, false, [this] {
                                m_autoStop = !m_autoStop;
                                SaveFile::WriteAutoStop(m_autoStop);
                                m_sound.Play(m_scene, Se::Select);
-                               ShowPausePanel();
+                               ShowSettingsPanel();
                            }});
         choices.push_back({std::string("はじめての案内　") + (m_hints.IsOn() ? "あり" : "なし"), "初めての場面で、遊び方の付箋を出す（ありにすると最初から）", true, false, [this] {
                                m_hints.Toggle(m_scene);
                                m_sound.Play(m_scene, Se::Select);
-                               ShowPausePanel();
+                               ShowSettingsPanel();
                            }});
         const int volume = SaveFile::ReadVolume();
         choices.push_back({"音量　" + std::to_string(volume) + "%", "", true, false, [this, volume] {
@@ -292,13 +312,12 @@ namespace LostHeritage {
                                GetEngineContext(m_scene).audioManager->SetMasterVolume(static_cast<float>(next) / 100.0f);
                                SaveFile::WriteVolume(next);
                                m_sound.Play(m_scene, Se::Select);
-                               ShowPausePanel();
+                               ShowSettingsPanel();
                            }});
-        m_panel.Show(m_scene, PanelLook::Tags, "一休み", "", "", std::move(choices), {"旅に戻る", "", true, false, [this] {
-                         m_paused    = false;
-                         m_viewDirty = true;
-                         m_panel.Clear(m_scene);
-                     }});
+        m_panel.Show(m_scene, PanelLook::Tags, "設定", "", "", std::move(choices), {"もどる", "", true, false, [this] {
+                         m_sound.Play(m_scene, Se::Select);
+                         ShowPausePanel();
+                     }, "", true});
     }
 
     //----------------------------------------------------------------------------
@@ -307,21 +326,24 @@ namespace LostHeritage {
     void BoardScene::OpenHelp() {
         //! 操作の1行です。
         struct Line {
-            const char* key;
-            const char* text;
+            std::string key;
+            std::string text;
         };
-        constexpr Line kMove[]  = {{"Space", "押している間振り、離すと放る。もう一度で止める"},
-                                   {"旗をクリック", "ちょうど止まれる所まで、一気に進む"},
-                                   {"明るいマスをクリック", "1歩進む"},
-                                   {"WASD・矢印", "その向きへ1歩進む"},
-                                   {"右クリック・Backspace", "戻る（一気に進んだ分はまとめて）"},
-                                   {"Enter", "ここに止まる（自動で止まる設定では要らない）"}};
-        constexpr Line kOther[] = {{"ホイール", "進む先を選ぶ間、引いたり寄ったりする"},
-                                   {"Tab", "押している間、地図を見渡す"},
-                                   {"F", "CPU の番の速さを変える（ふつう・速い・とても速い）"},
-                                   {"数字キー", "手札や事業を選ぶ"},
-                                   {"F11", "全画面にする"},
-                                   {"Esc", "一休みする"}};
+        // 1人の旅では、最後に使った機器のボタンを見せる
+        const Controls&   controls = Controls::Get();
+        const bool        pad      = controls.ShowsPad();
+        const std::string decide   = controls.Name(Act::Decide);
+        const std::vector<Line> move = {{decide, "押している間振り、離すと放る。もう一度で止める"},
+                                        {controls.Name(Act::Prev) + "・" + controls.Name(Act::Next) + (pad ? "" : "・旗をクリック"), pad ? "旗を選ぶ。" + decide + " で、そこまで一気に進む" : "旗を選ぶ（" + decide + " かクリックで、一気に進む）"},
+                                        {controls.MoveName() + (pad ? "・左スティック" : "・明るいマスをクリック"), "その向きへ1歩進む"},
+                                        {controls.Name(Act::Back) + (pad ? "" : "・右クリック"), "戻る（一気に進んだ分はまとめて）"},
+                                        {decide, "ここに止まる（自動で止まる設定では要らない）"}};
+        const std::vector<Line> other = {{pad ? "右スティック" : "ホイール", "進む先を選ぶ間、引いたり寄ったりする"},
+                                         {controls.Name(Act::Overview), "押している間、地図を見渡す"},
+                                         {controls.Name(Act::Speed), "自分の番は押している間、早送り。CPU の番は速さを変える"},
+                                         {pad ? controls.MoveName() : "数字キー", pad ? "手札や事業を選ぶ（" + decide + " で決める）" : "手札や事業を選ぶ"},
+                                         {"F11", "全画面にする"},
+                                         {controls.PauseName(), "一休みする（操作のボタンは「設定」で変えられる）"}};
         m_closeHelp = false;
         m_sound.Play(m_scene, Se::Card);
         m_help.Turn(m_scene);
@@ -334,9 +356,9 @@ namespace LostHeritage {
                 y += 72.0f;
             }
         };
-        page("進む", kMove, -520.0f);
-        page("見る・選ぶ", kOther, 60.0f);
-        m_help.Tape(m_scene, "閉じる（Esc）", hlslpp::float2(470, 284), 170, [this] { m_closeHelp = true; });
+        page("進む", move, -520.0f);
+        page("見る・選ぶ", other, 60.0f);
+        m_help.Tape(m_scene, "閉じる（" + controls.Name(Act::Back) + "）", hlslpp::float2(470, 284), 170, [this] { m_closeHelp = true; });
     }
 
 }    // namespace LostHeritage

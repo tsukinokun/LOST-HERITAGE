@@ -104,10 +104,33 @@ namespace LostHeritage {
         //! @param  [in] entity 置いた物
         void Keep(Entity entity) { m_parts.push_back(entity); }
 
-        //! 動かし、押された物の処理を呼びます。Tab で1つずつ選び、Enter で押すこともできます。
+        //! 動かし、押された物の処理を呼びます。前・次の操作で1つずつ選び、決める操作で押すこともできます。
         //! @param  [in] scene     シーン
         //! @param  [in] deltaTime 経過時間（秒）
-        void Update(Scene& scene, float deltaTime);
+        //! @param  [in] listen    操作を受け取るか（false なら動かすだけ）
+        void Update(Scene& scene, float deltaTime, bool listen = true);
+
+        //! 選んでいる物を返します。
+        //! @return 貼った順の番号（選んでいなければ -1）
+        [[nodiscard]] int Focus() const noexcept { return m_focus; }
+
+        //! 選んでいる物を変えます。
+        //! @param  [in] focus 貼った順の番号（-1 なら選ばない）
+        void SetFocus(int focus) { m_focus = focus < static_cast<int>(m_items.size()) ? focus : -1; }
+
+        //! 選んでいる物を、次か前へ動かします。
+        //! @param  [in] step 向き（1 か -1）
+        void MoveFocus(int step);
+
+        //! 押せる物の数を返します。
+        //! @return 数
+        [[nodiscard]] int ItemCount() const noexcept { return static_cast<int>(m_items.size()); }
+
+        //! その物が押され続けているかを返します。
+        //! @param  [in] scene シーン
+        //! @param  [in] body  貼った物
+        //! @return 押されていれば true
+        [[nodiscard]] bool IsHeld(Scene& scene, Entity body) const;
 
     private:
         //! 押せる物です。
@@ -115,6 +138,7 @@ namespace LostHeritage {
             Entity                body{};
             float                 tilt  = 0.0f;
             float                 hover = 0.0f;
+            hlslpp::float4        tint{1.0f, 1.0f, 1.0f, 1.0f};    // 元の色
             std::function<void()> action;
         };
 
@@ -124,7 +148,7 @@ namespace LostHeritage {
         Entity              m_book = entt::null;    // 見開き
         std::vector<Entity> m_parts;                // 貼った物
         std::vector<Item>   m_items;                // 押せる物
-        int                 m_focus = -1;           // Tab で選んでいる物（選んでいなければ -1）
+        int                 m_focus = -1;           // 前・次の操作で選んでいる物（選んでいなければ -1）
         float               m_open = 0.0f;          // 開いてからの時間
         float               m_time = 0.0f;          // めくってからの時間
     };

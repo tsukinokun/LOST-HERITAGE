@@ -5,6 +5,7 @@
 #include "App/CardView.hpp"
 
 #include "App/CardArt.hpp"
+#include "App/Controls.hpp"
 #include "App/Style.hpp"
 
 #include <Tsukino/BuiltIn/ECS/Component/SpriteComponent.hpp>
@@ -22,7 +23,6 @@ namespace LostHeritage {
     using hlslpp::float2;
     using hlslpp::float4;
     using Tsukino::ECS::Scene;
-    using Tsukino::Input::KeyCode;
 
     namespace {
         constexpr int   kOrder = 90;        // 重なりの順（盤の手帳より上、見開きより下）
@@ -92,10 +92,10 @@ namespace LostHeritage {
                 m_sound->Play(scene, Se::Restore);
             const std::string head = normal ? "甦った土地の記憶を、受け取った" : "この土地の姿を、受け取った";
             m_parts.push_back(Paper::Write(scene, head, float2(640, 48), kPaper, 0.85f, kOrder + 5, entt::null, true, Paper::Align::Center, 1100.0f));
-            m_parts.push_back(Paper::Write(scene, "Space／クリック：手帳に挟む", float2(640, 98), kPaper, 0.5f, kOrder + 5, entt::null, false, Paper::Align::Center));
+            m_parts.push_back(Paper::Write(scene, Controls::Get().Name(Act::Decide) + (Controls::Get().ShowsPad() ? "" : "／クリック") + "：手帳に挟む", float2(640, 98), kPaper, 0.5f, kOrder + 5, entt::null, false, Paper::Align::Center));
             m_parts.push_back(Paper::Write(scene, CardArt::Credit(*m_heritage), float2(640, 598), kPaper, 0.38f, kOrder + 5, entt::null, false, Paper::Align::Center, 1200.0f));
         }
-        const bool press = input.IsKeyPressed(KeyCode::Space) || input.IsKeyPressed(KeyCode::Enter) || input.IsKeyPressed(KeyCode::LButton);
+        const bool press = Controls::Get().IsTapped(input);
         if(press && m_closing < 0.0f && m_time > 0.3f) {
             if(flip < 1.0f) {
                 m_time = kFall + kFlip;    // 待ちきれないときは、すぐに表を見せる

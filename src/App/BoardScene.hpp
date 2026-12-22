@@ -7,6 +7,7 @@
 #include "App/Atlas.hpp"
 #include "App/CardView.hpp"
 #include "App/ChoicePanel.hpp"
+#include "App/ControlsView.hpp"
 #include "App/DiceView.hpp"
 #include "App/Hints.hpp"
 #include "App/Hud.hpp"
@@ -194,7 +195,7 @@ namespace LostHeritage {
         //! 明るいマスと旗を、引いて見ても狙える大きさにし、選んでいる道を光らせます。
         void AnimateReachable();
 
-        //! 矢印キーか WASD の向きにある、隣のマスを探します。
+        //! 上下左右の操作の向きにある、隣のマスを探します。
         //! @return マスの番号（押されていないか、その向きに無ければ -1）
         i32 NeighborFromArrowKeys();
 
@@ -255,6 +256,23 @@ namespace LostHeritage {
 
         //! 一休みの画面を出します。
         void ShowPausePanel();
+
+        //! 設定の画面を出します。
+        void ShowSettingsPanel();
+
+        //! 今操作してよい人を決めます。番の人だけが動かせます（CPU の番・一休み・結果発表は、だれでも）。
+        void UpdateOwner();
+
+        //! 人の数を返します。
+        //! @return 人の数
+        [[nodiscard]] int Humans() const;
+
+        //! 番の人のコントローラーが抜けているかを返します。
+        //! @return 抜けていれば true
+        [[nodiscard]] bool IsUnplugged();
+
+        //! 前・次の操作で、行き先の旗を選びます。
+        void AimFlag();
 
         //! 操作の一覧を開きます。
         void OpenHelp();
@@ -346,6 +364,7 @@ namespace LostHeritage {
         Tsukino::Asset::AssetHandle m_flagModel{};              // 旗の形
         std::vector<std::vector<u32>> m_ways;                   // 残りの歩数でちょうど止まれるマスへの道
         std::vector<u32>            m_walk;                     // 一気に進んでいる道の、残り（後ろから順に進む）
+        i32                         m_aim = -1;                 // 前・次の操作で選んでいる旗のマス（選んでいなければ -1）
         std::size_t                 m_jump = 0;                 // 一気に進む前の、道の長さ（進んでいなければ 0）
         std::size_t                 m_undo = 0;                 // 戻っている先の、道の長さ（戻っていなければ 0）
         float                       m_close = 0.0f;             // 1 で遺産に寄る
@@ -355,7 +374,7 @@ namespace LostHeritage {
         DiceView            m_dice;              // サイコロ
         RouletteView        m_roulette;          // お金のルーレット
         bool                m_rolling = false;   // 人がサイコロを振っている最中か
-        bool                m_autoStop = false;  // 人が歩き終えたら、Enter を待たずに止まるか（記録して次の試合でも使う）
+        bool                m_autoStop = false;  // 人が歩き終えたら、決める操作を待たずに止まるか（記録して次の試合でも使う）
         int                 m_cpuSpeed = 0;      // CPU の番の速さの段（0：ふつう、1：速い、2：とても速い。記録して次の試合でも使う）
         float               m_rattle  = 0.0f;    // 次に手の中で鳴る時刻
         Hud                 m_hud;               // 旅の手帳
@@ -366,6 +385,7 @@ namespace LostHeritage {
         Journal                m_journal;             // 旅の記録帳
         JournalView            m_journalView;         // 記録帳の画面
         MemoryView             m_memoryView;          // 記憶の地の画面
+        ControlsView           m_controlsView;        // 操作の準備の画面
         CardView               m_cardView;            // 記憶のカードの演出
         std::vector<u32>       m_newCards;            // 今の操作でもらったカード（遺産の番号）
         LedgerView             m_ledger;              // 成績表
@@ -373,6 +393,7 @@ namespace LostHeritage {
         Notebook               m_help;                // 操作の一覧
         Hints                  m_hints;               // はじめての人への案内
         bool                   m_closeHelp = false;   // 操作の一覧を閉じるか
+        bool                   m_unplugged = false;   // 番の人のコントローラーが抜けて、操作の準備を開いているか
         bool                   m_paused  = false;     // 一休みしているか
         bool                   m_toTitle = false;     // タイトルへ戻るか
         float                  m_worldRatio = 0.0f;   // 見せている世界の修復度（0〜1）

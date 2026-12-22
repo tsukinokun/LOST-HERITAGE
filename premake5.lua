@@ -56,7 +56,7 @@ project "LostHeritage.Tests"
     cppdialect "C++20"
     targetdir ("bin/%{cfg.buildcfg}")
     objdir ("bin-int/%{cfg.buildcfg}/LostHeritage.Tests")
-    files { "tests/**.cpp" }
+    files { "tests/**.cpp", "src/App/Controls.cpp" }    -- 操作の割り当ては、描画に触れないのでここでも試す
     includedirs { "src" }
     links { "LostHeritage.Rules" }
     tsukino_link()

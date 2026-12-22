@@ -108,4 +108,12 @@ namespace LostHeritage::SaveFile {
     //! @return 設定（書いていなければ、出す・何も見ていない）
     [[nodiscard]] HintSettings ReadHints();
 
+    //! 操作の割り当てを書きます。
+    //! @param  [in] text 割り当て（Controls::Write の結果）
+    void WriteControls(const std::string& text);
+
+    //! 操作の割り当てを読みます。
+    //! @return 割り当て（無ければ空）
+    [[nodiscard]] std::string ReadControls();
+
 }    // namespace LostHeritage::SaveFile

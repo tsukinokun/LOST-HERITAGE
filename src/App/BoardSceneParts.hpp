@@ -6,7 +6,7 @@
 
 #include "App/BoardScene.hpp"
 
-#include "App/Keys.hpp"
+#include "App/Controls.hpp"
 #include "App/Landmarks.hpp"
 #include "App/Paper.hpp"
 #include "App/SaveFile.hpp"
@@ -60,6 +60,14 @@ namespace LostHeritage {
     using Tsukino::Input::KeyCode;
 
     namespace BoardSceneParts {
+        //----------------------------------------------------------------------------
+        //! 決める操作の名前を、クリックでもよいときはそれも添えて返します。
+        //! @return 名前（例 "SPACE／クリック"）
+        //----------------------------------------------------------------------------
+        inline std::string TapName() {
+            return Controls::Get().Name(Act::Decide) + (Controls::Get().ShowsPad() ? "" : "／クリック");
+        }
+
         //----------------------------------------------------------------------------
         //! 季節の恵みの光の粒の色を返します（金は灯と修復だけに使うので避ける）。
         //! @param  [in] id 恵みの id

@@ -4,6 +4,7 @@
 //----------------------------------------------------------------------------
 #include "App/ChoicePanel.hpp"
 
+#include "App/Controls.hpp"
 #include "App/Paper.hpp"
 #include "App/Style.hpp"
 
@@ -32,6 +33,7 @@ namespace LostHeritage {
         constexpr int kOrder = 60;    // 重なりの順（ルーレットや成績表より手前）
 
         const float4 kFaded(0.62f, 0.60f, 0.57f, 1.0f);    // 選べない物に掛ける色
+        const float4 kChosen(1.0f, 0.86f, 0.55f, 1.0f);    // 方向で選んでいる物に掛ける色
     }    // namespace
 
     //----------------------------------------------------------------------------
@@ -47,7 +49,8 @@ namespace LostHeritage {
                            const std::string&  footer) {
         Clear(scene);
         // 同じ画面を作り直すだけなら、もう一度滑りこませない
-        if(m_title != title || m_look != look)
+        const bool same = m_title == title && m_look == look;
+        if(!same)
             m_time = 0.0f;
         m_title = title;
         m_look  = look;
@@ -71,10 +74,21 @@ namespace LostHeritage {
             end.tilt = 0.035f;
             m_parts.push_back(end.body);
             m_parts.push_back(Paper::Write(scene, end.choice.label, float2(128, -14), kPen, 0.75f, kOrder + 21, end.body, false, Paper::Align::Center, 200.0f));
-            m_parts.push_back(Paper::Write(scene, "Enter", float2(128, 16), kRed, 0.45f, kOrder + 21, end.body, true, Paper::Align::Center));
+            m_key = Paper::Write(scene, Controls::Get().Name(Act::Decide), float2(128, 16), kRed, 0.45f, kOrder + 21, end.body, true, Paper::Align::Center);
+            m_parts.push_back(m_key);
             registry.GetComponent<UIRectComponent>(end.body).pivot = float2(0.125f, 0.5f);    // 穴
         }
         m_items.push_back(std::move(end));
+        // 終わりの荷札が無い画面（クイズなど）では、選ぶまで決まらないようにする
+        const int count = static_cast<int>(m_items.size());
+        // 同じ遺産でも、クイズから投資へ変わったら選び直す（クイズで選んだ位置のまま、事業を買わせない）
+        const std::string first = m_items.front().choice.label;
+        const bool        kept  = same && (look != PanelLook::Tickets || first == m_first);
+        m_first                 = first;
+        if(!kept || m_focus >= count || (m_focus >= 0 && !m_items[static_cast<std::size_t>(m_focus)].choice.enabled)) {
+            m_focus   = m_items.back().choice.enabled ? count - 1 : -1;
+            m_steered = false;
+        }
         for(const Item& item : m_items) {
             if(item.body == entt::null)
                 continue;
@@ -198,6 +212,23 @@ namespace LostHeritage {
         m_parts.clear();
         m_items.clear();
         m_base = entt::null;
+        m_key  = entt::null;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 選んでいる物を、選べる次の物へ動かします。
+    //----------------------------------------------------------------------------
+    void ChoicePanel::MoveFocus(int step) {
+        const int count = static_cast<int>(m_items.size());
+        int       next  = m_focus < 0 && step < 0 ? 0 : m_focus;
+        for(int i = 0; i < count; ++i) {
+            next = (next + step + count) % count;
+            if(m_items[static_cast<std::size_t>(next)].choice.enabled) {
+                m_focus   = next;
+                m_steered = true;
+                return;
+            }
+        }
     }
 
     //----------------------------------------------------------------------------
@@ -206,15 +237,23 @@ namespace LostHeritage {
     bool ChoicePanel::Update(Scene& scene) {
         auto&       registry = scene.GetRegistry();
         const auto& input    = *GetEngineContext(scene).inputSystem;
+        const auto& controls = Controls::Get();
+        if(!IsOpen())
+            return false;
+        if(controls.IsPressed(input, Act::Down) || controls.IsPressed(input, Act::Right) || controls.IsPressed(input, Act::Next))
+            MoveFocus(1);
+        else if(controls.IsPressed(input, Act::Up) || controls.IsPressed(input, Act::Left) || controls.IsPressed(input, Act::Prev))
+            MoveFocus(-1);
         for(std::size_t i = 0; i < m_items.size(); ++i) {
             Item&      item   = m_items[i];
             const bool last   = i + 1 == m_items.size();
-            bool       chosen = item.body != entt::null && registry.HasComponent<PointerTargetComponent>(item.body)
+            bool       chosen = controls.UsesKeyboard() && item.body != entt::null && registry.HasComponent<PointerTargetComponent>(item.body)
                           && registry.GetComponent<PointerTargetComponent>(item.body).clicked;
+            chosen = chosen || (static_cast<int>(i) == m_focus && controls.IsPressed(input, Act::Decide));
             if(last)
-                chosen = chosen || input.IsKeyPressed(KeyCode::Space) || input.IsKeyPressed(KeyCode::Enter);
+                chosen = chosen || (item.choice.back && controls.IsPressed(input, Act::Back));
             else
-                chosen = chosen || input.IsKeyPressed(static_cast<KeyCode>(static_cast<Tsukino::u32>(KeyCode::D1) + static_cast<Tsukino::u32>(i)));
+                chosen = chosen || (controls.UsesKeyboard() && input.IsKeyPressed(static_cast<KeyCode>(static_cast<Tsukino::u32>(KeyCode::D1) + static_cast<Tsukino::u32>(i))));
             if(chosen && item.choice.enabled) {
                 item.torn = 0.0f;
                 // 処理の中で画面が作り直されてもよいように、取り出してから呼ぶ
@@ -234,8 +273,11 @@ namespace LostHeritage {
             m_title.clear();
             return;
         }
-        auto& registry = scene.GetRegistry();
+        auto&      registry = scene.GetRegistry();
+        const bool steered  = m_steered || Controls::Get().ShowsPad();
         m_time += deltaTime;
+        if(m_key != entt::null)
+            Paper::SetText(scene, m_key, m_steered && m_focus + 1 != static_cast<int>(m_items.size()) ? "" : Controls::Get().Name(Act::Decide));    // ほかの物を選んでいる間は、決める操作で選ばれない
         const float enter = std::exp(-m_time * 8.0f);
         if(m_look == PanelLook::Tickets)
             Paper::Pose(scene, m_base, float2(620.0f * enter, 0.0f), 0.012f + 0.12f * enter);
@@ -246,7 +288,10 @@ namespace LostHeritage {
             Item& item = m_items[i];
             if(item.body == entt::null)
                 continue;
-            const bool hovered = registry.HasComponent<PointerTargetComponent>(item.body) && registry.GetComponent<PointerTargetComponent>(item.body).hovered;
+            const bool focused = steered && static_cast<int>(i) == m_focus;
+            const bool hovered = focused || (Controls::Get().UsesKeyboard() && registry.HasComponent<PointerTargetComponent>(item.body) && registry.GetComponent<PointerTargetComponent>(item.body).hovered);
+            if(item.choice.enabled)
+                registry.GetComponent<SpriteComponent>(item.body).tintColor = focused ? kChosen : float4(1, 1, 1, 1);
             item.hover         = Tsukino::Core::Math::Easing::Damp(item.hover, hovered ? 1.0f : 0.0f, 14.0f, deltaTime);
             if(item.torn >= 0.0f)
                 item.torn += deltaTime;

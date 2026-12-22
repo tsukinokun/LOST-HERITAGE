@@ -6,6 +6,7 @@
 
 #include "App/BoardScene.hpp"
 #include "App/Catalog.hpp"
+#include "App/Controls.hpp"
 #include "App/Landmarks.hpp"
 #include "App/Paper.hpp"
 #include "App/SaveFile.hpp"
@@ -185,13 +186,45 @@ namespace LostHeritage {
                                m_menu.Clear(m_scene);
                                m_journalView.Open(m_scene, m_sound, m_journal);
                            }});
-        choices.push_back({"音量　" + std::to_string(m_volume) + "%", "", true, false, select([this] {
+        choices.push_back({"設定", "操作の準備、音量", true, false, [this] {
+                               m_sound.Play(m_scene, Se::Select);
+                               ShowSettings();
+                           }});
+        choices.push_back({"終わる", "", true, false, [this] { GetEngineContext(m_scene).window->RequestClose(); }});
+        m_menu.Show(m_scene, PanelLook::Tags, "旅のしたく", "", "", std::move(choices), {"新しい旅に出る", "", true, false, [this] { StartNewMatch(); }});
+    }
+
+    //----------------------------------------------------------------------------
+    //! 設定の画面を出します。
+    //----------------------------------------------------------------------------
+    void TitleScene::ShowSettings() {
+        std::vector<Choice> choices;
+        choices.push_back({"操作の準備", "だれが、どのコントローラーやキーで操作するか", true, false, [this] {
+                               m_departure = Next::None;
+                               m_menu.Clear(m_scene);
+                               m_controlsView.Open(m_scene, m_sound, Controls::kPlayers, false);
+                           }});
+        choices.push_back({"音量　" + std::to_string(m_volume) + "%", "", true, false, [this] {
                                m_volume = m_volume >= 100 ? 0 : std::min(100, m_volume + 10);
                                GetEngineContext(m_scene).audioManager->SetMasterVolume(static_cast<float>(m_volume) / 100.0f);
                                SaveFile::WriteVolume(m_volume);
-                           })});
-        choices.push_back({"終わる", "", true, false, [this] { GetEngineContext(m_scene).window->RequestClose(); }});
-        m_menu.Show(m_scene, PanelLook::Tags, "旅のしたく", "", "", std::move(choices), {"新しい旅に出る", "", true, false, [this] { StartNewMatch(); }});
+                               m_sound.Play(m_scene, Se::Select);
+                               ShowSettings();
+                           }});
+        m_menu.Show(m_scene, PanelLook::Tags, "設定", "", "", std::move(choices), {"もどる", "", true, false, [this] { ShowMenu(); }, "", true});
+    }
+
+    //----------------------------------------------------------------------------
+    //! 旅に出ます。
+    //----------------------------------------------------------------------------
+    void TitleScene::Depart(Next next, int humans) {
+        if(humans < 2) {
+            m_next = next;
+            return;
+        }
+        m_departure = next;
+        m_menu.Clear(m_scene);
+        m_controlsView.Open(m_scene, m_sound, humans, true);
     }
 
     //----------------------------------------------------------------------------
@@ -244,7 +277,7 @@ namespace LostHeritage {
                             ShowSaves(SaveUse::Continue, page);
                         else
                             ShowMenu();
-                    }});
+                    }, "", true});
     }
 
     //----------------------------------------------------------------------------
@@ -256,7 +289,7 @@ namespace LostHeritage {
         if(use == SaveUse::Replace)
             choices.push_back({"新しい旅に出る", save->summary ? "この旅の記録は消えます" : "読めない記録は、写しを残しておきます", true, false, [this, slot] {
                                    m_slot = slot;
-                                   m_next = Next::NewMatch;
+                                   Depart(Next::NewMatch, m_humans);
                                }});
         else
             choices.push_back({"この記録を消す", "消すと、元に戻せません", true, false, [this, page, slot] {
@@ -265,7 +298,7 @@ namespace LostHeritage {
                                    ReadSaves();
                                    ShowSaves(SaveUse::Continue, page);
                                }});
-        m_menu.Show(m_scene, PanelLook::Tags, SaveTitle(save->summary), SaveDetail(save->summary, save->time), "", std::move(choices), {"やめる", "", true, false, [this, use, page] { ShowSaves(use, page); }});
+        m_menu.Show(m_scene, PanelLook::Tags, SaveTitle(save->summary), SaveDetail(save->summary, save->time), "", std::move(choices), {"やめる", "", true, false, [this, use, page] { ShowSaves(use, page); }, "", true});
     }
 
     //----------------------------------------------------------------------------
@@ -279,14 +312,14 @@ namespace LostHeritage {
             error = data.error;
         else if(ReadSave(data, SaveFile::ReadMatch(slot), error)) {
             m_slot = slot;
-            m_next = Next::Continue;
+            Depart(Next::Continue, save->summary->humans);
             return;
         }
         Tsukino::Core::Log::Warn("The saved match cannot be loaded: " + error);
         save->summary.reset();
         std::vector<Choice> choices;
         choices.push_back({"この記録を消す", "", true, false, [this, page, slot] { ShowConfirm(SaveUse::Delete, page, slot); }});
-        m_menu.Show(m_scene, PanelLook::Tags, "続けられません", "今の盤では読めない記録です", "", std::move(choices), {"もどる", "", true, false, [this, page] { ShowSaves(SaveUse::Continue, page); }});
+        m_menu.Show(m_scene, PanelLook::Tags, "続けられません", "今の盤では読めない記録です", "", std::move(choices), {"もどる", "", true, false, [this, page] { ShowSaves(SaveUse::Continue, page); }, "", true});
     }
 
     //----------------------------------------------------------------------------
@@ -296,7 +329,7 @@ namespace LostHeritage {
         for(int slot = 0; slot < SaveFile::kMatchSlots; ++slot) {
             if(std::none_of(m_saves.begin(), m_saves.end(), [slot](const Save& save) { return save.slot == slot; })) {
                 m_slot = slot;
-                m_next = Next::NewMatch;
+                Depart(Next::NewMatch, m_humans);
                 return;
             }
         }
@@ -309,7 +342,20 @@ namespace LostHeritage {
     void TitleScene::OnUpdate(EngineAPI& api, float deltaTime) {
         m_time += deltaTime;
         auto& registry = m_scene.GetRegistry();
-        if(m_journalView.IsOpen()) {
+        // タイトルでは、だれの機器でも、最初の割り当てで動く
+        Controls::Get().SetOwner(Controls::kDefault, true);
+        Controls::Get().Refresh(*GetEngineContext(m_scene).inputSystem);
+        if(m_controlsView.IsOpen()) {
+            const bool decided = m_controlsView.Update(m_scene, deltaTime);
+            if(!m_controlsView.IsOpen()) {
+                if(m_departure == Next::None)
+                    ShowSettings();
+                else if(decided)
+                    m_next = m_departure;
+                else
+                    ShowMenu();
+            }
+        } else if(m_journalView.IsOpen()) {
             m_journalView.Update(m_scene, deltaTime);
             if(!m_journalView.IsOpen())
                 ShowMenu();

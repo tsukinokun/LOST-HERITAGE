@@ -4,6 +4,7 @@
 //----------------------------------------------------------------------------
 #include "App/MemoryView.hpp"
 
+#include "App/Controls.hpp"
 #include "App/Style.hpp"
 
 #include <Tsukino/BuiltIn/ECS/Component/FontComponent.hpp>
@@ -19,7 +20,6 @@ namespace LostHeritage {
     using Paper::Align;
     using Tsukino::BuiltIn::ECS::FontComponent;
     using Tsukino::ECS::Scene;
-    using Tsukino::Input::KeyCode;
 
     //----------------------------------------------------------------------------
     //! 開きます。
@@ -36,8 +36,8 @@ namespace LostHeritage {
         m_notebook.Write(scene, heritage.name, float2(0, -110), kPen, 1.2f, Align::Center, 900, true);
         m_notebook.Write(scene, heritage.place, float2(0, -56), kPencil, 0.6f, Align::Center, 900);
         m_notebook.Write(scene, "ここに、残された記憶がある。", float2(0, 20), kPen, 0.7f, Align::Center);
-        m_notebook.Tape(scene, "聴く（Space）", float2(-130, 120), 210, [this] { m_listen = true; });
-        m_notebook.Tape(scene, "先へ進む（Esc）", float2(130, 120), 210, [this] { m_result = false; });
+        m_notebook.Tape(scene, "聴く（" + Controls::Get().Name(Act::Decide) + "）", float2(-130, 120), 210, [this] { m_listen = true; });
+        m_notebook.Tape(scene, "先へ進む（" + Controls::Get().Name(Act::Back) + "）", float2(130, 120), 210, [this] { m_result = false; });
     }
 
     //----------------------------------------------------------------------------
@@ -67,7 +67,7 @@ namespace LostHeritage {
         m_lines.push_back({m_notebook.Write(scene, m_memory->question, float2(0, 180), kPen, 0.72f, Align::Center, 1000, true), start + 0.8f});
         m_lines.push_back({m_notebook.Write(scene, "出典：" + m_memory->source, float2(0, 226), kPencil, 0.42f, Align::Center, 900), start + 1.4f});
         m_end = start + 2.6f;
-        m_notebook.Tape(scene, "手帳に残して、先へ進む（Space）", float2(0, 278), 360, [this] { m_result = true; });
+        m_notebook.Tape(scene, "手帳に残して、先へ進む（" + Controls::Get().Name(Act::Decide) + "）", float2(0, 278), 360, [this] { m_result = true; });
     }
 
     //----------------------------------------------------------------------------
@@ -80,7 +80,7 @@ namespace LostHeritage {
         for(const Line& line : m_lines)
             scene.GetRegistry().GetComponent<FontComponent>(line.entity).color.w = std::clamp((m_time - line.start) / 1.2f, 0.0f, 1.0f);
         m_notebook.Update(scene, deltaTime);
-        if(m_time > kPause && input.IsKeyPressed(KeyCode::Space)) {
+        if(m_time > kPause && Controls::Get().IsPressed(input, Act::Decide)) {
             if(!m_telling)
                 m_listen = true;
             else if(m_time < m_end)
@@ -88,7 +88,7 @@ namespace LostHeritage {
             else
                 m_result = true;
         }
-        if(m_time > kPause && !m_telling && (input.IsKeyPressed(KeyCode::Escape) || input.IsKeyPressed(KeyCode::Backspace)))
+        if(m_time > kPause && !m_telling && (Controls::IsPausePressed(input) || Controls::Get().IsPressed(input, Act::Back)))
             m_result = false;
         if(m_result) {
             m_lines.clear();

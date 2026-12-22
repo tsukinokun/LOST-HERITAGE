@@ -4,6 +4,7 @@
 //----------------------------------------------------------------------------
 #pragma once
 #include "App/ChoicePanel.hpp"
+#include "App/ControlsView.hpp"
 #include "App/JournalView.hpp"
 #include "App/JourneyView.hpp"
 #include "App/PageTurn.hpp"
@@ -45,6 +46,14 @@ namespace LostHeritage {
         //! メニューを作り直します。
         void ShowMenu();
 
+        //! 設定の画面を出します。
+        void ShowSettings();
+
+        //! 旅に出ます。2人以上なら、先に操作の準備の画面を開きます。
+        //! @param  [in] next   行き先
+        //! @param  [in] humans 人の数
+        void Depart(Next next, int humans);
+
         //! 旅の記録1つです。
         struct Save {
             int                                   slot = 0;    // 枠
@@ -82,6 +91,7 @@ namespace LostHeritage {
         Journal                           m_journal;                    // 旅の記録帳
         JournalView                       m_journalView;                // 記録帳の画面
         JourneyView                       m_journeyView;                // 旅先と旅の長さを選ぶ画面
+        ControlsView                      m_controlsView;               // 操作の準備の画面
         ChoicePanel                       m_menu;                       // メニュー
         Sound                             m_sound;                      // 音
         PageTurn                          m_turn;                       // 場面の切り替え
@@ -92,6 +102,7 @@ namespace LostHeritage {
         std::vector<Save>                 m_saves;                      // 旅の記録（最後に遊んだ順）
         int                               m_slot = 0;                   // 選ばれた枠
         Next                              m_next   = Next::None;        // 行き先
+        Next                              m_departure = Next::None;     // 操作の準備が済んだら向かう先（設定から開いたなら None）
         int                               m_humans = 1;                 // 人の数
         int                               m_years  = 3;                 // 年数
         std::string                       m_map    = "east_asia";       // 旅先の地図の id
