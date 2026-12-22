@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -640,18 +641,22 @@ TEST(SaveKeepsTheChoiceToLinger) {
     MatchState state = Match(RealData(), kTwoPlayers, 3, 1).State();
     state.lingering  = true;
     state.players[1].boost = 2;
+    state.players[0].shields = 1;
+    state.monthDiscount      = 20;
+    state.shadowResting      = true;
     std::string text = WriteSave(RealData(), state), error;
     const auto  kept = ReadSave(RealData(), text, error);
     CHECK(kept && kept->lingering && kept->players[0].boost == 0 && kept->players[1].boost == 2);
+    CHECK(kept && kept->players[0].shields == 1 && kept->players[1].shields == 0 && kept->monthDiscount == 20 && kept->shadowResting);
 
     // 前の形式の記録も読める
-    const auto version = text.find("\"version\": 5");
+    const auto version = text.find("\"version\": 6");
     const auto line    = text.find("\"lingering\": true,");
     CHECK(version != std::string::npos && line != std::string::npos);
     text.erase(line, std::string("\"lingering\": true,").size());
-    text.replace(version, std::string("\"version\": 5").size(), "\"version\": 2");
+    text.replace(version, std::string("\"version\": 6").size(), "\"version\": 2");
     const auto old = ReadSave(RealData(), text, error);
-    CHECK(old && !old->lingering && old->players[1].boost == 0);
+    CHECK(old && !old->lingering && old->players[1].boost == 0 && old->players[0].shields == 0 && old->monthDiscount == 0 && !old->shadowResting);
 }
 
 TEST(BrokenSaveIsRejected) {
@@ -668,7 +673,7 @@ TEST(BrokenSaveIsRejected) {
     broken("\"month\": 1", "\"month\": 13");
     broken("\"currentPlayer\": 0", "\"currentPlayer\": 2");
     broken("\"world\"", "\"east_asia\"");
-    broken("\"version\": 5", "\"version\": 99");
+    broken("\"version\": 6", "\"version\": 99");
     broken("{", "");
     std::string error;
     CHECK(!ReadSave(RealData(), "", error));
@@ -734,6 +739,44 @@ TEST(CardsWork) {
     CHECK(!match.CanUse(0));    // 影が憑いていない
     match = WithCard("bell", 0);
     CHECK(match.Submit(UseCard{0, 1}).accepted && match.State().shadowPlayer == 1);
+
+    // お守りは、影のいたずらを1回だけ防ぐ
+    match = WithCard("amulet", 0);
+    CHECK(match.Submit(UseCard{0}).accepted && match.Current().shields == 1);
+    {
+        MatchState state = match.State();
+        const CommandResult warded = LandOn(FindSpace(SpaceType::Income), state);
+        CHECK(HasEvent(warded, EventType::ShadowWarded) && !HasEvent(warded, EventType::ShadowTook) && !HasEvent(warded, EventType::ShadowIdled));
+        CHECK(!HasEvent(warded, EventType::ShadowWeathered));
+    }
+
+    // 配当は投資額の割合
+    {
+        MatchState state       = WithCard("dividend").State();
+        const u32  angkor      = *RealData().heritages.IndexOf("angkor");
+        state.owners[0][0]      = 0;
+        state.owners[angkor][0] = 0;
+        Match dividend(RealData(), state);
+        const i64 cash     = dividend.Current().cash;
+        const i64 invested = dividend.Invested(0);
+        CHECK(invested == RealData().heritages.Rows()[0].projects[0].cost + RealData().heritages.Rows()[angkor].projects[0].cost);
+        CHECK(dividend.Submit(UseCard{0}).accepted && dividend.Current().cash == cash + invested * 10 / 100);
+    }
+
+    // 手形は相手から受け取る。相手の所持金より多くは取らない
+    match           = WithCard("toll");
+    const i64 mine  = match.State().players[0].cash;
+    const i64 yours = match.State().players[1].cash;
+    CHECK(!match.Submit(UseCard{0, 0}).accepted);
+    CHECK(match.Submit(UseCard{0, 1}).accepted);
+    const i64 taken = match.State().players[0].cash - mine;
+    CHECK(taken > 0 && match.State().players[1].cash == yours - taken);
+    {
+        MatchState state      = WithCard("toll").State();
+        state.players[1].cash = 100;
+        Match poor(RealData(), state);
+        CHECK(poor.Submit(UseCard{0, 1}).accepted && poor.State().players[1].cash == 0);
+    }
 
     match = WithCard("fog");
     CHECK(match.Submit(UseCard{0, 1}).accepted && match.State().players[1].slowed);
@@ -817,6 +860,84 @@ TEST(DebtForcesSale) {
     state.owners[0][0] = -1;
     Match poor(RealData(), state);
     CHECK(poor.Submit(EndInvest{}).accepted && poor.State().currentPlayer == 1);
+}
+
+// 新しい世界の出来事が表どおりに効くこと。月が替わると、月の分は消える
+TEST(WorldEventEffects) {
+    // 毎月出来事が起きる盤で、その出来事が起きるまで CPU に進めさせる
+    static GameData data = [] {
+        GameData copy           = RealData();
+        copy.rules.eventPercent = 100;
+        return copy;
+    }();
+    const auto happen = [](const char* id, MatchState* start = nullptr) -> std::optional<std::pair<Match, CommandResult>> {
+        const u32 index = *data.events.IndexOf(id);
+        for(Tsukino::u64 seed = 1; seed <= 200; ++seed) {
+            MatchState state = start ? *start : Match(data, CpuPlayers(2), 3, seed).State();
+            state.random     = Tsukino::Core::Math::Random(seed);
+            Match    match(data, state);
+            CpuAgent cpu;
+            for(int i = 0; i < 400 && match.State().month < 4; ++i) {
+                const CommandResult result = match.Submit(cpu.Decide(match));
+                if(std::any_of(result.events.begin(), result.events.end(), [&](const GameEvent& e) { return e.type == EventType::WorldEvent && e.index == index; }))
+                    return std::make_pair(std::move(match), result);
+            }
+        }
+        return std::nullopt;
+    };
+
+    auto cheap = happen("lantern_festival");
+    CHECK(cheap.has_value());
+    if(cheap) {
+        CHECK(cheap->first.State().monthDiscount == 20 && cheap->first.Discount() == 20);
+        CHECK(cheap->first.Price(0, 0) == RealData().heritages.Rows()[0].projects[0].cost * 80 / 100);
+    }
+
+    auto quiet = happen("quiet_month");
+    CHECK(quiet.has_value());
+    if(quiet) {
+        CHECK(quiet->first.State().shadowResting);
+        // 影は休んでいる間、いたずらをしない
+        MatchState state   = quiet->first.State();
+        state.shadowPlayer = static_cast<i32>(state.currentPlayer);
+        state.players[1 - state.currentPlayer].node = 0;
+        const CommandResult result = LandOn(FindSpace(SpaceType::Income), state);
+        CHECK(!HasEvent(result, EventType::ShadowTook) && !HasEvent(result, EventType::ShadowIdled) && !HasEvent(result, EventType::ShadowWeathered));
+    }
+
+    auto windy = happen("monsoon_wind");
+    CHECK(windy.has_value());
+    if(windy) {
+        // 月の初めなので、まだ誰も振っていない
+        for(const PlayerState& player : windy->first.State().players) CHECK(player.boost >= 2);
+    }
+
+    MatchState owned   = Match(data, CpuPlayers(2), 3, 4).State();
+    owned.owners[0][0] = 0;
+    owned.owners[*RealData().heritages.IndexOf("angkor")][0] = 1;
+    auto grateful = happen("visitors_thanks", &owned);
+    CHECK(grateful.has_value());
+    if(grateful) {
+        for(u32 i = 0; i < 2; ++i) {
+            const i64 expected = grateful->first.Invested(i) * 4 / 100;
+            CHECK(std::any_of(grateful->second.events.begin(), grateful->second.events.end(), [&](const GameEvent& event) {
+                return event.type == EventType::CashGiven && event.player == i && event.amount == expected;
+            }));
+        }
+    }
+
+    // 月が替われば、月の割引と影の休みは消える
+    if(cheap) {
+        CpuAgent  cpu;
+        Match&    match = cheap->first;
+        const i32 month = match.State().month;
+        for(int i = 0; i < 400 && match.State().month == month; ++i) match.Submit(cpu.Decide(match));
+        const auto& rows = data.events.Rows();
+        CHECK(match.State().month != month);
+        // 新しい月にまた割引の出来事が起きたのでなければ、0 に戻っている
+        CHECK(match.State().monthDiscount == 0 || rows[*data.events.IndexOf("lantern_festival")].amount == match.State().monthDiscount
+              || rows[*data.events.IndexOf("craft_school")].amount == match.State().monthDiscount);
+    }
 }
 
 TEST(WorldEventsHappen) {
@@ -1062,7 +1183,7 @@ TEST(CpuMatchesAlwaysFinish) {
     for(const GameData* data : {&RealData(), &EastAsia()}) {
         for(const i32 years : {1, 3, 5, 10, 30, 100}) {
             const int matches = std::max(1, years > 10 ? kMatches / 20 : kMatches);
-            double winner = 0, loser = 0, restored = 0, commands = 0;
+            double winner = 0, loser = 0, restored = 0, commands = 0, sole = 0;
             int    wins[4] = {}, styles[4] = {}, debts = 0, counts[static_cast<int>(EventType::MatchEnded) + 1] = {};
             for(int seed = 0; seed < matches; ++seed) {
                 // 性格と席の有利不利が混ざらないように、試合ごとにずらす
@@ -1083,11 +1204,14 @@ TEST(CpuMatchesAlwaysFinish) {
                 winner += static_cast<double>(match.TotalAssets(best));
                 loser += static_cast<double>(match.TotalAssets(worst));
                 const u32 heritages = static_cast<u32>(data->heritages.Rows().size());
-                for(u32 h = 0; h < heritages; ++h) restored += match.RestorationPercent(h) / static_cast<double>(heritages);
+                for(u32 h = 0; h < heritages; ++h) {
+                    restored += match.RestorationPercent(h) / static_cast<double>(heritages);
+                    sole += match.SoleRestorer(h) >= 0 ? 1 : 0;
+                }
             }
             const auto each = [&](EventType type) { return static_cast<double>(counts[static_cast<int>(type)]) / matches; };
-            std::printf("  %s %3d years x %d: 1st %.0f, 4th %.0f, restored %.1f%%, commands %.0f, in debt %d, wins by seat %d/%d/%d/%d\n", data->map.id.c_str(), years, matches,
-                        winner / matches, loser / matches, restored / matches, commands / matches, debts, wins[0], wins[1], wins[2], wins[3]);
+            std::printf("  %s %3d years x %d: 1st %.0f, 4th %.0f, restored %.1f%% (sole %.1f), commands %.0f, in debt %d, wins by seat %d/%d/%d/%d\n", data->map.id.c_str(), years, matches,
+                        winner / matches, loser / matches, restored / matches, sole / matches, commands / matches, debts, wins[0], wins[1], wins[2], wins[3]);
             std::printf("     per match: torches %.1f, cards %.1f, sold %.1f, shadow moved %.1f took %.1f weathered %.1f, events %.1f, blessings %.1f, place events %.1f\n", each(EventType::TorchReached),
                         each(EventType::CardUsed), each(EventType::ProjectSold), each(EventType::ShadowMoved), each(EventType::ShadowTook),
                         each(EventType::ShadowWeathered), each(EventType::WorldEvent), each(EventType::Blessing), each(EventType::PlaceEvent));

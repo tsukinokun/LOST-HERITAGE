@@ -4,5 +4,16 @@
   { "id": "pilgrims", "text": "{region}を旅する人が増えている。", "effect": "region_bonus", "amount": 10, "weight": 20 },
   { "id": "long_rain", "text": "{region}に長い雨。手入れに費用がかかった。", "effect": "region_loss", "amount": 5, "weight": 12 },
   { "id": "wandering_light", "text": "灯が、ふと揺らいだ。", "effect": "torch_moves", "amount": 0, "weight": 8 },
-  { "id": "caravan", "text": "隊商が通り、みなに品を分けていった。", "effect": "card_all", "amount": 0, "weight": 14 }
+  { "id": "caravan", "text": "隊商が通り、みなに品を分けていった。", "effect": "card_all", "amount": 0, "weight": 14 },
+  { "id": "lantern_festival", "text": "どこの町でも灯籠の祭り。職人たちが手を貸してくれる。", "effect": "discount_all", "amount": 20, "weight": 12 },
+  { "id": "craft_school", "text": "修復の学校が開き、若い職人が各地へ旅立った。", "effect": "discount_all", "amount": 30, "weight": 6 },
+  { "id": "quiet_month", "text": "影の気配が薄い。静かなひと月になりそうだ。", "effect": "shadow_rest", "amount": 0, "weight": 10 },
+  { "id": "visitors_thanks", "text": "遺産を訪ねる人が増え、どの事業にも心付けが届いた。", "effect": "yield_all", "amount": 4, "weight": 12 },
+  { "id": "monsoon_wind", "text": "季節風が吹いて、旅がはかどる。", "effect": "dice_all", "amount": 2, "weight": 10 },
+  { "id": "old_storehouse", "text": "古い家の蔵から寄付が見つかり、どの財団にも分けられた。", "effect": "cash_all", "amount": 800, "weight": 12 },
+  { "id": "student_fund", "text": "遅れている財団に、学生たちの募金が届いた。", "effect": "cash_last", "amount": 3000, "weight": 12 },
+  { "id": "bird_season", "text": "渡り鳥の季節。{region}を訪ねる人が増えている。", "effect": "region_bonus", "amount": 8, "weight": 12 },
+  { "id": "storm", "text": "{region}を嵐が抜けた。屋根と足場を直すことになった。", "effect": "region_loss", "amount": 4, "weight": 10 },
+  { "id": "cartographers", "text": "地図描きの一行が、新しい道を教えてくれた。", "effect": "card_all", "amount": 0, "weight": 10 },
+  { "id": "gusty_night", "text": "風の強い夜。灯が揺れて、別の地へ移った。", "effect": "torch_moves", "amount": 0, "weight": 6 }
 ] }

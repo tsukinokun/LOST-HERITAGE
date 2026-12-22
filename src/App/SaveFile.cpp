@@ -182,4 +182,33 @@ namespace LostHeritage::SaveFile {
         return Read("auto_stop.txt").rfind("on", 0) == 0;
     }
 
+    //----------------------------------------------------------------------------
+    //! はじめての案内の設定を書きます（1行目が on / off、続く行が見た案内の id）。
+    //----------------------------------------------------------------------------
+    void WriteHints(const HintSettings& hints) {
+        std::string text = hints.on ? "on\n" : "off\n";
+        for(const std::string& id : hints.seen) text += id + "\n";
+        Write("hints.txt", text);
+    }
+
+    //----------------------------------------------------------------------------
+    //! はじめての案内の設定を読みます。
+    //----------------------------------------------------------------------------
+    HintSettings ReadHints() {
+        HintSettings       hints;
+        std::istringstream stream(Read("hints.txt"));
+        std::string        line;
+        bool               first = true;
+        while(std::getline(stream, line)) {
+            if(!line.empty() && line.back() == '\r')
+                line.pop_back();
+            if(first)
+                hints.on = line.rfind("off", 0) != 0;
+            else if(!line.empty())
+                hints.seen.push_back(line);
+            first = false;
+        }
+        return hints;
+    }
+
 }    // namespace LostHeritage::SaveFile

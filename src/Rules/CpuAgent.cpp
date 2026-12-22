@@ -116,6 +116,17 @@ namespace LostHeritage {
                         target = BestRival(match, [&](u32 i) { return -static_cast<i32>(ToTorch(match, i)); });
                         want   = taste.mean || ToTorch(match, target) <= sides;
                         break;
+                    // 影が憑いていて、まだ守りが無ければ
+                    case CardEffect::Shield: want = state.shadowPlayer == static_cast<i32>(self) && match.Current().shields == 0; break;
+                    // 配当は、投資が育ってから受け取る（手札がいっぱいなら今）
+                    case CardEffect::Yield:
+                        want = match.Invested(self) * card.amount / 100 >= match.QuizReward() * 2
+                               || match.Current().cards.size() >= static_cast<std::size_t>(match.Data().rules.handLimit);
+                        break;
+                    case CardEffect::Toll:
+                        target = BestRival(match, [&](u32 i) { return match.State().players[i].cash; });
+                        want   = match.State().players[target].cash > 0;
+                        break;
                 }
                 const UseCard command{slot, target};
                 if(want && match.WhyNotUse(command).empty())

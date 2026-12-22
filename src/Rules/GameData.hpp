@@ -70,6 +70,9 @@ namespace LostHeritage {
         Discount,    // この手番の修復を amount % 引きにする
         Banish,      // 自分に憑いた影を押し付ける（対象: 相手）
         Slow,        // 次のサイコロの目を半分までにする（対象: 相手）
+        Shield,      // 自分への影のいたずらを1回防ぐ
+        Yield,       // 自分の投資額の amount % を受け取る
+        Toll,        // 相手から amount を受け取る（対象: 相手）
     };
 
     //! カード1種類です。
@@ -83,7 +86,7 @@ namespace LostHeritage {
 
         //! 相手を選ぶカードかを返します。
         //! @return 相手を選ぶなら true。
-        [[nodiscard]] bool TargetsPlayer() const { return effect == CardEffect::Swap || effect == CardEffect::Banish || effect == CardEffect::Slow; }
+        [[nodiscard]] bool TargetsPlayer() const { return effect == CardEffect::Swap || effect == CardEffect::Banish || effect == CardEffect::Slow || effect == CardEffect::Toll; }
     };
 
     //! 世界の出来事の効果です。
@@ -94,6 +97,10 @@ namespace LostHeritage {
         RegionLoss,     // ある地域への投資額の amount % を失う
         TorchMoves,     // 灯が別の遺産へ移る
         CardAll,        // 全員がカードを1枚引く
+        DiscountAll,    // この月は、全員の修復が amount % 引き
+        ShadowRest,     // この月は、影がいたずらをしない
+        YieldAll,       // 全員が、自分の投資額の amount % を受け取る
+        DiceAll,        // 全員の次のサイコロの目に amount を足す
     };
 
     //! 世界の出来事1種類です。

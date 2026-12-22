@@ -8,6 +8,7 @@
 #include "App/CardView.hpp"
 #include "App/ChoicePanel.hpp"
 #include "App/DiceView.hpp"
+#include "App/Hints.hpp"
 #include "App/Hud.hpp"
 #include "App/JournalView.hpp"
 #include "App/LedgerView.hpp"
@@ -125,6 +126,10 @@ namespace LostHeritage {
         //! CPU の番の案内を返します。
         //! @return 文
         [[nodiscard]] std::string CpuGuide() const;
+
+        //! 今の場面に合う、はじめての案内の id を返します。
+        //! @return 先に出す物から順に（人の番でなければ空）
+        [[nodiscard]] std::vector<std::string> HintIds() const;
 
         //! 操作を試合に渡し、起きたことの演出を予約します。
         //! @param  [in] command 操作
@@ -365,6 +370,7 @@ namespace LostHeritage {
         LedgerView             m_ledger;              // 成績表
         PageTurn               m_turn;                // 場面の切り替え
         Notebook               m_help;                // 操作の一覧
+        Hints                  m_hints;               // はじめての人への案内
         bool                   m_closeHelp = false;   // 操作の一覧を閉じるか
         bool                   m_paused  = false;     // 一休みしているか
         bool                   m_toTitle = false;     // タイトルへ戻るか

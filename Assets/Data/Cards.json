@@ -7,5 +7,10 @@
   { "id": "donation", "name": "寄付の小箱", "text": "支援金を受け取る", "effect": "cash", "amount": 2500, "weight": 14 },
   { "id": "craftsman", "name": "職人の約束", "text": "この番の修復が3割引きになる", "effect": "discount", "amount": 30, "weight": 10 },
   { "id": "bell", "name": "目覚めの鈴", "text": "憑いた影を誰かに移す", "effect": "banish", "amount": 0, "weight": 10 },
-  { "id": "fog", "name": "朝霧の小瓶", "text": "誰かの次のサイコロを3までにする", "effect": "slow", "amount": 0, "weight": 8 }
+  { "id": "fog", "name": "朝霧の小瓶", "text": "誰かの次のサイコロを3までにする", "effect": "slow", "amount": 0, "weight": 8 },
+  { "id": "amulet", "name": "古いお守り", "text": "影のいたずらを1回防ぐ", "effect": "shield", "amount": 0, "weight": 10 },
+  { "id": "dividend", "name": "前払いの配当", "text": "自分の投資額の1割を受け取る", "effect": "yield", "amount": 10, "weight": 8 },
+  { "id": "toll", "name": "通行の手形", "text": "誰かから通行料を受け取る", "effect": "toll", "amount": 2000, "weight": 7 },
+  { "id": "coin_pouch", "name": "旅の小銭入れ", "text": "支援金を少し受け取る", "effect": "cash", "amount": 1500, "weight": 10 },
+  { "id": "master_hand", "name": "名工の手", "text": "この番の修復が5割引きになる", "effect": "discount", "amount": 50, "weight": 5 }
 ] }

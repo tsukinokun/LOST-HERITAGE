@@ -1,0 +1,342 @@
+//----------------------------------------------------------------------------
+//! @file   BoardPanels.cpp
+//! @brief  盤面のシーンの実装（選ぶ画面と一休み）
+//----------------------------------------------------------------------------
+#include "App/BoardSceneParts.hpp"
+
+// 名前空間 : LostHeritage
+namespace LostHeritage {
+    using namespace BoardSceneParts;
+
+    //----------------------------------------------------------------------------
+    //! 段階に合わせて、選ぶ画面を作り直します。
+    //----------------------------------------------------------------------------
+    void BoardScene::RebuildPanel() {
+        m_panel.Clear(m_scene);
+        if(m_rolling)
+            return;
+
+        const MatchState& state = m_match->State();
+        if(state.phase != Phase::AwaitAction)
+            m_pendingCard = -1;
+        if(state.phase != Phase::AwaitSell)
+            m_sellPage = 0;
+        if(!IsHumanDeciding())
+            return;
+        if(state.phase == Phase::AwaitFarewell)
+            ShowFarewellPanel();
+        else if(state.phase == Phase::AwaitQuiz)
+            ShowQuizPanel();
+        else if(state.phase == Phase::AwaitPlaceChoice)
+            ShowPlaceChoicePanel();
+        else if(state.phase == Phase::AwaitInvest)
+            ShowInvestPanel();
+        else if(state.phase == Phase::AwaitSell)
+            ShowSellPanel();
+        else if(state.phase == Phase::AwaitAction && m_pendingCard >= 0)
+            ShowTargetPanel();
+        else if(state.phase == Phase::AwaitAction && !state.cardUsed && !m_match->Current().cards.empty())
+            ShowCardPanel();
+    }
+
+    //----------------------------------------------------------------------------
+    //! クイズの画面を出します。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowQuizPanel() {
+        const Quiz&         quiz     = m_match->State().quiz;
+        const HeritageData& heritage = m_data.heritages.Rows()[quiz.heritage];
+        std::string         question;
+        switch(quiz.kind) {
+            case QuizKind::Place: question = "この遺産がある国は？"; break;
+            case QuizKind::Criterion: question = "この遺産の登録基準に含まれるのは？"; break;
+            case QuizKind::Category: question = "文化遺産・自然遺産・複合遺産のどれ？"; break;
+        }
+        std::vector<Choice> choices;
+        for(u32 i = 0; i < quiz.choices.size(); ++i) choices.push_back({quiz.choices[i], "", true, false, [this, i] { Submit(AnswerQuiz{i}); }});
+        m_panel.Show(m_scene, PanelLook::Tickets, heritage.name, "旅のクイズ　正解で +" + Money(m_match->QuizReward()), question, std::move(choices), {"", "", false, false, [] {}});
+    }
+
+    //----------------------------------------------------------------------------
+    //! 遺産の出来事で、どうするかを選ぶ画面を出します。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowPlaceChoicePanel() {
+        const u32             index = static_cast<u32>(m_match->State().placeEvent);
+        const PlaceEventData& event = m_data.placeEvents.Rows()[index];
+        const u32             node  = m_match->Current().node;
+        std::vector<Choice>   choices;
+        for(u32 i = 0; i < event.choices.size(); ++i) {
+            std::string detail;
+            for(const PlaceEffectData& effect : event.choices[i].effects) detail += (detail.empty() ? "" : "　") + PlaceEffectText(effect);
+            choices.push_back({event.choices[i].label, detail.empty() ? "何も起きない" : detail, true, false, [this, i] { Submit(ChoosePlace{i}); }});
+        }
+        m_panel.Show(m_scene, PanelLook::Tickets, NodeName(node), "この地の出来事　" + event.name, PlaceEventText(index, node), std::move(choices), {"", "", false, false, [] {}});
+    }
+
+    //----------------------------------------------------------------------------
+    //! 遺産の出来事の効果を、短い文にします。
+    //----------------------------------------------------------------------------
+    std::string BoardScene::PlaceEffectText(const PlaceEffectData& effect) const {
+        const std::string amount = std::to_string(std::abs(effect.amount));
+        switch(effect.kind) {
+            case PlaceEffect::Cash: {
+                const i64 cash = m_match->PlaceCash(effect.amount);
+                return (cash >= 0 ? "+" : "") + Money(cash);
+            }
+            case PlaceEffect::Card: return "カード " + amount + " 枚";
+            case PlaceEffect::Discount: return "修復 " + amount + "% 引き";
+            case PlaceEffect::Yield: return "持ち主に投資額の " + std::string(effect.amount < 0 ? "-" : "+") + amount + "%";
+            case PlaceEffect::Slow: return "次のサイコロは半分まで";
+            case PlaceEffect::Dice: return "次のサイコロ +" + amount;
+        }
+        return {};
+    }
+
+    //----------------------------------------------------------------------------
+    //! 遺産の出来事の文を、遺産の名前を入れて返します。
+    //----------------------------------------------------------------------------
+    std::string BoardScene::PlaceEventText(u32 event, u32 node) const {
+        std::string       text = m_data.placeEvents.Rows()[event].text;
+        const std::string mark = "{heritage}";
+        for(std::size_t at; (at = text.find(mark)) != std::string::npos;) text.replace(at, mark.size(), NodeName(node));
+        return text;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 投資の画面を出します。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowInvestPanel() {
+        const u32           index    = static_cast<u32>(m_match->CurrentHeritage());
+        const HeritageData& heritage = m_data.heritages.Rows()[index];
+        const i32           percent  = m_match->RestorationPercent(index);
+        std::vector<Choice> choices;
+        for(u32 i = 0; i < heritage.projects.size(); ++i) {
+            const ProjectData& project = heritage.projects[i];
+            const i32          owner   = m_match->State().owners[index][i];
+            const i64          price   = m_match->Price(index, i);
+            const i64          short_  = price - m_match->Current().cash;
+            std::string        detail  = owner >= 0 ? m_match->State().players[owner].name + " が修復済み" : "年 " + std::to_string(project.yieldPercent) + "% の収入";
+            if(owner < 0 && short_ > 0)
+                detail += "　あと " + Money(short_) + " 足りない";
+            choices.push_back({project.name, detail, m_match->CanBuy(index, i), owner >= 0, [this, i] { Submit(BuyProject{i}); }, Money(price)});
+        }
+        const std::string discount = (m_match->Discount() > 0 ? "　" + std::to_string(m_match->Discount()) + "% 引き" : "") + "　所持金 " + Money(m_match->Current().cash);
+        // 登録基準と評価、季節の恵み（何月に何%）
+        std::string footer;
+        if(!heritage.criteria.empty())
+            footer = "登録基準 " + GameData::CriteriaMarks(heritage) + "\n" + Paper::Wrap(m_data.Appraisal(heritage), 25);
+        std::string blessings;
+        for(const u32 b : m_data.blessingsOf[index]) {
+            std::string months;
+            for(i32 month = 1; month <= 12; ++month) {
+                if(m_data.BlessesIn(b, index, month))
+                    months += (months.empty() ? "" : "・") + std::to_string(month);
+            }
+            const BlessingData& blessing = m_data.blessings.Rows()[b];
+            blessings += (blessings.empty() ? "季節の恵み　" : "　") + months + "月 " + blessing.name + " " + std::to_string(blessing.percent) + "%";
+        }
+        if(!blessings.empty())
+            footer += (footer.empty() ? "" : "\n") + blessings;
+        // この遺産で起きることのある出来事（何月に何%）
+        std::string places;
+        for(const u32 e : m_data.placeEventsOf[index]) {
+            const PlaceEventData& event = m_data.placeEvents.Rows()[e];
+            std::string           months;
+            for(i32 month = 1; month <= 12 && !event.months.empty(); ++month) {
+                if(m_data.PlaceEventIn(e, index, month))
+                    months += (months.empty() ? "" : "・") + std::to_string(month);
+            }
+            places += (places.empty() ? "この地の出来事　" : "　") + (months.empty() ? "" : months + "月 ") + event.name + " " + std::to_string(event.percent) + "%";
+        }
+        if(!places.empty())
+            footer += (footer.empty() ? "" : "\n") + places;
+        m_panel.Show(m_scene, PanelLook::Tickets, heritage.name,
+                  "修復度 " + std::to_string(percent) + "%" + discount,
+                  percent == 100 ? heritage.restoredText : heritage.ruinText,
+                  std::move(choices),
+                  {"旅を続ける", "", true, false, [this] { Submit(EndInvest{}); }}, footer);
+    }
+
+    //----------------------------------------------------------------------------
+    //! 手札の画面を出します。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowCardPanel() {
+        std::vector<Choice> choices;
+        for(u32 i = 0; i < m_match->Current().cards.size(); ++i) {
+            const CardData& card = m_data.cards.Rows()[m_match->Current().cards[i]];
+            choices.push_back({card.name, card.text, m_match->CanUse(i), false, [this, i] {
+                                   const CardData& used = m_data.cards.Rows()[m_match->Current().cards[i]];
+                                   if(!used.TargetsPlayer() && used.effect != CardEffect::Choose) {
+                                       Submit(UseCard{i});
+                                       return;
+                                   }
+                                   m_pendingCard = static_cast<i32>(i);
+                                   m_viewDirty   = true;
+                               }});
+        }
+        m_panel.Show(m_scene, PanelLook::Postcards, "手札", "", "1つの番に1枚だけ使えます", std::move(choices), {"", "", true, false, [this] { StartDice(); }});
+    }
+
+    //----------------------------------------------------------------------------
+    //! カードの対象を選ぶ画面を出します。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowTargetPanel() {
+        const u32           slot   = static_cast<u32>(m_pendingCard);
+        const CardData&     card   = m_data.cards.Rows()[m_match->Current().cards[slot]];
+        const MatchState&   state  = m_match->State();
+        const auto          choose = [this, slot](u32 target) {
+            return [this, slot, target] {
+                m_pendingCard = -1;
+                Submit(UseCard{slot, target});
+            };
+        };
+        std::vector<Choice> choices;
+        if(card.TargetsPlayer()) {
+            for(u32 i = 0; i < state.players.size(); ++i) {
+                if(i != state.currentPlayer)
+                    choices.push_back({state.players[i].name,
+                                       card.effect == CardEffect::Toll
+                                           ? "所持金 " + Money(state.players[i].cash)
+                                           : "総資産 " + Money(m_match->TotalAssets(i)) + "　灯まで " + std::to_string(m_data.board.Distance(state.players[i].node, state.torchNode)) + " マス",
+                                       true,
+                                       false,
+                                       choose(i)});
+            }
+        } else {
+            for(u32 i = 1; i <= static_cast<u32>(m_data.rules.diceSides); ++i) choices.push_back({std::to_string(i) + " 歩進む", "", true, false, choose(i)});
+        }
+        m_panel.Show(m_scene, PanelLook::Postcards, card.name, "", card.text, std::move(choices), {"やめる", "", true, false, [this] {
+                                                                     m_pendingCard = -1;
+                                                                     m_viewDirty   = true;
+                                                                 }});
+    }
+
+    //----------------------------------------------------------------------------
+    //! 事業を手放す画面を出します。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowSellPanel() {
+        constexpr u32       kPerPage = 5;
+        const auto          owned    = m_match->OwnedProjects(m_match->State().currentPlayer);
+        const u32           pages    = (static_cast<u32>(owned.size()) + kPerPage - 1) / kPerPage;
+        const u32           page     = m_sellPage % pages;
+        std::vector<Choice> choices;
+        for(u32 i = page * kPerPage; i < owned.size() && i < (page + 1) * kPerPage; ++i) {
+            const SellProject   sell     = owned[i];
+            const HeritageData& heritage = m_data.heritages.Rows()[sell.heritage];
+            const ProjectData&  project  = heritage.projects[sell.project];
+            choices.push_back({project.name,
+                               heritage.name + "　+" + Money(m_match->Refund(sell.heritage, sell.project)) + "　年 " + std::to_string(project.yieldPercent) + "%",
+                               true,
+                               false,
+                               [this, sell] { Submit(sell); }});
+        }
+        m_panel.Show(m_scene, PanelLook::Tickets, "資金が尽きた",
+                  "所持金 " + Money(m_match->Current().cash),
+                  "負債が無くなるまで、事業を手放してください",
+                  std::move(choices),
+                  {"ほかの事業を見る（" + std::to_string(page + 1) + "/" + std::to_string(pages) + "）", "", pages > 1, false, [this] {
+                       ++m_sellPage;
+                       m_viewDirty = true;
+                   }});
+    }
+
+    //----------------------------------------------------------------------------
+    //! すべて修復し終えて、旅を終えるかを選ぶ画面を出します。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowFarewellPanel() {
+        std::vector<Choice> choices;
+        choices.push_back({"ここで旅を終える", "結果を発表します", true, false, [this] { Submit(Farewell{true}); }});
+        m_panel.Show(m_scene, PanelLook::Tags, "すべての遺産が甦った", "旅はあと " + std::to_string(m_match->State().totalYears - m_match->State().year) + " 年残っています", "", std::move(choices),
+                     {"旅を続ける", "", true, false, [this] { Submit(Farewell{false}); }});
+    }
+
+    //----------------------------------------------------------------------------
+    //! 一休みの画面を出します。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowPausePanel() {
+        std::vector<Choice> choices;
+        choices.push_back({"タイトルへ戻る", m_options.autosave ? "次は、最後の手番の初めから続けられます" : "この旅は記録されません", true, false, [this] { m_toTitle = true; }});
+        choices.push_back({"記録帳を読む", "訪れた遺産を読み返す", true, false, [this] {
+                               m_panel.Clear(m_scene);
+                               m_journalView.Open(m_scene, m_sound, m_journal);
+                           }});
+        choices.push_back({"操作を見る", "", true, false, [this] {
+                               m_panel.Clear(m_scene);
+                               OpenHelp();
+                           }});
+        const bool quizzes = SaveFile::ReadQuizzes();
+        choices.push_back({std::string("旅のクイズ　") + (quizzes ? "あり" : "なし"), "初めての遺産で1問、正解すると賞金", true, false, [this, quizzes] {
+                               SaveFile::WriteQuizzes(!quizzes);
+                               m_match->EnableQuizzes(!quizzes);
+                               m_sound.Play(m_scene, Se::Select);
+                               ShowPausePanel();
+                           }});
+        choices.push_back({std::string("CPU の速さ　") + kCpuSpeedNames[m_cpuSpeed], "CPU の番の動きを見せる速さ（F でも変わる）", true, false, [this] {
+                               ChangeCpuSpeed();
+                               m_sound.Play(m_scene, Se::Select);
+                               ShowPausePanel();
+                           }});
+        choices.push_back({std::string("止まるマス　") + (m_autoStop ? "自動で止まる" : "Enter で決める"), "歩き終えたら、そのマスに止まる", true, false, [this] {
+                               m_autoStop = !m_autoStop;
+                               SaveFile::WriteAutoStop(m_autoStop);
+                               m_sound.Play(m_scene, Se::Select);
+                               ShowPausePanel();
+                           }});
+        choices.push_back({std::string("はじめての案内　") + (m_hints.IsOn() ? "あり" : "なし"), "初めての場面で、遊び方の付箋を出す（ありにすると最初から）", true, false, [this] {
+                               m_hints.Toggle(m_scene);
+                               m_sound.Play(m_scene, Se::Select);
+                               ShowPausePanel();
+                           }});
+        const int volume = SaveFile::ReadVolume();
+        choices.push_back({"音量　" + std::to_string(volume) + "%", "", true, false, [this, volume] {
+                               const int next = volume >= 100 ? 0 : std::min(100, volume + 10);
+                               GetEngineContext(m_scene).audioManager->SetMasterVolume(static_cast<float>(next) / 100.0f);
+                               SaveFile::WriteVolume(next);
+                               m_sound.Play(m_scene, Se::Select);
+                               ShowPausePanel();
+                           }});
+        m_panel.Show(m_scene, PanelLook::Tags, "一休み", "", "", std::move(choices), {"旅に戻る", "", true, false, [this] {
+                         m_paused    = false;
+                         m_viewDirty = true;
+                         m_panel.Clear(m_scene);
+                     }});
+    }
+
+    //----------------------------------------------------------------------------
+    //! 操作の一覧を開きます。
+    //----------------------------------------------------------------------------
+    void BoardScene::OpenHelp() {
+        //! 操作の1行です。
+        struct Line {
+            const char* key;
+            const char* text;
+        };
+        constexpr Line kMove[]  = {{"Space", "押している間振り、離すと放る。もう一度で止める"},
+                                   {"旗をクリック", "ちょうど止まれる所まで、一気に進む"},
+                                   {"明るいマスをクリック", "1歩進む"},
+                                   {"WASD・矢印", "その向きへ1歩進む"},
+                                   {"右クリック・Backspace", "戻る（一気に進んだ分はまとめて）"},
+                                   {"Enter", "ここに止まる（自動で止まる設定では要らない）"}};
+        constexpr Line kOther[] = {{"ホイール", "進む先を選ぶ間、引いたり寄ったりする"},
+                                   {"Tab", "押している間、地図を見渡す"},
+                                   {"F", "CPU の番の速さを変える（ふつう・速い・とても速い）"},
+                                   {"数字キー", "手札や事業を選ぶ"},
+                                   {"F11", "全画面にする"},
+                                   {"Esc", "一休みする"}};
+        m_closeHelp = false;
+        m_sound.Play(m_scene, Se::Card);
+        m_help.Turn(m_scene);
+        const auto page = [this](const char* title, const auto& lines, float x) {
+            m_help.Write(m_scene, title, hlslpp::float2(x, -240), kPen, 1.0f, Paper::Align::Left, 0, true);
+            float y = -170.0f;
+            for(const Line& line : lines) {
+                m_help.Write(m_scene, line.key, hlslpp::float2(x, y), kRed, 0.6f);
+                m_help.Write(m_scene, line.text, hlslpp::float2(x + 14.0f, y + 30.0f), kPen, 0.54f, Paper::Align::Left, 460);
+                y += 72.0f;
+            }
+        };
+        page("進む", kMove, -520.0f);
+        page("見る・選ぶ", kOther, 60.0f);
+        m_help.Tape(m_scene, "閉じる（Esc）", hlslpp::float2(470, 284), 170, [this] { m_closeHelp = true; });
+    }
+
+}    // namespace LostHeritage

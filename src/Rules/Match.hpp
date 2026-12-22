@@ -12,6 +12,7 @@
 #include <Tsukino/Core/Math/Random.hpp>
 #include <Tsukino/Core/State/StateMachine.hpp>
 
+#include <algorithm>
 #include <string>
 #include <variant>
 #include <vector>
@@ -119,6 +120,7 @@ namespace LostHeritage {
         ShadowWeathered,   // 影が事業を風化させた（node: 遺産のマス、index: 事業の番号）
         ShadowIdled,       // 影は何もしなかった
         ShadowLeft,        // 影が離れた
+        ShadowWarded,      // お守りが影のいたずらを防いだ（player: 守られた人）
         MemoryHeard,       // 記憶の地で聴いた（node: 遺産のマス）
         ProjectSold,       // 事業を手放した（node: 遺産のマス、index: 事業の番号、amount: 戻った金額）
         QuizAnswered,      // クイズに答えた（node: 遺産のマス、index: 選んだ番号、amount: 正解なら 1。正解なら続く CashGiven が賞金）
@@ -167,6 +169,7 @@ namespace LostHeritage {
         std::vector<u32> cards;             // 手札（カードの番号）
         bool             slowed = false;    // 次のサイコロの目が半分までになるか
         i32              boost  = 0;        // 次のサイコロの目に足す数
+        i32              shields = 0;       // 影のいたずらを防ぐお守りの数
     };
 
     //! クイズの問いの種類です。
@@ -202,6 +205,8 @@ namespace LostHeritage {
         i32                           diceCount     = 1;           // この手番で振るサイコロの数
         i32                           fixedDice     = 0;           // カードで選んだ出目（0 なら選んでいない）
         i32                           discount      = 0;           // この手番の修復の割引（百分率）
+        i32                           monthDiscount = 0;           // この月の、全員の修復の割引（百分率。世界の出来事）
+        bool                          shadowResting = false;       // この月は影がいたずらをしないか（世界の出来事）
         std::vector<i32>              diceFaces;                   // サイコロごとの出目（見せるためだけに使う）
         RouletteKind                  roulette      = RouletteKind::Income;    // 回しているルーレット
         std::vector<u32>              path;                        // この手番で通ったマス（先頭は出発したマス）
@@ -285,6 +290,15 @@ namespace LostHeritage {
         //! @param  [in] player プレイヤーの番号
         //! @return 総資産（万）
         [[nodiscard]] i64 TotalAssets(u32 player) const;
+
+        //! 投資額（持っている事業の費用の合計）を返します。
+        //! @param  [in] player プレイヤーの番号
+        //! @return 投資額（万）
+        [[nodiscard]] i64 Invested(u32 player) const { return TotalAssets(player) - m_state.players[player].cash; }
+
+        //! 今の修復の割引を返します（この手番の分と、この月の全員の分を足し、90 まで）。
+        //! @return 割引（百分率）
+        [[nodiscard]] i32 Discount() const { return std::min(m_state.discount + m_state.monthDiscount, 90); }
 
         //! 遺産の修復度を返します。
         //! @param  [in] heritage 遺産の番号

@@ -119,7 +119,7 @@ namespace LostHeritage {
         });
 
         onEnter(Phase::ShadowTurn, [](Match& m) {
-            if(m.m_state.shadowPlayer == static_cast<i32>(m.m_state.currentPlayer))
+            if(m.m_state.shadowPlayer == static_cast<i32>(m.m_state.currentPlayer) && !m.m_state.shadowResting)
                 m.ShadowMischief();
             m.Go(Phase::AwaitSell);
         });
@@ -147,6 +147,8 @@ namespace LostHeritage {
             }
             ++m.m_state.month;
             m.m_state.currentPlayer = 0;
+            m.m_state.monthDiscount = 0;
+            m.m_state.shadowResting = false;
             m.Emit({EventType::MonthStarted});
             m.Bless();
             if(m.m_state.random.NextInt(1, 100) <= m.m_data->rules.eventPercent)
@@ -208,6 +210,8 @@ namespace LostHeritage {
         ++m_state.year;
         m_state.month         = 1;
         m_state.currentPlayer = 0;
+        m_state.monthDiscount = 0;
+        m_state.shadowResting = false;
         Emit({EventType::MonthStarted});
         Bless();
         Go(Phase::TurnStart);
@@ -719,7 +723,7 @@ namespace LostHeritage {
     //! 手番のプレイヤーがその事業を買うときの値段を返します。
     //----------------------------------------------------------------------------
     i64 Match::Price(u32 heritage, u32 project) const {
-        return m_data->heritages.Rows()[heritage].projects[project].cost * (100 - m_state.discount) / 100;
+        return m_data->heritages.Rows()[heritage].projects[project].cost * (100 - Discount()) / 100;
     }
 
     //----------------------------------------------------------------------------
@@ -817,6 +821,20 @@ namespace LostHeritage {
                 Emit({EventType::ShadowMoved, command.target});
                 break;
             case CardEffect::Slow: m_state.players[command.target].slowed = true; break;
+            case CardEffect::Shield: ++Player().shields; break;
+            case CardEffect::Yield:
+                if(const i64 amount = Invested(m_state.currentPlayer) * card.amount / 100; amount > 0)
+                    ChangeCash(EventType::CashGiven, m_state.currentPlayer, amount);
+                break;
+            case CardEffect::Toll: {
+                // 相手の所持金より多くは取らない
+                const i64 amount = std::min(Scale(card.amount * Growth()), std::max<i64>(m_state.players[command.target].cash, 0));
+                if(amount > 0) {
+                    ChangeCash(EventType::CashGiven, command.target, -amount);
+                    ChangeCash(EventType::CashGiven, m_state.currentPlayer, amount);
+                }
+                break;
+            }
         }
         return {};
     }
@@ -905,6 +923,11 @@ namespace LostHeritage {
     void Match::ShadowMischief() {
         const RuleSettings& rules = m_data->rules;
         const u32           player = m_state.currentPlayer;
+        if(m_state.players[player].shields > 0) {
+            --m_state.players[player].shields;
+            Emit({EventType::ShadowWarded, player});
+            return;
+        }
         const auto          owned = OwnedProjects(player);
         const u32           kind  = m_state.random.NextWeighted(
             std::vector<i32>{rules.shadowTaxWeight, owned.empty() ? 0 : rules.shadowWeatherWeight, rules.shadowIdleWeight});
@@ -1013,6 +1036,17 @@ namespace LostHeritage {
             case WorldEffect::TorchMoves: MoveTorch(); break;
             case WorldEffect::CardAll:
                 for(u32 i = 0; i < count; ++i) DrawCard(i);
+                break;
+            case WorldEffect::DiscountAll: m_state.monthDiscount = static_cast<i32>(event.amount); break;
+            case WorldEffect::ShadowRest: m_state.shadowResting = true; break;
+            case WorldEffect::YieldAll:
+                for(u32 i = 0; i < count; ++i) {
+                    if(const i64 amount = Invested(i) * event.amount / 100; amount > 0)
+                        ChangeCash(EventType::CashGiven, i, amount);
+                }
+                break;
+            case WorldEffect::DiceAll:
+                for(PlayerState& player : m_state.players) player.boost += static_cast<i32>(event.amount);
                 break;
         }
         return true;

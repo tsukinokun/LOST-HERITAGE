@@ -7,6 +7,7 @@
 #include "Rules/Journal.hpp"
 
 #include <string>
+#include <vector>
 
 // 名前空間 : LostHeritage::SaveFile
 namespace LostHeritage::SaveFile {
@@ -80,5 +81,19 @@ namespace LostHeritage::SaveFile {
     //! 歩き終えたら自動で止まるかを読みます。
     //! @return 自動で止まるなら true（書いていなければ false。Enter で決める）
     [[nodiscard]] bool ReadAutoStop();
+
+    //! はじめての案内の設定と、もう見た案内です。
+    struct HintSettings {
+        bool                     on = true;    // 案内を出すか
+        std::vector<std::string> seen;         // もう見た案内の id
+    };
+
+    //! はじめての案内の設定を書きます。
+    //! @param  [in] hints 設定
+    void WriteHints(const HintSettings& hints);
+
+    //! はじめての案内の設定を読みます。
+    //! @return 設定（書いていなければ、出す・何も見ていない）
+    [[nodiscard]] HintSettings ReadHints();
 
 }    // namespace LostHeritage::SaveFile

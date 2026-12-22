@@ -81,7 +81,10 @@ namespace LostHeritage {
                                             {"cash", CardEffect::Cash},
                                             {"discount", CardEffect::Discount},
                                             {"banish", CardEffect::Banish},
-                                            {"slow", CardEffect::Slow}});
+                                            {"slow", CardEffect::Slow},
+                                            {"shield", CardEffect::Shield},
+                                            {"yield", CardEffect::Yield},
+                                            {"toll", CardEffect::Toll}});
     }
 
     template <class Archive>
@@ -94,7 +97,11 @@ namespace LostHeritage {
                                              {"region_bonus", WorldEffect::RegionBonus},
                                              {"region_loss", WorldEffect::RegionLoss},
                                              {"torch_moves", WorldEffect::TorchMoves},
-                                             {"card_all", WorldEffect::CardAll}});
+                                             {"card_all", WorldEffect::CardAll},
+                                             {"discount_all", WorldEffect::DiscountAll},
+                                             {"shadow_rest", WorldEffect::ShadowRest},
+                                             {"yield_all", WorldEffect::YieldAll},
+                                             {"dice_all", WorldEffect::DiceAll}});
     }
 
     template <class Archive>
@@ -438,8 +445,15 @@ namespace LostHeritage {
             return fail("Cards.json and Events.json need at least one row");
         for(const CardData& card : cards.Rows()) {
             if(card.weight < 0 || (card.effect == CardEffect::Dice && card.amount < 1)
-               || (card.effect == CardEffect::Discount && (card.amount < 1 || card.amount > 99)))
+               || (card.effect == CardEffect::Discount && (card.amount < 1 || card.amount > 99))
+               || (card.effect == CardEffect::Yield && (card.amount < 1 || card.amount > 100)) || (card.effect == CardEffect::Toll && card.amount < 1))
                 return fail("card '" + card.id + "': the amount or weight is out of range");
+        }
+        for(const WorldEventData& event : events.Rows()) {
+            if(event.weight < 0 || (event.effect == WorldEffect::DiscountAll && (event.amount < 1 || event.amount > 90))
+               || (event.effect == WorldEffect::YieldAll && (event.amount < 1 || event.amount > 100))
+               || (event.effect == WorldEffect::DiceAll && (event.amount < 1 || event.amount > 6)))
+                return fail("event '" + event.id + "': the amount or weight is out of range");
         }
 
         if(!criteria.Load(folder + "/Criteria.json", "criteria"))
