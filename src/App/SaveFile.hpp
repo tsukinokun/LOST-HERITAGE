@@ -6,25 +6,37 @@
 #pragma once
 #include "Rules/Journal.hpp"
 
+#include <chrono>
 #include <string>
 #include <vector>
 
 // 名前空間 : LostHeritage::SaveFile
 namespace LostHeritage::SaveFile {
 
+    inline constexpr int kMatchSlots = 10;    // 旅の記録を残せる数
+
     //! 旅の記録を書きます。
+    //! @param  [in] slot 枠（0〜kMatchSlots-1）
     //! @param  [in] text 記録（WriteSave の結果）
-    void WriteMatch(const std::string& text);
+    void WriteMatch(int slot, const std::string& text);
 
     //! 旅の記録を読みます。
+    //! @param  [in] slot 枠
     //! @return 記録（無ければ空）
-    [[nodiscard]] std::string ReadMatch();
+    [[nodiscard]] std::string ReadMatch(int slot);
+
+    //! 旅の記録を最後に書いた時刻を返します。
+    //! @param  [in] slot 枠
+    //! @return 時刻（分からなければ、時計の始まり）
+    [[nodiscard]] std::chrono::system_clock::time_point MatchTime(int slot);
 
     //! 読めない旅の記録の写しを、match_broken.json に残します。
-    void KeepBrokenMatch();
+    //! @param  [in] slot 枠
+    void KeepBrokenMatch(int slot);
 
     //! 旅の記録を消します。
-    void DeleteMatch();
+    //! @param  [in] slot 枠
+    void DeleteMatch(int slot);
 
     //! 旅の記録帳を書きます。
     //! @param  [in] journal 記録帳

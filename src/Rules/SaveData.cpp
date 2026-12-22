@@ -213,17 +213,18 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
-    //! 記録した試合の、地図の id を返します。
+    //! 記録した試合の見出しだけを読みます。
     //----------------------------------------------------------------------------
-    std::string ReadSaveMap(const std::string& text) {
+    std::optional<SaveSummary> ReadSaveSummary(const std::string& text) {
         try {
             SavedMatch               saved;
             std::istringstream       stream(text);
             cereal::JSONInputArchive archive(stream);
             archive(make_nvp("match", saved));
-            return saved.map;
+            const auto humans = std::count_if(saved.players.begin(), saved.players.end(), [](const SavedPlayer& player) { return !player.isCpu; });
+            return SaveSummary{saved.map, saved.year, saved.month, saved.totalYears, static_cast<i32>(humans)};
         } catch(const std::exception&) {
-            return {};
+            return std::nullopt;
         }
     }
 

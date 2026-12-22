@@ -40,8 +40,8 @@ namespace LostHeritage {
         bloom.intensity = 0.35f;
 
         if(m_options.resume) {
-            if(const std::string map = ReadSaveMap(SaveFile::ReadMatch()); !map.empty())
-                m_options.map = map;
+            if(const auto summary = ReadSaveSummary(SaveFile::ReadMatch(m_options.slot)))
+                m_options.map = summary->map;
         }
         if(!m_data.Load("Assets", m_options.map)) {
             CreateUIText(m_scene, "データを読み込めませんでした（Esc：タイトルへ）\n" + m_data.error, hlslpp::float2(40, 40), kPaper);
@@ -56,11 +56,11 @@ namespace LostHeritage {
         }
         if(m_options.resume) {
             std::string error;
-            if(auto state = ReadSave(m_data, SaveFile::ReadMatch(), error))
+            if(auto state = ReadSave(m_data, SaveFile::ReadMatch(m_options.slot), error))
                 m_match = std::make_unique<Match>(m_data, std::move(*state));
             else {
                 Tsukino::Core::Log::Warn("The saved match cannot be loaded: " + error + " (starting a new match)");
-                SaveFile::KeepBrokenMatch();
+                SaveFile::KeepBrokenMatch(m_options.slot);
             }
         }
         if(!m_match) {
@@ -271,9 +271,9 @@ namespace LostHeritage {
             return;
         const MatchState& state = m_match->State();
         if(state.phase == Phase::MatchEnd)
-            SaveFile::DeleteMatch();
+            SaveFile::DeleteMatch(m_options.slot);
         else if(state.phase == Phase::AwaitAction && !state.cardUsed)
-            SaveFile::WriteMatch(WriteSave(m_data, state));
+            SaveFile::WriteMatch(m_options.slot, WriteSave(m_data, state));
     }
 
     //----------------------------------------------------------------------------

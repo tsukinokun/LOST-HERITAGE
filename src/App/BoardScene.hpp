@@ -43,7 +43,8 @@ namespace LostHeritage {
         std::string  map    = "east_asia";    // 地図の id
 
         bool autosave = false;    // 手番のたびに記録するか
-        bool resume   = false;    // 記録の続きから始めるか（ほかの項目は使わない）
+        bool resume   = false;    // 記録の続きから始めるか（枠のほかの項目は使わない）
+        int  slot     = 0;        // 記録する枠
     };
 
     //! 盤面のシーンです。

@@ -52,36 +52,56 @@ namespace LostHeritage::SaveFile {
         std::string Read(const char* name) {
             return FileSystem::Exists(PathOf(name)) ? FileSystem::ReadText(PathOf(name)) : std::string();
         }
+
+        //----------------------------------------------------------------------------
+        //! 旅の記録のファイル名を返します。最初の枠は、記録が1つだけだった頃の名前のままにします。
+        //! @param  [in] slot 枠
+        //! @return ファイル名
+        //----------------------------------------------------------------------------
+        std::string MatchName(int slot) {
+            return slot == 0 ? "match.json" : "match_" + std::to_string(slot + 1) + ".json";
+        }
     }    // namespace
 
     //----------------------------------------------------------------------------
     //! 旅の記録を書きます。
     //----------------------------------------------------------------------------
-    void WriteMatch(const std::string& text) {
-        Write("match.json", text);
+    void WriteMatch(int slot, const std::string& text) {
+        Write(MatchName(slot).c_str(), text);
     }
 
     //----------------------------------------------------------------------------
     //! 旅の記録を読みます。
     //----------------------------------------------------------------------------
-    std::string ReadMatch() {
-        return Read("match.json");
+    std::string ReadMatch(int slot) {
+        return Read(MatchName(slot).c_str());
+    }
+
+    //----------------------------------------------------------------------------
+    //! 旅の記録を最後に書いた時刻を返します。
+    //----------------------------------------------------------------------------
+    std::chrono::system_clock::time_point MatchTime(int slot) {
+        std::error_code error;
+        const auto      time = std::filesystem::last_write_time(PathOf(MatchName(slot).c_str()).ToStdPath(), error);
+        if(error)
+            return {};
+        return std::chrono::time_point_cast<std::chrono::system_clock::duration>(std::chrono::clock_cast<std::chrono::system_clock>(time));
     }
 
     //----------------------------------------------------------------------------
     //! 読めない旅の記録の写しを残します。
     //----------------------------------------------------------------------------
-    void KeepBrokenMatch() {
-        Write("match_broken.json", ReadMatch());
+    void KeepBrokenMatch(int slot) {
+        Write("match_broken.json", ReadMatch(slot));
     }
 
     //----------------------------------------------------------------------------
     //! 旅の記録を消します。
     //----------------------------------------------------------------------------
-    void DeleteMatch() {
+    void DeleteMatch(int slot) {
         // 空のファイルは「記録なし」と同じ扱いになる
-        if(!ReadMatch().empty())
-            WriteMatch("");
+        if(!ReadMatch(slot).empty())
+            WriteMatch(slot, "");
     }
 
     //----------------------------------------------------------------------------

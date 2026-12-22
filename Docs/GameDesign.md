@@ -94,7 +94,7 @@ TurnStart → [AwaitAction] → [AwaitMove] → Landing ┬→ Arrival → [Awai
 
 ### セーブ
 
-- `%APPDATA%\LostHeritage\LostHeritage` に、試合の `match.json`、記録帳の `journal.json`、音量の `volume.txt`、クイズを出すかの `quiz.txt`、はじめての案内の設定と見た物の `hints.txt` を書く。試合の記録は1つだけ
+- `%APPDATA%\LostHeritage\LostHeritage` に、試合の `match.json`・`match_2.json`〜`match_10.json`、記録帳の `journal.json`、音量の `volume.txt`、クイズを出すかの `quiz.txt`、はじめての案内の設定と見た物の `hints.txt` を書く。試合の記録は10こまで（`SaveFile::kMatchSlots`）で、旅ごとに別の枠へ手番のたびに自動で書く。新しい旅は空いている枠を使い、空きが無ければタイトルで入れ替える記録を選ぶ。終わった旅と消した記録は、空のファイルになる
 - 遺産やマスは id で書く（`src/Rules/SaveData`）。形式を変えたら version を上げる（5番で、この地の出来事で足した次のサイコロの目 `boosts` を、6番でお守りの数 `shields`・この月の割引 `monthDiscount`・影の休み `shadowResting` を足した）
 - 起動の引数で人数・年数・種を指定した試合は、記録帳にも残さない
 - `journal.json` が壊れていたら、`journal_broken.json` に写して空から始める

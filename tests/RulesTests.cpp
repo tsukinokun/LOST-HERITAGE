@@ -659,6 +659,25 @@ TEST(SaveKeepsTheChoiceToLinger) {
     CHECK(old && !old->lingering && old->players[1].boost == 0 && old->players[0].shields == 0 && old->monthDiscount == 0 && !old->shadowResting);
 }
 
+TEST(SaveSummaryIsReadWithoutTheBoard) {
+    MatchState state   = Match(RealData(), kTwoPlayers, 3, 1).State();
+    state.year         = 2;
+    state.month        = 5;
+    std::string text   = WriteSave(RealData(), state);
+    const auto  humans = std::count_if(state.players.begin(), state.players.end(), [](const PlayerState& player) { return !player.isCpu; });
+    const auto  now    = ReadSaveSummary(text);
+    CHECK(now && now->map == "world" && now->year == 2 && now->month == 5 && now->totalYears == 3 && now->humans == humans);
+
+    // 前の形式の記録も読める
+    const auto version = text.find("\"version\": 6");
+    CHECK(version != std::string::npos);
+    text.replace(version, std::string("\"version\": 6").size(), "\"version\": 1");
+    const auto old = ReadSaveSummary(text);
+    CHECK(old && old->map == "world" && old->year == 2);
+
+    CHECK(!ReadSaveSummary("") && !ReadSaveSummary("broken") && !ReadSaveSummary(text.substr(0, text.size() / 2)));
+}
+
 TEST(BrokenSaveIsRejected) {
     const std::string text   = WriteSave(RealData(), Match(RealData(), kTwoPlayers, 3, 1).State());
     const auto        broken = [&](const std::string& from, const std::string& to) {
