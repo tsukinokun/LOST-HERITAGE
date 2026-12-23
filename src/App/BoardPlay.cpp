@@ -273,7 +273,9 @@ namespace LostHeritage {
                         se(Se::Select);
                         say("答えは「" + quiz.choices[quiz.answer] + "」", 1.8f);
                     }
-                    // 何が評価されたかは、続く投資の画面の下に出る
+                    // 登録基準は、短い名前だけでは分からないので意味を添える（何が評価されたかは、続くメニューに出る）
+                    if(!quiz.criterion.empty())
+                        say(m_data.criteria.Find(quiz.criterion)->text, 2.6f);
                     break;
                 }
                 case EventType::HeritageVisited: {

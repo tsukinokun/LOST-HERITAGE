@@ -834,8 +834,11 @@ namespace LostHeritage::Landmarks {
     //----------------------------------------------------------------------------
     //! 遺産の見た目を作ります。
     //----------------------------------------------------------------------------
-    Landmark Build(const std::string& shape) {
+    Landmark Build(const std::string& shape, bool footing) {
         MeshBuilder builder;
+        // 崩れた建物は高さを 0.4 倍に潰すので、その分も深く伸ばす。丸いマスと見間違えないように、角のある岩にする
+        if(footing)
+            builder.AddLathe(float3(0, 0, 0), {float2(1.4f, -1.1f), float2(1.1f, 0.0f), float2(0.0f, 0.0f)}, 7);
         const auto  it = Recipes().find(ShapeOf(shape));
         if(it == Recipes().end()) {
             Cone(builder, 0, 0, 0, 0.3f, 0.2f, 1.5f, 4);

@@ -90,13 +90,33 @@ namespace LostHeritage {
         }
 
         inline constexpr float kTileHeight    = 0.14f;     // マスの上面の高さ
+        inline constexpr float kBuildingFoot  = 1.15f;     // 建物の足元の半径
         inline constexpr float kPickRadius    = 64.0f;     // クリックを受け取る、マスからの距離（高さ720の画面での画素）
         inline constexpr float kPullStep      = 0.14f;     // ホイール1目盛りで引く量
         inline constexpr float kAutoPull      = 0.30f;     // 進む先を見せるために、ひとりでに引く量の上限
+        // 紙に隠れずに見える範囲（画面の端からの距離。UI の座標）
+        inline constexpr float kViewSide      = 40.0f;     // 左右
+        inline constexpr float kViewTop       = 50.0f;     // 上
+        inline constexpr float kViewStamp     = 160.0f;    // 上の真ん中の、残りの歩数の紙の下
+        inline constexpr float kViewBottom    = 135.0f;    // 下の案内
+        inline constexpr float kViewBook      = 330.0f;    // 左上の手帳の右端
         inline constexpr float kFastForward   = 3.0f;      // 人の番に F を押している間の速さ
 
         inline constexpr float       kCpuSpeeds[]     = {1.0f, 3.0f, 8.0f};                  // CPU の番の速さの段
         inline constexpr const char* kCpuSpeedNames[] = {"ふつう", "速い", "とても速い"};    // 速さの段の名前
+
+        inline constexpr float kFrameNear     = 22.7f;     // 旗とコマを映すときの、いちばん近い距離（ふだんの近さ）
+        inline constexpr float kFrameFar      = 820.0f;    // 同じく、いちばん遠い距離（これより遠いと、奥が描かれなくなる）
+
+        //----------------------------------------------------------------------------
+        //! 旗とコマを映すときの、見る位置からカメラへの向きと距離を返します。遠いほど真上に近づけます。
+        //! @param  [in] distance 距離
+        //! @return 見る位置からカメラまで
+        //----------------------------------------------------------------------------
+        inline hlslpp::float3 FrameBack(float distance) {
+            const float t = std::clamp((distance - kFrameNear) / 170.0f, 0.0f, 1.0f);
+            return hlslpp::normalize(hlslpp::lerp(hlslpp::float3(0.0f, 0.75f, -0.66f), hlslpp::float3(0.0f, 0.95f, -0.316f), hlslpp::float1(t))) * hlslpp::float1(distance);
+        }
 
         // 建物はマスの奥に立てる（手前のコマと重ならない）
         inline const hlslpp::float3 kBuildingOffset(0.0f, 0.0f, 1.9f);    // 遺産の建物のいつもの位置（マスの奥）。込み合う所では PlaceBuildings が向きを変える

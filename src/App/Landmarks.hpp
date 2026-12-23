@@ -30,8 +30,9 @@ namespace LostHeritage::Landmarks {
 
     //! 遺産の見た目を作ります。
     //! @param  [in] shape 形の id（知らない id なら、ただの石碑になる）
+    //! @param  [in] footing 斜面の谷側のすき間を埋める台を、足元の下に付けるか
     //! @return 見た目
-    Landmark Build(const std::string& shape);
+    Landmark Build(const std::string& shape, bool footing = false);
 
     //! コマの形を作ります。
     //! @return 形（足元が原点）

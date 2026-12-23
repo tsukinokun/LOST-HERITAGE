@@ -185,6 +185,7 @@ namespace LostHeritage {
         QuizKind                 kind     = QuizKind::Place;     // 問いの種類
         std::vector<std::string> choices;                        // 選択肢
         u32                      answer   = 0;                   // 正解の番号
+        std::string              criterion;                      // 正解の登録基準（"i"〜"x"。登録基準の問いでなければ空）
     };
 
     //! 試合の状態です。ここにある値だけで、試合の続きを再現できます。

@@ -8,6 +8,7 @@
 #include "App/Paper.hpp"
 #include "App/Style.hpp"
 
+#include <Tsukino/BuiltIn/ECS/Component/FontComponent.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/PointerTargetComponent.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/SpriteComponent.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/UIRectComponent.hpp>
@@ -140,9 +141,13 @@ namespace LostHeritage {
             m_parts.push_back(Paper::Write(scene, std::to_string(i + 1), float2(-3, -2), kRed, 0.8f, kOrder + 5, item.stub, true, Paper::Align::Center));
         }
         // 札の下の余白に、小さく添える
-        if(!footer.empty())
-            m_parts.push_back(Paper::Write(scene, footer, float2(-194, -98.0f + 68.0f * static_cast<float>(m_items.size()) + 8.0f), kPen, 0.5f, kOrder + 1, m_base, false,
-                                           Paper::Align::Left, 420.0f));
+        if(!footer.empty()) {
+            const float  y    = m_items.empty() ? -128.0f : -98.0f + 68.0f * static_cast<float>(m_items.size()) - 12.0f;
+            const Entity text = Paper::Write(scene, footer, float2(-194, y), kPen, 0.5f, kOrder + 1, m_base, false, Paper::Align::Left, 420.0f);
+            // 行が増えても、上の切符や見出しに重ならないように、下へ伸ばす
+            scene.GetRegistry().GetComponent<FontComponent>(text).verticalAlign = VerticalAlign::Top;
+            m_parts.push_back(text);
+        }
     }
 
     //----------------------------------------------------------------------------

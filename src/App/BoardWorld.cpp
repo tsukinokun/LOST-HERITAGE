@@ -15,6 +15,16 @@ namespace LostHeritage {
         const Board& board = m_data.board;
         m_glow          = LoadAsset(m_scene, "Assets/World/Glow.png");
         m_nodePositions = m_world.Load(m_data);
+        // 建物の足元もならしてから、地面・航路・マスを作る。ならした分、マスも下げる
+        PlaceBuildings();
+        for(u32 i = 0; i < board.NodeCount(); ++i) {
+            if(board.Node(i).heritage >= 0)
+                m_world.Flatten(float(m_buildingSpots[i].x), float(m_buildingSpots[i].z), kBuildingFoot * 3.0f);
+        }
+        for(u32 i = 0; i < board.NodeCount(); ++i) {
+            if(board.Node(i).page >= 0)
+                m_nodePositions[i].y = m_world.Highest(float(m_nodePositions[i].x), float(m_nodePositions[i].z), WorldMap::kTileFoot) + 0.02f;
+        }
         m_ground.assign(m_world.Tiles().size(), entt::null);
         if(!m_data.IsLarge())
             CreateGround(0);
@@ -52,7 +62,6 @@ namespace LostHeritage {
         for(u32 i = 0; i < board.NodeCount(); ++i)
             m_nodes.push_back(CreateModel(m_scene, board.Node(i).heritage >= 0 ? largeTile : smallTile, m_nodePositions[i]));
         CreateRoutes();
-        PlaceBuildings();
         CreateLandmarks();
 
         m_dice.Create(m_scene);
@@ -101,9 +110,12 @@ namespace LostHeritage {
         if(!m_data.IsAtlas())
             return;
         // 見渡している間は、今の地図1枚ぶんを見せる
-        const bool  wide  = m_zoom > 0.03f;
-        const float reach = wide ? 150.0f : 52.0f;
-        const float moved = std::abs(float(m_focus.x - m_shownFocus.x)) + std::abs(float(m_focus.z - m_shownFocus.z));
+        // 旗に合わせて引いている間は、その画角に入る所を見せる
+        const bool           framed = m_frame > 0.03f;
+        const bool           wide   = !framed && m_zoom > 0.03f;
+        const float          reach  = framed ? 40.0f * std::ceil((40.0f + m_frameFar * 0.8f) / 40.0f) : wide ? 150.0f : 52.0f;
+        const hlslpp::float3 at     = framed ? m_frameAt : m_focus;
+        const float          moved  = std::abs(float(at.x - m_shownFocus.x)) + std::abs(float(at.z - m_shownFocus.z));
         // 進む先は、遠くても必ず見せる
         const auto showReachable = [&] {
             if(!IsChoosingWay())
@@ -121,12 +133,12 @@ namespace LostHeritage {
             showReachable();
             return;
         }
-        m_shownFocus          = m_focus;
+        m_shownFocus          = at;
         m_shownReach          = reach;
         auto&             registry = m_scene.GetRegistry();
         const std::size_t current  = m_world.PageAt(float(m_focus.x), float(m_focus.z));
-        const float       centerX  = wide ? m_world.Pages()[current].x : float(m_focus.x);
-        const float       centerZ  = wide ? m_world.Pages()[current].z : float(m_focus.z);
+        const float       centerX  = wide ? m_world.Pages()[current].x : float(at.x);
+        const float       centerZ  = wide ? m_world.Pages()[current].z : float(at.z);
         const auto        isNear   = [&](const hlslpp::float3& p) { return std::abs(float(p.x) - centerX) < reach && std::abs(float(p.z) - centerZ) < reach; };
         for(std::size_t i = 0; i < m_ground.size(); ++i) {
             const Atlas::Page& page = m_world.Pages()[i];
@@ -354,17 +366,22 @@ namespace LostHeritage {
         const auto grove = CreateModelAsset(m_scene, "grove", Landmarks::BuildGrove(), leaf);
 
         for(u32 i = 0; i < m_data.heritages.Rows().size(); ++i) {
-            const HeritageData&       heritage = m_data.heritages.Rows()[i];
-            const Landmarks::Landmark landmark = Landmarks::Build(heritage.shape);
+            const HeritageData& heritage = m_data.heritages.Rows()[i];
+            hlslpp::float3 position = m_buildingSpots[i];
+            position.y              = m_world.Highest(float(position.x), float(position.z), kBuildingFoot) + 0.02f;    // 床が地面と同じ高さに重なると、ちらつく
+            // 海辺や谷の縁では、低い側にすき間が見えるので台を付ける
+            bool steep = false;
+            for(int turn = 0; turn < 8; ++turn) {
+                const float angle = static_cast<float>(turn) * 0.7853982f;
+                steep             = steep || float(position.y) - m_world.Height(float(position.x) + std::cos(angle) * kBuildingFoot, float(position.z) + std::sin(angle) * kBuildingFoot) > 0.08f;
+            }
+            const Landmarks::Landmark landmark = Landmarks::Build(heritage.shape, steep);
             MaterialData              stone;
             stone.baseColor = landmark.color;
             stone.roughness = 1.0f;
             stone.specular  = 0.05f;
-
-            hlslpp::float3 position = m_buildingSpots[i];
-            position.y              = m_world.Height(float(position.x), float(position.z)) - 0.02f;
             LandmarkView view;
-            view.building = CreateModel(m_scene, CreateModelAsset(m_scene, "landmark_" + Landmarks::ShapeOf(heritage.shape), landmark.mesh, stone), position);
+            view.building = CreateModel(m_scene, CreateModelAsset(m_scene, (steep ? "footing_" : "landmark_") + Landmarks::ShapeOf(heritage.shape), landmark.mesh, stone), position);
             view.grove    = CreateModel(m_scene, grove, position);
             view.light    = m_scene.CreateEntity();
             registry.GetComponent<ModelComponent>(view.building).doubleSided = true;

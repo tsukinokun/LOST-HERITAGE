@@ -39,6 +39,9 @@ namespace LostHeritage {
         //! @return 止める物があれば true
         bool Stop();
 
+        //! 振るのをやめて、しまいます。
+        void Cancel();
+
         //! サイコロを動かします。
         //! @param  [in] scene     シーン
         //! @param  [in] floor     転がす場所
@@ -52,6 +55,10 @@ namespace LostHeritage {
         //! 止められるサイコロが残っているかを返します。
         //! @return 残っていれば true
         [[nodiscard]] bool IsRolling() const;
+
+        //! 放ってから、1個でも止めたかを返します。
+        //! @return 止めていれば true
+        [[nodiscard]] bool HasStopped() const;
 
         //! 振り始めてから、すべて止まるまでの間かを返します。
         //! @return その間なら true

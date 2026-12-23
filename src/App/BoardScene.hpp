@@ -150,6 +150,13 @@ namespace LostHeritage {
         //! サイコロを手に取って振り始めます。
         void StartDice();
 
+        //! サイコロを振るのをやめて、番の初めの画面に戻します。
+        void CancelDice();
+
+        //! サイコロを振っている間の、下の案内を返します。
+        //! @return 案内
+        [[nodiscard]] std::string DiceGuide() const;
+
         //! 振っている・転がっているサイコロの操作を受け取ります。
         void HandleDice();
 
@@ -187,6 +194,11 @@ namespace LostHeritage {
         //! @return 隠れていれば true
         [[nodiscard]] bool IsTargetHidden();
 
+        //! コマと旗が、紙に隠れずにちょうど入る画角を求めます。
+        //! @param  [in] node 旗のマス
+        //! @return カメラが見る位置と、そこからカメラまでの距離（y）
+        [[nodiscard]] hlslpp::float3 FitFlag(u32 node);
+
         //! 進む先がすべて入る、見渡し方を求めます。
         //! @param  [in] page 地図1枚を見渡すときの、真ん中の位置と高さの倍率（y）
         //! @return 真ん中の位置と高さの倍率（y）
@@ -205,8 +217,25 @@ namespace LostHeritage {
         //! 段階に合わせて、選ぶ画面（投資・カード・売却）を作り直します。
         void RebuildPanel();
 
+        //! 遺産に止まったときに開く画面です。
+        enum class VisitPage {
+            Menu,      // 何をするかを選ぶ
+            Invest,    // 事業を買う
+            About,     // 遺産を知る
+        };
+
+        //! 遺産に止まったときの画面を切り替えます。
+        //! @param  [in] page 開く画面
+        void OpenVisitPage(VisitPage page);
+
+        //! 遺産に止まって、何をするかを選ぶ画面を出します。
+        void ShowVisitPanel();
+
         //! 投資の画面を出します。
         void ShowInvestPanel();
+
+        //! 遺産の登録基準と、その意味を読む画面を出します。
+        void ShowAboutPanel();
 
         //! クイズの画面を出します。
         void ShowQuizPanel();
@@ -365,6 +394,10 @@ namespace LostHeritage {
         std::vector<std::vector<u32>> m_ways;                   // 残りの歩数でちょうど止まれるマスへの道
         std::vector<u32>            m_walk;                     // 一気に進んでいる道の、残り（後ろから順に進む）
         i32                         m_aim = -1;                 // 前・次の操作で選んでいる旗のマス（選んでいなければ -1）
+        i32                         m_frameNode = -1;           // コマと一緒に映している旗のマス（映していなければ -1）
+        float                       m_frame = 0.0f;             // 1 で、コマと旗がちょうど入る画角
+        hlslpp::float3              m_frameAt{0.0f, 0.0f, 0.0f};    // その画角で、カメラが見る位置
+        float                       m_frameFar = 0.0f;          // その画角での、見る位置からカメラまでの距離
         std::size_t                 m_jump = 0;                 // 一気に進む前の、道の長さ（進んでいなければ 0）
         std::size_t                 m_undo = 0;                 // 戻っている先の、道の長さ（戻っていなければ 0）
         float                       m_close = 0.0f;             // 1 で遺産に寄る
@@ -399,6 +432,7 @@ namespace LostHeritage {
         float                  m_worldRatio = 0.0f;   // 見せている世界の修復度（0〜1）
         i32                 m_pendingCard = -1;  // 対象を選んでいる手札（-1 なら選んでいない）
         u32                 m_sellPage    = 0;   // 手放す事業の一覧のページ
+        VisitPage           m_visitPage   = VisitPage::Menu;    // 遺産に止まったときに開いている画面
         bool                m_viewDirty = true;  // 表示を合わせ直す必要があるか
     };
 

@@ -293,7 +293,7 @@ namespace LostHeritage {
             case Phase::AwaitMove: return {"move"};
             case Phase::AwaitQuiz: return {"quiz"};
             case Phase::AwaitPlaceChoice: return {"place"};
-            case Phase::AwaitInvest: return {"invest"};
+            case Phase::AwaitInvest: return m_visitPage == VisitPage::Invest ? std::vector<std::string>{"invest"} : std::vector<std::string>{};
             case Phase::AwaitSell: return {"sell"};
             default: return {};
         }
@@ -400,6 +400,7 @@ namespace LostHeritage {
             // 一気に進んだ分は、まとめて戻る
             m_undo = m_jump > 0 && m_jump < state.path.size() ? m_jump : state.path.size() - 1;
             m_jump = 0;
+            m_frameNode = -1;
             m_walk.clear();
         }
         m_turnBack = false;
@@ -432,7 +433,7 @@ namespace LostHeritage {
             node = m_aim;
         if(node < 0)
             return;
-        m_aim = -1;
+        m_aim = m_frameNode = -1;
         const auto* way = WayTo(static_cast<u32>(node));
         if(way && !m_data.board.IsNeighbor(m_match->Current().node, static_cast<u32>(node))) {
             m_jump = state.path.size();
@@ -465,6 +466,9 @@ namespace LostHeritage {
         const auto found = std::find(flags.begin(), flags.end(), static_cast<u32>(m_aim));
         const int  at    = m_aim < 0 || found == flags.end() ? (step > 0 ? 0 : count - 1) : (static_cast<int>(found - flags.begin()) + step + count) % count;
         m_aim            = static_cast<i32>(flags[static_cast<std::size_t>(at)]);
+        m_frameNode      = m_aim;    // コマと旗が入るように、カメラを動かす
+        m_pull           = 0.0f;     // 手で引いていた分は忘れ、進んだらふだんの近さに戻す
+        m_pulled         = false;
         m_sound.Play(m_scene, Se::Step);
     }
 
@@ -500,8 +504,31 @@ namespace LostHeritage {
         m_panel.Clear(m_scene);
         m_dice.Shake(m_match->State().fixedDice > 0 ? 1 : static_cast<std::size_t>(m_match->State().diceCount));
         m_hud.SetTag(m_scene, "", "");
-        m_hud.SetGuide(m_scene, "離すと放る");
+        m_hud.SetGuide(m_scene, DiceGuide());
         m_hud.Say("手の中で、サイコロが鳴っている");
+    }
+
+    //----------------------------------------------------------------------------
+    //! サイコロを振るのをやめて、番の初めの画面に戻します。
+    //----------------------------------------------------------------------------
+    void BoardScene::CancelDice() {
+        // 出目は試合に渡すまで決まらず、振り直しても同じ並びから始まる
+        m_rolling   = false;
+        m_viewDirty = true;
+        m_dice.Cancel();
+        m_sound.Play(m_scene, Se::Select);
+        m_hud.Say("サイコロを、いったん置いた");
+    }
+
+    //----------------------------------------------------------------------------
+    //! サイコロを振っている間の、下の案内を返します。
+    //----------------------------------------------------------------------------
+    std::string BoardScene::DiceGuide() const {
+        const Controls&   controls = Controls::Get();
+        const std::string back     = (controls.ShowsPad() ? "" : "右クリック／") + controls.Name(Act::Back) + "：やめる";
+        if(m_dice.IsShaking())
+            return "離すと放る　" + back;
+        return TapName() + "：サイコロを止める" + (m_dice.HasStopped() ? "" : "　" + back);
     }
 
     //----------------------------------------------------------------------------
@@ -511,6 +538,11 @@ namespace LostHeritage {
         constexpr float kMinShake = 0.3f;    // 短く押しても、これだけは振る
         constexpr float kMaxRoll  = 5.0f;    // 押さなければ、この時間で止まる
         const auto&     input     = *GetEngineContext(m_scene).inputSystem;
+        // 1個でも止めた後は、出目が見えているのでやめられない
+        if(!m_dice.HasStopped() && Controls::Get().IsPressed(input, Act::Back)) {
+            CancelDice();
+            return;
+        }
         if(m_dice.IsShaking()) {
             if(m_dice.Time() >= m_rattle) {
                 m_rattle += 0.4f;
@@ -525,13 +557,15 @@ namespace LostHeritage {
             else
                 m_dice.Throw(m_match->DiceSpins());
             m_hud.SetTag(m_scene, "止める！", Controls::Get().Name(Act::Decide));
-            m_hud.SetGuide(m_scene, TapName() + "：サイコロを止める");
+            m_hud.SetGuide(m_scene, DiceGuide());
             m_hud.Say("どこで止めようか");
             return;
         }
         const bool press = Controls::Get().IsTapped(input);
-        if(m_dice.IsRolling() && m_match->State().fixedDice == 0 && (press || m_dice.Time() > kMaxRoll) && m_dice.Stop())
+        if(m_dice.IsRolling() && m_match->State().fixedDice == 0 && (press || m_dice.Time() > kMaxRoll) && m_dice.Stop()) {
             m_sound.Play(m_scene, Se::Step);
+            m_hud.SetGuide(m_scene, DiceGuide());
+        }
         if(!m_dice.IsBusy())
             Submit(RollDice{m_dice.Stops()});
     }
@@ -678,6 +712,8 @@ namespace LostHeritage {
 
         if(m_aim >= 0 && !WayTo(static_cast<u32>(m_aim)))
             m_aim = -1;
+        if(m_frameNode >= 0 && !WayTo(static_cast<u32>(m_frameNode)))
+            m_frameNode = -1;
 
         RebuildPanel();
         const auto&       controls = Controls::Get();
@@ -708,7 +744,11 @@ namespace LostHeritage {
         } else if(state.phase == Phase::AwaitPlaceChoice) {
             guide = pick + "：選ぶ";
         } else if(state.phase == Phase::AwaitInvest) {
-            guide = pick + "：修復に投資する" + (pad ? "" : "　" + decide + "：終わる");
+            const std::string back = controls.Name(Act::Back) + "：もどる";
+            if(m_visitPage == VisitPage::Menu)
+                guide = pick + "：選ぶ" + (pad ? "" : "　" + decide + "：旅を続ける");
+            else
+                guide = (m_visitPage == VisitPage::Invest ? pick + "：修復に投資する　" : std::string()) + back;
         } else if(state.phase == Phase::AwaitSell) {
             guide = pick + "：事業を手放す" + (pad ? "" : "　" + decide + "：ほかの事業を見る");
         }
@@ -723,7 +763,7 @@ namespace LostHeritage {
         if(m_rolling) {
             // 振っている途中で一休みしたときは、その続きに戻す
             m_hud.SetTag(m_scene, m_dice.IsShaking() ? "" : "止める！", controls.Name(Act::Decide));
-            m_hud.SetGuide(m_scene, m_dice.IsShaking() ? std::string("離すと放る") : TapName() + "：サイコロを止める");
+            m_hud.SetGuide(m_scene, DiceGuide());
         } else if(mine && state.phase == Phase::AwaitRoulette && m_roulette.IsOpen()) {
             m_hud.SetTag(m_scene, m_roulette.IsSpinning() ? "止める！" : "", controls.Name(Act::Decide));
             m_hud.SetGuide(m_scene, TapName() + "：ルーレットを止める");
@@ -769,6 +809,55 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
+    //! コマと旗が、紙に隠れずにちょうど入る画角を求めます。
+    //----------------------------------------------------------------------------
+    hlslpp::float3 BoardScene::FitFlag(u32 node) {
+        constexpr float kFlagRoom = 60.0f;    // マスの上に立つ旗の分
+        constexpr float kNameRoom = 60.0f;    // マスに添える名前の、左右の分
+        constexpr float kTapeRoom = 30.0f;    // 案内の上に貼った、灯の帯の分
+        auto&           registry  = m_scene.GetRegistry();
+        EngineContext&  context   = GetEngineContext(m_scene);
+        const auto&     lens      = registry.GetComponent<CameraComponent>(m_camera);
+        // 手帳の右、残りの歩数の下、案内の上の四角に収める（UI の座標。真ん中からの距離で、上が正）
+        const float scale  = GetUICanvas(registry).scale;
+        const float width  = static_cast<float>(context.window->GetWidth()) / scale, height = static_cast<float>(context.window->GetHeight()) / scale;
+        const float middleX = (kViewBook - kViewSide) * 0.5f, middleY = (kViewBottom + kTapeRoom - kViewStamp - kFlagRoom) * 0.5f;
+        const float halfX   = std::max(60.0f, (width - kViewBook - kViewSide) * 0.5f - kNameRoom), halfY = std::max(60.0f, (height - kViewBottom - kTapeRoom - kViewStamp - kFlagRoom) * 0.5f);
+        const float focal   = height * 0.5f / std::tan(lens.fov * 3.14159f / 360.0f);
+
+        const hlslpp::float3 here = m_nodePositions[m_match->Current().node], there = m_nodePositions[node];
+        const float          x0 = float(here.x), z0 = float(here.z), x1 = float(there.x), z1 = float(there.z);
+
+        // 距離を決めたときの、2つのマスが四角の真ん中に来る見る位置と、四角に収まるか
+        hlslpp::float3 at(0, 0, 0);
+        const auto     fits = [&](float distance) {
+            const hlslpp::float3 back = FrameBack(distance);
+            const float          down = float(back.y) / distance, ahead = -float(back.z) / distance;
+            const auto           depth = [&](float z) { return std::max(0.1f, distance + z * ahead); };
+            const auto           rise  = [&](float z) { return z * down * focal / depth(z); };
+            float                low = std::min(z0, z1) - distance, high = std::max(z0, z1) + distance;
+            for(int i = 0; i < 32; ++i) {
+                const float z = (low + high) * 0.5f;
+                (rise(z0 - z) + rise(z1 - z) > middleY * 2.0f ? low : high) = z;
+            }
+            const float z = (low + high) * 0.5f;
+            const float a = focal / depth(z0 - z), b = focal / depth(z1 - z);
+            const float x = (x0 * a + x1 * b - middleX * 2.0f) / (a + b);
+            at            = hlslpp::float3(x, 0.0f, z);
+            return std::abs((x0 - x) * a - (x1 - x) * b) <= halfX * 2.0f && std::abs(rise(z0 - z) - rise(z1 - z)) <= halfY * 2.0f;
+        };
+        float close = kFrameNear, far = kFrameFar;
+        if(fits(close))
+            far = close;
+        for(int i = 0; i < 24 && far > close; ++i) {
+            const float distance = (close + far) * 0.5f;
+            (fits(distance) ? far : close) = distance;
+        }
+        static_cast<void>(fits(far));    // 見る位置を、決めた距離に合わせる
+        return hlslpp::float3(at.x, far, at.z);
+    }
+
+    //----------------------------------------------------------------------------
     //! 進む先のどれかが、画面の外か、紙の下に隠れているかを返します。
     //----------------------------------------------------------------------------
     bool BoardScene::IsTargetHidden() {
@@ -790,7 +879,7 @@ namespace LostHeritage {
             const auto  corner = GetUICanvas(registry).ToUI(hlslpp::float2(0, 0));
             const float left = float(at.x - corner.x), right = 1280.0f - float(corner.x) - float(at.x);
             const float top = float(at.y - corner.y), bottom = 720.0f - float(corner.y) - float(at.y);
-            return left < 40.0f || right < 40.0f || top < 50.0f || bottom < 135.0f || (left < 330.0f && top < 480.0f);
+            return left < kViewSide || right < kViewSide || top < kViewTop || bottom < kViewBottom || (left < kViewBook && top < 480.0f);
         });
     }
 

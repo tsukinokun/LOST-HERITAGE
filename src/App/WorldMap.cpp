@@ -81,6 +81,26 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
+    //! 範囲の中で、地面がいちばん高い所の高さを返します。
+    //----------------------------------------------------------------------------
+    float WorldMap::Highest(float x, float z, float radius) const {
+        float highest = Height(x, z);
+        for(int i = 0; i < 8; ++i) {
+            const float angle = static_cast<float>(i) * 0.7853982f;
+            highest           = std::max(highest, Height(x + std::cos(angle) * radius, z + std::sin(angle) * radius));
+        }
+        // 縁より内側では、升目の角がいちばん高い
+        const float cellX = m_width / static_cast<float>(std::max(m_map.columns, 1u)), cellZ = m_depth / static_cast<float>(std::max(m_map.rows, 1u));
+        for(float px = std::ceil((x - radius + m_width * 0.5f) / cellX) * cellX - m_width * 0.5f; px <= x + radius; px += cellX) {
+            for(float pz = std::ceil((z - radius + m_depth * 0.5f) / cellZ) * cellZ - m_depth * 0.5f; pz <= z + radius; pz += cellZ) {
+                if((px - x) * (px - x) + (pz - z) * (pz - z) <= radius * radius)
+                    highest = std::max(highest, Height(px, pz));
+            }
+        }
+        return highest;
+    }
+
+    //----------------------------------------------------------------------------
     //! 地形のメッシュを作ります。
     //----------------------------------------------------------------------------
     Tsukino::GraphicsCommon::MeshData WorldMap::BuildMesh(u32 step) const {
@@ -224,12 +244,7 @@ namespace LostHeritage {
         for(u32 index = 0; index < points.size(); ++index) {
             const Point& point = points[index];
             // マスが斜面に埋まらないように、周りのいちばん高い所に合わせる
-            float height = Height(point.x, point.z);
-            for(int i = 0; i < 8; ++i) {
-                const float angle = static_cast<float>(i) * 0.785f;
-                height            = std::max(height, Height(point.x + std::cos(angle) * 0.6f, point.z + std::sin(angle) * 0.6f));
-            }
-            result.push_back({nodes[index], hlslpp::float3(point.x, height + 0.02f, point.z)});
+            result.push_back({nodes[index], hlslpp::float3(point.x, Highest(point.x, point.z, kTileFoot) + 0.02f, point.z)});
         }
         return result;
     }

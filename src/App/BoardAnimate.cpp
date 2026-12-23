@@ -30,13 +30,16 @@ namespace LostHeritage {
             float       lift      = std::min(1.0f, std::sqrt(dx * dx + dz * dz) * 0.7f);
             if(i == m_shownPlayer)
                 lift += std::abs(std::sin(m_time * 4.0f)) * 0.15f;
-            target += hlslpp::float3(0.0f, lift, 0.0f);
+            // 並んで立つときや山を越えるときに、足元が地面に埋まらないようにする
+            const auto ground = [&](const hlslpp::float3& at) { return m_world.Highest(float(at.x), float(at.z), 0.4f * far) + 0.02f; };
+            target.y          = std::max(float(target.y), ground(target)) + lift;
             // 地図の端をまたぐときは、世界を横切らせずに反対の端へ移す
             transform.position = std::abs(dx) > m_world.Width() * 0.5f
                                      ? target
                                      : hlslpp::float3(Damp(float(transform.position.x), float(target.x), 11.0f, deltaTime),
                                                       Damp(float(transform.position.y), float(target.y), 18.0f, deltaTime),
                                                       Damp(float(transform.position.z), float(target.z), 11.0f, deltaTime));
+            transform.position.y = std::max(float(transform.position.y), ground(transform.position));
             // 高くから見渡すときは、コマを大きくする
             transform.scale = hlslpp::float3(far, far, far);
             transform.dirty = true;
@@ -66,7 +69,7 @@ namespace LostHeritage {
         // サイコロは、画面の中央より少し手前に転がす
         if(!m_paused) {
             const float x = float(m_focus.x) + 3.0f, z = float(m_focus.z) - 2.6f;
-            m_dice.Update(m_scene, hlslpp::float3(x, m_world.Height(x, z), z), deltaTime * (m_rolling ? 1.0f : PlaySpeed(m_shownPlayer)));
+            m_dice.Update(m_scene, hlslpp::float3(x, m_world.Highest(x, z, 1.0f), z), deltaTime * (m_rolling ? 1.0f : PlaySpeed(m_shownPlayer)));
         }
 
         // 灯は明滅させる
@@ -186,9 +189,13 @@ namespace LostHeritage {
             const u32   node  = m_ways[i].back();
             const float scale = std::max(1.0f, kShortest * pixel * float(hlslpp::length(m_nodePositions[node] - eye)) / kFlagHeight) * (static_cast<i32>(node) == hovered ? 1.35f : 1.0f);
             auto&       flag  = registry.GetComponent<TransformComponent>(m_flags[i]);
-            flag.position     = m_nodePositions[node] + hlslpp::float3(0, kTileHeight, 0);
+            // 選んでいる旗は、弾みながら左右に揺れる
+            const bool  chosen = static_cast<i32>(node) == hovered;
+            const float hop    = chosen ? std::abs(std::sin(m_time * 5.0f)) * 0.3f * scale : 0.0f;
+            const float swing  = chosen ? std::sin(m_time * 5.0f) * 0.22f : 0.0f;
+            flag.position      = m_nodePositions[node] + hlslpp::float3(0, kTileHeight + hop, 0);
             flag.scale        = hlslpp::float3(scale, scale, scale);
-            flag.rotation     = lean;
+            flag.rotation     = hlslpp::mul(hlslpp::quaternion::rotation_z(swing), lean);
             flag.dirty        = true;
             registry.GetComponent<ModelComponent>(m_flags[i]).visible = true;
         }
@@ -227,10 +234,16 @@ namespace LostHeritage {
             m_pulled = false;
         } else if(!m_paused) {
             const float wheel = (Controls::Get().UsesKeyboard() ? context.inputSystem->GetWheelDelta() : 0.0f) + Controls::Get().Zoom(*context.inputSystem) * deltaTime * 1.2f / kPullStep;
+            if(wheel != 0.0f && m_frameNode >= 0) {
+                // 旗に合わせた画角から、そのまま続けて引いたり寄ったりする
+                const float sky = m_data.pages.front().map.Wraps() && !m_data.IsEarth() ? 116.0f : 186.0f * std::max(0.2f, float(m_sky.y));
+                m_pull          = std::clamp((float(FrameBack(m_frameFar).y) - 17.0f) / (sky - 17.0f), 0.0f, 1.0f);
+                m_frameNode     = -1;
+            }
             m_pulled          = m_pulled || wheel != 0.0f;
             m_pull            = std::clamp(m_pull - wheel * kPullStep, 0.0f, 1.0f);
             // 人が動かすまでは、進む先が見えるところまで、ひとりでに少し引く
-            if(!m_pulled && m_pull < kAutoPull && m_zoom > m_pull - 0.03f && m_walk.empty() && !m_sequencer.IsBusy() && IsTargetHidden())
+            if(!m_pulled && m_frameNode < 0 && m_frame < 0.05f && m_pull < kAutoPull && m_zoom > m_pull - 0.03f && m_walk.empty() && !m_sequencer.IsBusy() && IsTargetHidden())
                 m_pull += deltaTime * 0.5f;
         }
         m_zoom              = Damp(m_zoom, overview ? 1.0f : m_pull, ended ? 1.2f : 6.0f, deltaTime);
@@ -261,11 +274,21 @@ namespace LostHeritage {
         const hlslpp::float3 sky     = wraps ? hlslpp::float3(0, 116, -38) : hlslpp::float3(0, 186, -62) * hlslpp::float1(height);
         const hlslpp::float3 focus   = hlslpp::lerp(subject, center, hlslpp::float1(m_zoom));
         const hlslpp::float3 back    = hlslpp::lerp(hlslpp::float3(0, 17, -15), hlslpp::float3(0, 8, -9.5f), hlslpp::float1(m_close));
+        // 旗を選んだら、コマと旗がちょうど入る所へ動く。旗を替えたときは、今の画角から続けて動く
+        if(m_frameNode >= 0) {
+            const hlslpp::float3 fit   = FitFlag(static_cast<u32>(m_frameNode));
+            const bool           fresh = m_frame < 0.01f;
+            m_frameAt  = fresh ? hlslpp::float3(fit.x, 0.0f, fit.z) : hlslpp::float3(Damp(float(m_frameAt.x), float(fit.x), 5.0f, deltaTime), 0.0f, Damp(float(m_frameAt.z), float(fit.z), 5.0f, deltaTime));
+            m_frameFar = fresh ? float(fit.y) : Damp(m_frameFar, float(fit.y), 5.0f, deltaTime);
+        }
+        m_frame = Damp(m_frame, m_frameNode >= 0 && !overview ? 1.0f : 0.0f, 5.0f, deltaTime);
         auto&                eye     = registry.GetComponent<TransformComponent>(m_camera);
         auto&                lens    = registry.GetComponent<CameraComponent>(m_camera);
-        eye.position      = focus + hlslpp::lerp(back, sky, hlslpp::float1(m_zoom));
+        const hlslpp::float3 stand   = focus + hlslpp::lerp(back, sky, hlslpp::float1(m_zoom));
+        const hlslpp::float3 framed  = m_frame > 0.001f ? m_frameAt + FrameBack(m_frameFar) : stand;
+        eye.position      = hlslpp::lerp(stand, framed, hlslpp::float1(m_frame));
         eye.dirty         = true;
-        lens.lookAtTarget = focus;
+        lens.lookAtTarget = m_frame > 0.001f ? hlslpp::lerp(focus, m_frameAt, hlslpp::float1(m_frame)) : focus;
         lens.dirty        = true;
         ShowNearby();
     }

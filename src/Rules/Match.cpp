@@ -408,7 +408,8 @@ namespace LostHeritage {
                 }
                 break;
             case QuizKind::Criterion: {
-                right = criterion(self.criteria[static_cast<std::size_t>(rng.NextInt(0, static_cast<i32>(self.criteria.size()) - 1))]);
+                quiz.criterion = self.criteria[static_cast<std::size_t>(rng.NextInt(0, static_cast<i32>(self.criteria.size()) - 1))];
+                right          = criterion(quiz.criterion);
                 std::vector<std::string> rest;
                 for(const CriterionData& row : m_data->criteria.Rows()) {
                     if(std::find(self.criteria.begin(), self.criteria.end(), row.id) == self.criteria.end())

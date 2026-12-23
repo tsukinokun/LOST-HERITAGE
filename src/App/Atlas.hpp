@@ -70,6 +70,19 @@ namespace LostHeritage {
         //! @return 高さ（海と、地図の外は 0）
         [[nodiscard]] float Height(float x, float z) const;
 
+        //! 範囲の中で、地面がいちばん高い所の高さを返します。
+        //! @param  [in] x      中心の横の位置
+        //! @param  [in] z      中心の縦の位置
+        //! @param  [in] radius 範囲の半径
+        //! @return 高さ
+        [[nodiscard]] float Highest(float x, float z, float radius) const;
+
+        //! 山をならして、マスや建物を置ける高さにします。
+        //! @param  [in] x      中心の横の位置
+        //! @param  [in] z      中心の縦の位置
+        //! @param  [in] radius ならす半径
+        void Flatten(float x, float z, float radius);
+
         //! 地図の端をまたぐ近道も考えた、横方向の差を返します。
         //! @param  [in] from 始点の X
         //! @param  [in] to   終点の X

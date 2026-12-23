@@ -1007,11 +1007,14 @@ TEST(QuizzesComeFromTheTables) {
             const std::set<std::string> unique(quiz.choices.begin(), quiz.choices.end());
             CHECK(unique.size() == quiz.choices.size() && quiz.choices.size() >= 3 && quiz.answer < quiz.choices.size());
             const std::string& right = quiz.choices[quiz.answer];
+            CHECK(quiz.criterion.empty() == (quiz.kind != QuizKind::Criterion));
             switch(quiz.kind) {
                 case QuizKind::Place: CHECK(right == heritage.place); break;
                 case QuizKind::Criterion: {
                     const std::string mark = right.substr(1, right.find(')') - 1);
                     CHECK(std::find(heritage.criteria.begin(), heritage.criteria.end(), mark) != heritage.criteria.end());
+                    // 答えの後に見せる、意味の文がある
+                    CHECK(quiz.criterion == mark && !match.Data().criteria.Find(mark)->text.empty());
                     for(u32 i = 0; i < quiz.choices.size(); ++i) {
                         const std::string other = quiz.choices[i].substr(1, quiz.choices[i].find(')') - 1);
                         CHECK(i == quiz.answer || std::find(heritage.criteria.begin(), heritage.criteria.end(), other) == heritage.criteria.end());

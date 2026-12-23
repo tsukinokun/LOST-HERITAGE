@@ -104,4 +104,25 @@ namespace LostHeritage {
         return 0.0f;
     }
 
+    //----------------------------------------------------------------------------
+    //! 範囲の中で、地面がいちばん高い所の高さを返します。
+    //----------------------------------------------------------------------------
+    float Atlas::Highest(float x, float z, float radius) const {
+        for(const Page& page : m_pages) {
+            if(std::abs(x - page.x) <= page.map.Width() * 0.5f && std::abs(z - page.z) <= page.map.Depth() * 0.5f)
+                return page.map.Highest(x - page.x, z - page.z, radius);
+        }
+        return 0.0f;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 山をならします。
+    //----------------------------------------------------------------------------
+    void Atlas::Flatten(float x, float z, float radius) {
+        for(Page& page : m_pages) {
+            if(std::abs(x - page.x) <= page.map.Width() * 0.5f && std::abs(z - page.z) <= page.map.Depth() * 0.5f)
+                page.map.Flatten(x - page.x, z - page.z, radius);
+        }
+    }
+
 }    // namespace LostHeritage

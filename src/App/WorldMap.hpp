@@ -19,6 +19,8 @@ namespace LostHeritage {
     //! 地図1枚です。真ん中が原点になります。高さのデータは Tools/make_world.py が作ります。
     class WorldMap {
     public:
+        static constexpr float kTileFoot = 0.6f;    // マスの高さを決めるときに見る、周りの半径
+
         //! 高さを読み込みます。読めなければ平らな地図になります。
         //! @param  [in] map    地図の範囲と縮尺
         //! @param  [in] folder 地図のフォルダ
@@ -38,6 +40,19 @@ namespace LostHeritage {
         //! @param  [in] z 縦の位置
         //! @return 高さ（海は 0）
         [[nodiscard]] float Height(float x, float z) const;
+
+        //! 範囲の中で、地面がいちばん高い所の高さを返します。
+        //! @param  [in] x      中心の横の位置
+        //! @param  [in] z      中心の縦の位置
+        //! @param  [in] radius 範囲の半径
+        //! @return 高さ
+        [[nodiscard]] float Highest(float x, float z, float radius) const;
+
+        //! 山をならして、マスや建物を置ける高さにします。
+        //! @param  [in] x      中心の横の位置
+        //! @param  [in] z      中心の縦の位置
+        //! @param  [in] radius ならす半径
+        void Flatten(float x, float z, float radius);
 
         //! 地形のメッシュを作ります。
         //! @param  [in] step 升目をいくつずつまとめるか
@@ -63,12 +78,6 @@ namespace LostHeritage {
         [[nodiscard]] float WrappedDelta(float from, float to) const;
 
     private:
-        //! 山をならして、マスや建物を置ける高さにします。
-        //! @param  [in] x      中心の横の位置
-        //! @param  [in] z      中心の縦の位置
-        //! @param  [in] radius ならす半径
-        void Flatten(float x, float z, float radius);
-
         MapData            m_map;               // 範囲と縮尺
         float              m_width = 1.0f;      // 横幅
         float              m_depth = 1.0f;      // 奥行き

@@ -21,6 +21,8 @@ namespace LostHeritage {
             m_pendingCard = -1;
         if(state.phase != Phase::AwaitSell)
             m_sellPage = 0;
+        if(state.phase != Phase::AwaitInvest)
+            m_visitPage = VisitPage::Menu;
         if(!IsHumanDeciding())
             return;
         if(state.phase == Phase::AwaitFarewell)
@@ -29,8 +31,12 @@ namespace LostHeritage {
             ShowQuizPanel();
         else if(state.phase == Phase::AwaitPlaceChoice)
             ShowPlaceChoicePanel();
-        else if(state.phase == Phase::AwaitInvest)
+        else if(state.phase == Phase::AwaitInvest && m_visitPage == VisitPage::Invest)
             ShowInvestPanel();
+        else if(state.phase == Phase::AwaitInvest && m_visitPage == VisitPage::About)
+            ShowAboutPanel();
+        else if(state.phase == Phase::AwaitInvest)
+            ShowVisitPanel();
         else if(state.phase == Phase::AwaitSell)
             ShowSellPanel();
         else if(state.phase == Phase::AwaitAction && m_pendingCard >= 0)
@@ -102,6 +108,49 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
+    //! 遺産に止まったときの画面を切り替えます。
+    //----------------------------------------------------------------------------
+    void BoardScene::OpenVisitPage(VisitPage page) {
+        m_visitPage = page;
+        m_viewDirty = true;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 遺産に止まって、何をするかを選ぶ画面を出します。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowVisitPanel() {
+        const u32           index    = static_cast<u32>(m_match->CurrentHeritage());
+        const HeritageData& heritage = m_data.heritages.Rows()[index];
+        const i32           percent  = m_match->RestorationPercent(index);
+        std::vector<Choice> choices;
+        choices.push_back({"修復に投資する", "事業を選んで買う", true, false, [this] { OpenVisitPage(VisitPage::Invest); }});
+        choices.push_back({"この遺産を知る", "登録基準とその意味を読む", true, false, [this] { OpenVisitPage(VisitPage::About); }});
+        std::string footer;
+        if(!heritage.criteria.empty())
+            footer = "登録基準 " + GameData::CriteriaMarks(heritage) + "\n" + Paper::Wrap(m_data.Appraisal(heritage), 25);
+        m_panel.Show(m_scene, PanelLook::Tickets, heritage.name,
+                  "修復度 " + std::to_string(percent) + "%　所持金 " + Money(m_match->Current().cash),
+                  percent == 100 ? heritage.restoredText : heritage.ruinText,
+                  std::move(choices),
+                  {"旅を続ける", "", true, false, [this] { Submit(EndInvest{}); }}, footer);
+    }
+
+    //----------------------------------------------------------------------------
+    //! 遺産の登録基準と、その意味を読む画面を出します。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowAboutPanel() {
+        const HeritageData& heritage = m_data.heritages.Rows()[static_cast<u32>(m_match->CurrentHeritage())];
+        std::string         text     = heritage.note.empty() ? "" : Paper::Wrap(heritage.note, 25) + "\n";
+        for(const std::string& mark : heritage.criteria) {
+            const CriterionData& criterion = *m_data.criteria.Find(mark);
+            text += (text.empty() ? "" : "\n") + Paper::Wrap("(" + mark + ") " + criterion.label + "：" + criterion.text, 25);
+        }
+        m_panel.Show(m_scene, PanelLook::Tickets, heritage.name, "登録基準 " + GameData::CriteriaMarks(heritage),
+                  heritage.year > 0 ? std::to_string(heritage.year) + "年に世界遺産に登録" : "", {},
+                  {"もどる", "", true, false, [this] { OpenVisitPage(VisitPage::Menu); }, "", true}, text);
+    }
+
+    //----------------------------------------------------------------------------
     //! 投資の画面を出します。
     //----------------------------------------------------------------------------
     void BoardScene::ShowInvestPanel() {
@@ -120,10 +169,7 @@ namespace LostHeritage {
             choices.push_back({project.name, detail, m_match->CanBuy(index, i), owner >= 0, [this, i] { Submit(BuyProject{i}); }, Money(price)});
         }
         const std::string discount = (m_match->Discount() > 0 ? "　" + std::to_string(m_match->Discount()) + "% 引き" : "") + "　所持金 " + Money(m_match->Current().cash);
-        // 登録基準と評価、季節の恵み（何月に何%）
-        std::string footer;
-        if(!heritage.criteria.empty())
-            footer = "登録基準 " + GameData::CriteriaMarks(heritage) + "\n" + Paper::Wrap(m_data.Appraisal(heritage), 25);
+        // 季節の恵み（何月に何%）
         std::string blessings;
         for(const u32 b : m_data.blessingsOf[index]) {
             std::string months;
@@ -134,8 +180,7 @@ namespace LostHeritage {
             const BlessingData& blessing = m_data.blessings.Rows()[b];
             blessings += (blessings.empty() ? "季節の恵み　" : "　") + months + "月 " + blessing.name + " " + std::to_string(blessing.percent) + "%";
         }
-        if(!blessings.empty())
-            footer += (footer.empty() ? "" : "\n") + blessings;
+        std::string footer = blessings;
         // この遺産で起きることのある出来事（何月に何%）
         std::string places;
         for(const u32 e : m_data.placeEventsOf[index]) {
@@ -153,7 +198,7 @@ namespace LostHeritage {
                   "修復度 " + std::to_string(percent) + "%" + discount,
                   percent == 100 ? heritage.restoredText : heritage.ruinText,
                   std::move(choices),
-                  {"旅を続ける", "", true, false, [this] { Submit(EndInvest{}); }}, footer);
+                  {"もどる", "", true, false, [this] { OpenVisitPage(VisitPage::Menu); }, "", true}, footer);
     }
 
     //----------------------------------------------------------------------------
@@ -336,7 +381,7 @@ namespace LostHeritage {
         const std::vector<Line> move = {{decide, "押している間振り、離すと放る。もう一度で止める"},
                                         {controls.Name(Act::Prev) + "・" + controls.Name(Act::Next) + (pad ? "" : "・旗をクリック"), pad ? "旗を選ぶ。" + decide + " で、そこまで一気に進む" : "旗を選ぶ（" + decide + " かクリックで、一気に進む）"},
                                         {controls.MoveName() + (pad ? "・左スティック" : "・明るいマスをクリック"), "その向きへ1歩進む"},
-                                        {controls.Name(Act::Back) + (pad ? "" : "・右クリック"), "戻る（一気に進んだ分はまとめて）"},
+                                        {controls.Name(Act::Back) + (pad ? "" : "・右クリック"), "戻る（一気に進んだ分はまとめて）。サイコロは止める前ならやめる"},
                                         {decide, "ここに止まる（自動で止まる設定では要らない）"}};
         const std::vector<Line> other = {{pad ? "右スティック" : "ホイール", "進む先を選ぶ間、引いたり寄ったりする"},
                                          {controls.Name(Act::Overview), "押している間、地図を見渡す"},
