@@ -97,7 +97,10 @@ namespace LostHeritage {
         onEnter(Phase::Arrival, [](Match& m) { m.StartRoulette(RouletteKind::Torch); });
 
         onEnter(Phase::AwaitInvest, [](Match& m) {
-            // 買える物が1つも無ければ、待たずに次へ進む
+            // 人は、買える物が無くても遺産の状況と説明を見られるように待つ
+            if(!m.Player().isCpu && m.CurrentHeritage() >= 0)
+                return;
+            // CPU は、買える物が1つも無ければ、待たずに次へ進む
             const u32 heritage = static_cast<u32>(m.CurrentHeritage());
             for(u32 i = 0; i < m.m_state.owners[heritage].size(); ++i) {
                 if(m.CanBuy(heritage, i))

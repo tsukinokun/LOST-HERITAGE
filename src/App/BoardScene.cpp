@@ -49,10 +49,11 @@ namespace LostHeritage {
         }
 
         std::vector<PlayerSetup> players;
+        const auto               names = SaveFile::ReadNames(4);    // 人の名前（タイトルの「名前」で書いた物）
         for(int i = 0; i < 4; ++i) {
             const bool cpu = i >= m_options.humans;
             const CpuStyle style = static_cast<CpuStyle>(i);    // 4人とも違う性格にする
-            players.push_back({cpu ? std::string("CPU ") + StyleName(style) : "プレイヤー " + std::to_string(i + 1), cpu, style});
+            players.push_back({cpu ? std::string("CPU ") + StyleName(style) : names[static_cast<std::size_t>(i)], cpu, style});
         }
         if(m_options.resume) {
             std::string error;
@@ -113,6 +114,8 @@ namespace LostHeritage {
             m_scene.GetRegistry().GetComponent<FontComponent>(label).outlineWidth = 1.0f;
             m_labels.push_back(label);
         }
+        m_torchMark = Paper::Write(m_scene, "", hlslpp::float2(-1000, -1000), kGold, 0.62f, -1, entt::null, true, Paper::Align::Center);
+        m_scene.GetRegistry().GetComponent<FontComponent>(m_torchMark).outlineWidth = 1.5f;
     }
 
     //----------------------------------------------------------------------------
@@ -180,7 +183,10 @@ namespace LostHeritage {
                     m_hud.SetGuide(m_scene, CpuGuide());
                     m_sound.Play(m_scene, Se::Select);
                 }
-                m_sequencer.Update(deltaTime * PlaySpeed(m_shownPlayer));
+                if(!m_ledgerWait.empty())
+                    HandleLedgerWait();
+                else
+                    m_sequencer.Update(deltaTime * PlaySpeed(m_shownPlayer));
                 if(ended && !m_sequencer.IsBusy() && controls.IsTapped(input))
                     m_toTitle = true;
             }
@@ -746,7 +752,7 @@ namespace LostHeritage {
         } else if(state.phase == Phase::AwaitInvest) {
             const std::string back = controls.Name(Act::Back) + "：もどる";
             if(m_visitPage == VisitPage::Menu)
-                guide = pick + "：選ぶ" + (pad ? "" : "　" + decide + "：旅を続ける");
+                guide = pick + "：選ぶ" + (pad ? "" : "　" + decide + "：選んでいる物に決める");
             else
                 guide = (m_visitPage == VisitPage::Invest ? pick + "：修復に投資する　" : std::string()) + back;
         } else if(state.phase == Phase::AwaitSell) {

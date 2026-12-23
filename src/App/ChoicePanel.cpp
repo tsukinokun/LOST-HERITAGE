@@ -89,6 +89,15 @@ namespace LostHeritage {
         if(!kept || m_focus >= count || (m_focus >= 0 && !m_items[static_cast<std::size_t>(m_focus)].choice.enabled)) {
             m_focus   = m_items.back().choice.enabled ? count - 1 : -1;
             m_steered = false;
+            // 初めに選んでおく物があれば、そこから始める
+            for(int i = 0; i < count; ++i) {
+                const Choice& choice = m_items[static_cast<std::size_t>(i)].choice;
+                if(choice.preferred && choice.enabled) {
+                    m_focus   = i;
+                    m_steered = true;
+                    break;
+                }
+            }
         }
         for(const Item& item : m_items) {
             if(item.body == entt::null)
@@ -115,13 +124,15 @@ namespace LostHeritage {
         m_parts.push_back(Paper::Write(scene, note, float2(-194, -156), kPencil, 0.5f, kOrder + 1, m_base, false, Paper::Align::Left, 410.0f));
         for(std::size_t i = 0; i < m_items.size(); ++i) {
             Item&             item  = m_items[i];
-            const std::string kind  = std::to_string(i % 3);
+            const std::string kind  = item.choice.paint ? "3" : std::to_string(i % 3);
             const float       x     = -38.0f + static_cast<float>((i * 7) % 5) * 4.0f;
             const float       y     = -98.0f + 68.0f * static_cast<float>(i);
             const float4      color = item.choice.enabled || item.choice.done ? kPen : kPencil;
             item.tilt               = static_cast<float>(static_cast<int>(i * 5 % 7) - 3) * 0.007f;
             item.body               = Paper::Picture(scene, "Ticket" + kind, float2(x, y), float2(386, 62), kOrder + 2, m_base);
             m_parts.push_back(item.body);
+            if(item.choice.paint)
+                scene.GetRegistry().GetComponent<SpriteComponent>(item.body).tintColor = *item.choice.paint;
             // 値段は右に大きく書き、その分だけ見出しを詰める
             const bool  priced = !item.choice.price.empty() && !item.choice.done;
             const float width  = priced ? 220.0f : 340.0f;

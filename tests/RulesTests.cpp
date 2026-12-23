@@ -573,7 +573,9 @@ TEST(SoleRestorerDoublesIncome) {
 
     const CommandResult result = match.Submit(BuyProject{last});
     CHECK(HasEvent(result, EventType::SoleRestored));
-    CHECK(match.State().currentPlayer == 1);    // 買う物が無くなったら手番が終わる
+    // 人は、買う物が無くなっても遺産のメニューに残り、自分で旅を続ける
+    CHECK(match.State().phase == Phase::AwaitInvest && match.State().currentPlayer == 0);
+    CHECK(match.Submit(EndInvest{}).accepted && match.State().currentPlayer == 1);
     CHECK(match.SoleRestorer(0) == 0);
     CHECK(match.RestorationPercent(0) == 100);
     CHECK(match.YearlyIncome(0) == income * 2);

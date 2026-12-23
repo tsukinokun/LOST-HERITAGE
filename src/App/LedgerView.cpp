@@ -70,15 +70,23 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     //! 行を書き換えます。
     //----------------------------------------------------------------------------
-    void LedgerView::SetRow(Scene& scene, std::size_t row, const std::string& text, float ratio, bool done) {
+    void LedgerView::SetRow(Scene& scene, std::size_t row, const std::string& text, float ratio, bool done, bool stamp) {
         if(row >= m_rows.size())
             return;
         Paper::SetText(scene, m_rows[row].text, text);
         m_rows[row].target = std::clamp(ratio, 0.0f, 1.0f);
-        if(done)
+        if(done && stamp)
             m_rows[row].pressed = 0.0f;
-        else
+        else if(!done)
             m_rows[row].shown = m_rows[row].target;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 行に判子を押します。
+    //----------------------------------------------------------------------------
+    void LedgerView::Stamp(std::size_t row) {
+        if(row < m_rows.size() && m_rows[row].pressed < 0.0f)
+            m_rows[row].pressed = 0.0f;
     }
 
     //----------------------------------------------------------------------------

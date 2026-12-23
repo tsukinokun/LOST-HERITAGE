@@ -178,6 +178,15 @@ namespace LostHeritage {
                            true,
                            false,
                            select([this] { m_humans = (m_humans + 1) % 5; })});
+        if(m_humans > 0) {
+            const auto  names = SaveFile::ReadNames(m_humans);
+            std::string list;
+            for(const std::string& name : names) list += (list.empty() ? "" : "・") + name;
+            choices.push_back({"名前", list, true, false, [this] {
+                                   m_menu.Clear(m_scene);
+                                   m_nameView.Open(m_scene, m_sound);
+                               }});
+        }
         choices.push_back({"旅の長さ　" + std::to_string(m_years) + "年", "目安　" + JourneyView::TimeText(m_years, m_humans), true, false, [this] {
                                m_menu.Clear(m_scene);
                                m_journeyView.OpenYears(m_scene, m_sound, m_years, m_humans);
@@ -355,6 +364,10 @@ namespace LostHeritage {
                 else
                     ShowMenu();
             }
+        } else if(m_nameView.IsOpen()) {
+            m_nameView.Update(m_scene, deltaTime);
+            if(!m_nameView.IsOpen())
+                ShowMenu();
         } else if(m_journalView.IsOpen()) {
             m_journalView.Update(m_scene, deltaTime);
             if(!m_journalView.IsOpen())

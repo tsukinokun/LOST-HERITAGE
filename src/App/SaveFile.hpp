@@ -78,6 +78,15 @@ namespace LostHeritage::SaveFile {
     //! @return 出すなら true（書いていなければ true）
     [[nodiscard]] bool ReadQuizzes();
 
+    //! プレイヤーの名前を書きます。
+    //! @param  [in] names 1人目からの名前（空なら、決まった呼び名）
+    void WriteNames(const std::vector<std::string>& names);
+
+    //! プレイヤーの名前を読みます。
+    //! @param  [in] count 人数
+    //! @return 1人目からの名前（書いていなければ「プレイヤー 1」など）
+    [[nodiscard]] std::vector<std::string> ReadNames(int count);
+
     //! CPU の番の速さを書きます。
     //! @param  [in] level 速さの段（0：ふつう、1：速い、2：とても速い）
     void WriteCpuSpeed(int level);

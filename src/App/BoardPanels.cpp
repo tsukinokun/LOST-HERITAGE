@@ -122,8 +122,16 @@ namespace LostHeritage {
         const u32           index    = static_cast<u32>(m_match->CurrentHeritage());
         const HeritageData& heritage = m_data.heritages.Rows()[index];
         const i32           percent  = m_match->RestorationPercent(index);
+        // 売り切れか、お金が足りなくても、メニューは出す（状況と、この遺産を知るため）
+        bool buyable = false, open = false;
+        for(u32 i = 0; i < heritage.projects.size(); ++i) {
+            buyable |= m_match->CanBuy(index, i);
+            open |= m_match->State().owners[index][i] < 0;
+        }
+        const std::string investNote = buyable ? "事業を選んで買う" : open ? "所持金が足りない" : heritage.projects.empty() ? "修復する事業が無い" : "すべての事業が修復済み";
         std::vector<Choice> choices;
-        choices.push_back({"修復に投資する", "事業を選んで買う", true, false, [this] { OpenVisitPage(VisitPage::Invest); }});
+        choices.push_back({"修復に投資する", investNote, buyable, false, [this] { OpenVisitPage(VisitPage::Invest); }});
+        choices.back().preferred = true;
         choices.push_back({"この遺産を知る", "登録基準とその意味を読む", true, false, [this] { OpenVisitPage(VisitPage::About); }});
         std::string footer;
         if(!heritage.criteria.empty())
@@ -167,6 +175,9 @@ namespace LostHeritage {
             if(owner < 0 && short_ > 0)
                 detail += "　あと " + Money(short_) + " 足りない";
             choices.push_back({project.name, detail, m_match->CanBuy(index, i), owner >= 0, [this, i] { Submit(BuyProject{i}); }, Money(price)});
+            // 買われていない切符は白、買われた切符は買った人の色（薄めて、文字を読めるように）
+            choices.back().paint     = owner >= 0 ? hlslpp::lerp(PlayerColor(static_cast<u32>(owner)), hlslpp::float4(1, 1, 1, 1), hlslpp::float1(0.45f)) : hlslpp::float4(1, 1, 1, 1);
+            choices.back().preferred = true;    // 買える物のうち最初の1つを選んでおく
         }
         const std::string discount = (m_match->Discount() > 0 ? "　" + std::to_string(m_match->Discount()) + "% 引き" : "") + "　所持金 " + Money(m_match->Current().cash);
         // 季節の恵み（何月に何%）

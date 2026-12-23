@@ -358,6 +358,50 @@ namespace LostHeritage {
             label.position = hlslpp::float3(-1000, -1000, 0);
             label.dirty    = true;
         }
+        PlaceTorchMark();
+    }
+
+    //----------------------------------------------------------------------------
+    //! 灯が画面の外にあるとき、画面の端にその向きを示す印を置きます。
+    //----------------------------------------------------------------------------
+    void BoardScene::PlaceTorchMark() {
+        auto&                registry = m_scene.GetRegistry();
+        EngineContext&       context  = GetEngineContext(m_scene);
+        const auto&          lens     = registry.GetComponent<CameraComponent>(m_camera);
+        const hlslpp::float2 screen(static_cast<float>(context.window->GetWidth()), static_cast<float>(context.window->GetHeight()));
+        auto&                mark = registry.GetComponent<TransformComponent>(m_torchMark);
+        hlslpp::float2       pixel(0, 0);
+        const bool           front  = CameraUtility::WorldToScreenPoint(lens, m_nodePositions[m_shownTorch], screen, pixel);
+        const auto           at     = GetUICanvas(registry).ToUI(pixel);
+        const auto           corner = GetUICanvas(registry).ToUI(hlslpp::float2(0, 0));
+        // 紙と重ならないよう、左の紙の幅と下の手帳の高さだけ内側を、見えている範囲とする
+        const float left = float(corner.x) + 390.0f, right = 1280.0f - float(corner.x) - 70.0f;
+        const float top = float(corner.y) + 40.0f, bottom = 720.0f - float(corner.y) - 150.0f;
+        const float x = float(at.x), y = float(at.y);
+        const bool  hidden = m_ledger.IsOpen() || m_panel.IsOpen() || m_match->State().phase == Phase::MatchEnd;
+        if(hidden || (front && x > left && x < right && y > top && y < bottom)) {
+            mark.position = hlslpp::float3(-1000, -1000, 0);
+            mark.dirty    = true;
+            return;
+        }
+        // 画面の真ん中から灯への向き（カメラの後ろなら逆になる）
+        const float cx = (left + right) * 0.5f, cy = (top + bottom) * 0.5f;
+        float       dx = (x - cx) * (front ? 1.0f : -1.0f), dy = (y - cy) * (front ? 1.0f : -1.0f);
+        if(std::abs(dx) < 1e-3f && std::abs(dy) < 1e-3f)
+            dy = -1.0f;
+        // 向きを8つに分けて矢印を選ぶ
+        static const char* const kArrows[8] = {"→", "↘", "↓", "↙", "←", "↖", "↑", "↗"};
+        const float              angle      = std::atan2(dy, dx);
+        const int                sector     = (static_cast<int>(std::lround(angle / (3.14159265f / 4.0f))) + 8) % 8;
+        // 範囲の縁まで伸ばす
+        const float scale = std::min(std::abs(dx) > 1e-3f ? ((dx > 0 ? right : left) - cx) / dx : 1e9f, std::abs(dy) > 1e-3f ? ((dy > 0 ? bottom : top) - cy) / dy : 1e9f);
+        const std::string distance = std::to_string(m_data.board.Distance(m_match->Current().node, m_shownTorch));
+        const std::string text     = dx < 0 ? std::string(kArrows[sector]) + " 灯 " + distance : "灯 " + distance + " " + kArrows[sector];
+        auto&             font     = registry.GetComponent<FontComponent>(m_torchMark);
+        if(font.text != text)
+            font.text = text;
+        mark.position = hlslpp::float3(cx + dx * scale, cy + dy * scale + std::sin(m_time * 4.0f) * 2.0f, 0.0f);
+        mark.dirty    = true;
     }
 
     //----------------------------------------------------------------------------

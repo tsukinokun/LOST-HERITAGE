@@ -160,6 +160,35 @@ namespace LostHeritage::SaveFile {
     }
 
     //----------------------------------------------------------------------------
+    //! プレイヤーの名前を書きます。
+    //----------------------------------------------------------------------------
+    void WriteNames(const std::vector<std::string>& names) {
+        std::string text;
+        for(const std::string& name : names) text += name + "\n";
+        Write("names.txt", text);
+    }
+
+    //----------------------------------------------------------------------------
+    //! プレイヤーの名前を読みます。
+    //----------------------------------------------------------------------------
+    std::vector<std::string> ReadNames(int count) {
+        std::vector<std::string> names;
+        std::istringstream       lines(Read("names.txt"));
+        std::string              line;
+        while(static_cast<int>(names.size()) < count && std::getline(lines, line)) {
+            if(!line.empty() && line.back() == '\r')
+                line.pop_back();
+            names.push_back(line);
+        }
+        names.resize(static_cast<std::size_t>(count));
+        for(int i = 0; i < count; ++i) {
+            if(names[static_cast<std::size_t>(i)].empty())
+                names[static_cast<std::size_t>(i)] = "プレイヤー " + std::to_string(i + 1);
+        }
+        return names;
+    }
+
+    //----------------------------------------------------------------------------
     //! クイズを出すかを書きます。
     //----------------------------------------------------------------------------
     void WriteQuizzes(bool on) {

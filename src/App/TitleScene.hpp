@@ -7,6 +7,7 @@
 #include "App/ControlsView.hpp"
 #include "App/JournalView.hpp"
 #include "App/JourneyView.hpp"
+#include "App/NameView.hpp"
 #include "App/PageTurn.hpp"
 #include "App/Sound.hpp"
 #include "App/Atlas.hpp"
@@ -92,6 +93,7 @@ namespace LostHeritage {
         JournalView                       m_journalView;                // 記録帳の画面
         JourneyView                       m_journeyView;                // 旅先と旅の長さを選ぶ画面
         ControlsView                      m_controlsView;               // 操作の準備の画面
+        NameView                          m_nameView;                   // プレイヤーの名前を書く画面
         ChoicePanel                       m_menu;                       // メニュー
         Sound                             m_sound;                      // 音
         PageTurn                          m_turn;                       // 場面の切り替え

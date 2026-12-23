@@ -98,8 +98,9 @@ namespace LostHeritage {
             scrap.thumb     = Picture(scene, "Thumb", float2(-82, -3), float2(40, 40), order - 9, scrap.paper);
             scrap.underline = Picture(scene, "Underline", float2(16, -2), float2(160, 12), order - 9, scrap.paper);
             scrap.name      = Write(scene, "", float2(-58, -18), kPen, 0.5f, order - 8, scrap.paper, false, Align::Left);
-            scrap.cash      = Write(scene, "", float2(-58, 11), kPen, 0.58f, order - 8, scrap.paper, true, Align::Left);
-            scrap.detail    = Write(scene, "", float2(128, 13), kPencil, 0.42f, order - 8, scrap.paper, false, Align::Right);
+            // 10億を超えても重ならないように、所持金と総資産で幅を分け合い、長ければ縮める
+            scrap.cash      = Write(scene, "", float2(-58, 11), kPen, 0.58f, order - 8, scrap.paper, true, Align::Left, 108.0f);
+            scrap.detail    = Write(scene, "", float2(128, 13), kPencil, 0.42f, order - 8, scrap.paper, false, Align::Right, 74.0f);
             scrap.mark      = Write(scene, "", float2(132, -18), kRed, 0.42f, order - 8, scrap.paper, false, Align::Right);
             registry.GetComponent<SpriteComponent>(scrap.thumb).uvRect = float4(0.25f * static_cast<float>(i % 4), 0.0f, 0.25f * static_cast<float>(i % 4 + 1), 1.0f);
             auto& line     = registry.GetComponent<SpriteComponent>(scrap.underline);

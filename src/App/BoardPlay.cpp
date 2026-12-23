@@ -361,16 +361,52 @@ namespace LostHeritage {
             m_sound.Play(m_scene, Se::Result);
         });
         delay += 1.6f;
+        // 人の行の判子は、その人が見終えて決める操作をしたときに押す
         for(std::size_t i = 0; i < lines.size(); ++i) {
-            m_sequencer.Schedule(delay, [this, line = lines[i], i, ratio] {
-                m_ledger.SetRow(m_scene, i, "総資産 " + Money(line.after) + "　（収益 +" + Money(line.income) + "）", ratio(line.after), true);
+            const bool human = !m_match->State().players[lines[i].player].isCpu;
+            m_sequencer.Schedule(delay, [this, line = lines[i], i, ratio, human] {
+                m_ledger.SetRow(m_scene, i, "総資産 " + Money(line.after) + "　（収益 +" + Money(line.income) + "）", ratio(line.after), true, !human);
                 if(line.income > 0)
                     m_sound.Play(m_scene, Se::Gain);
             });
             delay += 0.8f;
         }
-        delay += 1.8f;
+        delay += 0.6f;
+        // 人がいれば、全員が決める操作をするまで、ここで演出を止める
+        m_sequencer.Schedule(delay, [this, order] {
+            m_ledgerWait.clear();
+            for(std::size_t row = 0; row < order.size(); ++row) {
+                if(!m_match->State().players[order[row]].isCpu)
+                    m_ledgerWait.push_back({order[row], row});
+            }
+            if(!m_ledgerWait.empty())
+                m_hud.SetGuide(m_scene, "見終えたら、それぞれ " + Controls::Get().Name(Act::Decide) + " を押す");
+        });
+        delay += 1.2f;
         m_sequencer.Schedule(delay, [this] { m_ledger.Close(m_scene); });
+    }
+
+    //----------------------------------------------------------------------------
+    //! 決算の帳面で、人がそれぞれ見終えたかを受け取ります。
+    //----------------------------------------------------------------------------
+    void BoardScene::HandleLedgerWait() {
+        const auto& input    = *GetEngineContext(m_scene).inputSystem;
+        auto&       controls = Controls::Get();
+        const bool  alone    = Humans() <= 1;
+        for(std::size_t i = 0; i < m_ledgerWait.size();) {
+            // 2人以上なら、その人の機器の決める操作だけを見る
+            controls.SetOwner(static_cast<int>(m_ledgerWait[i].player), alone);
+            if(controls.IsTapped(input)) {
+                m_ledger.Stamp(m_ledgerWait[i].row);
+                m_sound.Play(m_scene, Se::Select);
+                m_ledgerWait.erase(m_ledgerWait.begin() + static_cast<std::ptrdiff_t>(i));
+            } else {
+                ++i;
+            }
+        }
+        UpdateOwner();
+        if(m_ledgerWait.empty())
+            m_hud.SetGuide(m_scene, "");
     }
 
     //----------------------------------------------------------------------------

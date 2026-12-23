@@ -111,6 +111,9 @@ namespace LostHeritage {
         //! 遺産の名前を置きます。重なる名前は、大事な方だけを見せます。
         void PlaceLabels();
 
+        //! 灯が画面の外にあるとき、画面の端にその向きを示す印を置きます。
+        void PlaceTorchMark();
+
         //! 光の粒を撒きます。
         //! @param  [in] position 位置
         //! @param  [in] count    粒の数
@@ -311,6 +314,9 @@ namespace LostHeritage {
         //! @param  [in,out] delay  演出を始める時間。演出の終わりまで進む
         void PlaySettlement(const std::vector<GameEvent>& events, float& delay);
 
+        //! 決算の帳面で、人がそれぞれ見終えたかを受け取ります。全員が済めば、演出の続きに戻ります。
+        void HandleLedgerWait();
+
         //! 結果発表の演出を予約します。
         //! @param  [in,out] delay 演出を始める時間。演出の終わりまで進む
         void PlayResult(float& delay);
@@ -341,6 +347,13 @@ namespace LostHeritage {
         std::unique_ptr<Match>   m_match;        // 試合（データが読めなければ空）
         CpuAgent                 m_cpu;          // CPU
         Tsukino::Core::Sequencer m_sequencer;    // 演出の段取り
+
+        //! 決算を見終えるのを待っている人です。
+        struct LedgerWait {
+            u32         player = 0;    // プレイヤー
+            std::size_t row    = 0;    // 決算の行
+        };
+        std::vector<LedgerWait> m_ledgerWait;    // 決算を見終えていない人（空なら待たない）
 
         //! 遺産1つの見た目です。
         struct LandmarkView {
@@ -412,6 +425,7 @@ namespace LostHeritage {
         float               m_rattle  = 0.0f;    // 次に手の中で鳴る時刻
         Hud                 m_hud;               // 旅の手帳
         std::vector<Entity> m_labels;            // 名札（近くの遺産に使い回す）
+        Entity              m_torchMark{};       // 灯が画面の外にあるとき、その向きを示す印
         std::vector<float>  m_labelWidths;       // 遺産の名前の幅の半分
         ChoicePanel            m_panel;               // 選ぶ画面
         Sound                  m_sound;               // 音

@@ -449,9 +449,9 @@ def sheet():
 
 
 def tickets():
-    """切符と、もぎ取られる半券。3色"""
+    """切符と、もぎ取られる半券。3色と、色を掛けて使う白（3番）"""
     h = 124
-    for i, color in enumerate(((216, 190, 170), (190, 202, 190), (214, 204, 170))):
+    for i, color in enumerate(((216, 190, 170), (190, 202, 190), (214, 204, 170), (240, 236, 226))):
         for name, w in (("Ticket", 772), ("TicketStub", 136)):
             body = paper((w, h), color, 410 + i, stain=.2)
             d = ImageDraw.Draw(body)

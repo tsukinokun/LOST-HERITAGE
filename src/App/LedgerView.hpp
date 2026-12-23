@@ -42,7 +42,12 @@ namespace LostHeritage {
         //! @param  [in] text  文
         //! @param  [in] ratio 棒の長さ（0〜1）
         //! @param  [in] done  書き終えたか（判子を押す）。false なら、棒をすぐにその長さにする
-        void SetRow(Tsukino::ECS::Scene& scene, std::size_t row, const std::string& text, float ratio, bool done);
+        //! @param  [in] stamp done のとき、判子も押すか（false なら棒だけ伸ばし、判子は Stamp で押す）
+        void SetRow(Tsukino::ECS::Scene& scene, std::size_t row, const std::string& text, float ratio, bool done, bool stamp = true);
+
+        //! 行に判子を押します。
+        //! @param  [in] row 行の番号
+        void Stamp(std::size_t row);
 
         //! 動かします。
         //! @param  [in] scene     シーン

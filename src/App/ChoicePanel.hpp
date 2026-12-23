@@ -9,6 +9,7 @@
 #include <hlsl++.h>
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,8 @@ namespace LostHeritage {
         std::function<void()> action;            // 選んだときの処理
         std::string           price;             // 値段（切符の見た目だけ。空なら書かない）
         bool                  back = false;      // 戻る操作でも選べるか（終わりの荷札だけ）
+        bool                  preferred = false; // 初めに選んでおくか（選べる物のうち最初の1つ）
+        std::optional<hlslpp::float4> paint;    // 切符の色（白い切符にこの色を掛ける。無ければ3色を順に使う）
     };
 
     //! 選ぶ画面の見た目です。
