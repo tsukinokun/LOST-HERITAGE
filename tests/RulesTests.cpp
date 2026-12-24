@@ -5,6 +5,7 @@
 #include "Rules/CpuAgent.hpp"
 #include "Rules/Journal.hpp"
 #include "Rules/SaveData.hpp"
+#include "Rules/Tutorial.hpp"
 
 #include <Tsukino/Core/Testing/UnitTest.hpp>
 
@@ -1456,5 +1457,155 @@ TEST(PricesGrowAndFameCosts) {
         const auto  read = ReadSave(atlas, text, error);
         CHECK(read && read->players[1].cash == cash + heritage.retired.front().cost);
         break;
+    }
+}
+
+TEST(EveryWorldHeritageHasAnIntroduction) {
+    // ひとつの世界の28件には、自分たちの言葉の紹介がある
+    const GameData& data = RealData();
+    for(const HeritageData& heritage : data.heritages.Rows()) {
+        const AboutData* about = data.AboutOf(heritage);
+        CHECK(about && !about->text.empty());
+    }
+    // 記事名がわかれば記事へ、わからなければ名前で探すページへ。日本語は %XX にする
+    const HeritageData& kyoto = *data.heritages.Find("kyoto");
+    CHECK(data.WikipediaUrl(kyoto).rfind("https://ja.wikipedia.org/wiki/%E5%8F%A4", 0) == 0);
+    HeritageData unknown = kyoto;
+    unknown.number       = 999999;
+    unknown.name         = "A b";
+    CHECK(data.WikipediaUrl(unknown) == "https://ja.wikipedia.org/w/index.php?search=A%20b");
+}
+
+namespace {
+    // 人の番で、待っている物に答えて番を終える（クイズと出来事は1番目、売却は最初の事業、ルーレットはそのまま止める）
+    void FinishHumanTurn(Match& match) {
+        for(int guard = 0; guard < 100 && !match.Current().isCpu; ++guard) {
+            const Phase phase = match.State().phase;
+            if(phase == Phase::AwaitQuiz)
+                match.Submit(AnswerQuiz{0});
+            else if(phase == Phase::AwaitPlaceChoice)
+                match.Submit(ChoosePlace{0});
+            else if(phase == Phase::AwaitSell)
+                match.Submit(match.OwnedProjects(match.State().currentPlayer).front());
+            else if(phase == Phase::AwaitInvest)
+                match.Submit(EndInvest{});
+            else if(phase == Phase::AwaitRoulette)
+                match.Submit(StopRoulette{0});
+            else if(phase == Phase::AwaitListen)
+                match.Submit(Listen{false});
+            else
+                return;
+        }
+    }
+
+    // CPU の番を、人の番が来るか試合が終わるまで進める
+    void PlayCpuTurns(Match& match) {
+        CpuAgent cpu;
+        for(int guard = 0; guard < 1000 && match.State().phase != Phase::MatchEnd && match.Current().isCpu; ++guard) match.Submit(cpu.Decide(match));
+    }
+
+    // はじめての旅の出目で振る
+    bool RollTutorialDice(Match& match, i32 total) {
+        const std::vector<i32> faces = Tutorial::Faces(match, total);
+        const auto             spins = match.DiceSpins();
+        if(faces.size() != spins.size())
+            return false;
+        RollDice roll;
+        for(std::size_t i = 0; i < spins.size(); ++i) roll.stops.push_back(spins[i].StopFor(faces[i] - 1, static_cast<i32>(i) * 5));
+        match.Submit(roll);
+        return match.State().phase == Phase::AwaitMove && match.State().dice == total;
+    }
+
+    // ちょうどの歩数で goal へ進んで止まる
+    bool WalkTo(Match& match, i32 goal) {
+        const MatchState& state = match.State();
+        for(const auto& way : match.Data().board.PathsExactly(match.Current().node, static_cast<u32>(state.StepsLeft()))) {
+            if(static_cast<i32>(way.back()) != goal)
+                continue;
+            for(std::size_t i = 1; i < way.size(); ++i) match.Submit(StepTo{way[i]});
+            return match.Submit(ConfirmMove{}).accepted;
+        }
+        return false;
+    }
+
+    bool BuyCheapest(Match& match) {
+        const u32 heritage = static_cast<u32>(match.CurrentHeritage());
+        for(u32 i = 0; i < match.State().owners[heritage].size(); ++i) {
+            if(match.CanBuy(heritage, i))
+                return match.Submit(BuyProject{i}).accepted;
+        }
+        return false;
+    }
+
+    i32 CardSlot(const Match& match, const char* id) {
+        const auto& cards = match.Current().cards;
+        const auto  card  = match.Data().cards.IndexOf(id);
+        const auto  found = std::find(cards.begin(), cards.end(), card.value_or(~0u));
+        return found == cards.end() ? -1 : static_cast<i32>(found - cards.begin());
+    }
+
+    // はじめての旅を、付箋の通りに遊ぶ。学ぶ場面がすべて来たかを返す
+    bool PlayTutorial(Tsukino::u64 seed) {
+        const GameData& data  = RealData();
+        Match           match(data, Tutorial::Start(data, "A", "B", seed));
+        const auto&     state = match.State();
+        const auto      leg   = [&](std::size_t i) { return Tutorial::kLegs[i]; };
+        bool            ok    = state.phase == Phase::AwaitAction && state.month == 9 && match.Current().cards.size() == 2;
+
+        // 1番目の番：万里の長城でクイズに答え、職人の約束で安く事業を買う
+        const auto answer = [&] {
+            while(state.phase == Phase::AwaitQuiz || state.phase == Phase::AwaitPlaceChoice) match.Submit(state.phase == Phase::AwaitQuiz ? Command(AnswerQuiz{0}) : Command(ChoosePlace{0}));
+        };
+        ok = ok && RollTutorialDice(match, Tutorial::Dice(match, leg(0))) && WalkTo(match, Tutorial::Goal(match, leg(0))) && state.phase == Phase::AwaitQuiz;
+        answer();
+        const i32 craftsman = CardSlot(match, "craftsman");
+        ok = ok && state.phase == Phase::AwaitInvest && craftsman >= 0 && match.Submit(UseCard{static_cast<u32>(craftsman)}).accepted && match.Discount() == 30 && BuyCheapest(match);
+        FinishHumanTurn(match);
+        PlayCpuTurns(match);
+        ok = ok && state.phase == Phase::AwaitAction && state.currentPlayer == 0 && state.month == 10 && state.torchNode == *data.heritages.IndexOf("angkor");
+
+        // 2番目の番：追い風の帆でサイコロを2個にして灯へ。影は CPU に憑く
+        ok = ok && match.Submit(UseCard{static_cast<u32>(CardSlot(match, "tailwind"))}).accepted && state.diceCount == 2;
+        ok = ok && Tutorial::Dice(match, leg(1)) == 4;
+        ok = ok && RollTutorialDice(match, 4);
+        ok = ok && WalkTo(match, Tutorial::Goal(match, leg(1)));
+        answer();
+        ok = ok && state.phase == Phase::AwaitRoulette && state.roulette == RouletteKind::Torch;
+        ok = ok && match.Submit(StopRoulette{0}).accepted;
+        answer();
+        ok = ok && state.phase == Phase::AwaitInvest && state.shadowPlayer == 1;
+        ok = ok && BuyCheapest(match);
+        FinishHumanTurn(match);
+        PlayCpuTurns(match);
+        ok = ok && state.phase == Phase::AwaitAction && state.currentPlayer == 0 && state.month == 11;
+
+        // 3番目の番：隣の収入のマスで、ルーレットを止める
+        ok = ok && RollTutorialDice(match, Tutorial::Dice(match, leg(2))) && WalkTo(match, Tutorial::Goal(match, leg(2)));
+        ok = ok && state.phase == Phase::AwaitRoulette && state.roulette == RouletteKind::Income;
+        FinishHumanTurn(match);
+        PlayCpuTurns(match);
+        ok = ok && state.phase == Phase::AwaitAction && state.currentPlayer == 0 && state.month == 12;
+
+        // 4番目の番：好きに進むと、決算で旅が終わる
+        if(ok) {
+            match.Submit(RollDice{{0}});
+            const auto ways = data.board.PathsExactly(match.Current().node, static_cast<u32>(state.StepsLeft()));
+            for(std::size_t i = 1; i < ways.front().size(); ++i) match.Submit(StepTo{ways.front()[i]});
+            match.Submit(ConfirmMove{});
+            FinishHumanTurn(match);
+            PlayCpuTurns(match);
+        }
+        return ok && state.phase == Phase::MatchEnd;
+    }
+}    // namespace
+
+TEST(TutorialReachesEveryLesson) {
+    // 決めた種なら、灯は動かず、出目に足す数も付かないので、付箋の通りに遊ぶと学ぶ場面がすべて来る
+    CHECK(PlayTutorial(Tutorial::kSeed));
+    // 狙った目で止めるコマ数は、押したコマ数より後で、その面に止まる
+    const Spin spin{6, 2, 3};
+    for(i32 face = 0; face < 6; ++face) {
+        const i32 stop = spin.StopFor(face, 10);
+        CHECK(stop >= 10 && stop < 16 && spin.Result(stop) == face);
     }
 }

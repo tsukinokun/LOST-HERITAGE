@@ -5,6 +5,7 @@
 #include "Rules/GameData.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -22,6 +23,11 @@ namespace LostHeritage {
     template <class Archive>
     void load(Archive& archive, MemoryData& m) {
         archive(make_nvp("text", m.text), make_nvp("question", m.question), make_nvp("source", m.source));
+    }
+
+    template <class Archive>
+    void load(Archive& archive, AboutData& a) {
+        archive(make_nvp("text", a.text), make_nvp("wiki", a.wiki));
     }
 
     template <class Archive>
@@ -298,6 +304,32 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     //! 何が評価されたかを返します。
     //----------------------------------------------------------------------------
+    std::string GameData::WikipediaUrl(const HeritageData& heritage) const {
+        // アドレスに使えない文字は %XX にする（UTF-8 のバイトごと）
+        const auto encode = [](const std::string& text) {
+            static constexpr char kHex[] = "0123456789ABCDEF";
+            std::string           out;
+            for(const char c : text) {
+                const auto byte = static_cast<unsigned char>(c);
+                if((byte < 0x80 && std::isalnum(byte)) || c == '-' || c == '_' || c == '.' || c == '~') {
+                    out += c;
+                    continue;
+                }
+                out += '%';
+                out += kHex[byte >> 4];
+                out += kHex[byte & 15];
+            }
+            return out;
+        };
+        const AboutData* about = AboutOf(heritage);
+        if(about && !about->wiki.empty()) {
+            std::string title = about->wiki;
+            std::replace(title.begin(), title.end(), ' ', '_');
+            return "https://ja.wikipedia.org/wiki/" + encode(title);
+        }
+        return "https://ja.wikipedia.org/w/index.php?search=" + encode(heritage.name);
+    }
+
     std::string GameData::Appraisal(const HeritageData& heritage) const {
         if(!heritage.note.empty())
             return heritage.note;
@@ -433,6 +465,9 @@ namespace LostHeritage {
             if(const std::string reason = ValidateHeritage(heritage); !reason.empty())
                 return fail(reason);
         }
+
+        if(!abouts.Load(folder + "/HeritageAbout.json", "abouts"))
+            return fail(abouts.Error());
 
         if(!memories.Load(folder + "/Memories.json", "memories"))
             return fail(memories.Error());

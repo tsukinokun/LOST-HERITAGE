@@ -153,6 +153,7 @@ namespace LostHeritage {
         m_auto  = false;
         m_time  = 0.0f;
         m_rest  = 0.0f;
+        m_aim.clear();
         for(std::size_t i = 0; i < m_count && i < spins.size(); ++i) {
             m_dice[i].spin     = spins[i];
             m_dice[i].position = 0.0f;
@@ -184,7 +185,9 @@ namespace LostHeritage {
             Die& die = m_dice[i];
             if(die.stop >= 0)
                 continue;
-            die.stop     = static_cast<i32>(die.position);
+            die.stop = static_cast<i32>(die.position);
+            if(i < m_aim.size() && m_aim[i] > 0)
+                die.stop = die.spin.StopFor(m_aim[i] - 1, static_cast<i32>(std::ceil(die.position)));
             die.from     = die.position;
             die.stopTime = 0.0f;
             return true;

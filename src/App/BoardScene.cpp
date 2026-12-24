@@ -39,6 +39,13 @@ namespace LostHeritage {
         bloom.threshold = 2.2f;
         bloom.intensity = 0.35f;
 
+        if(m_options.tutorial) {
+            // はじめての旅は、ひとつの世界の盤で1人。記録は残さない
+            m_options.map      = Tutorial::kMap;
+            m_options.humans   = 1;
+            m_options.autosave = false;
+            m_options.resume   = false;
+        }
         if(m_options.resume) {
             if(const auto summary = ReadSaveSummary(SaveFile::ReadMatch(m_options.slot)))
                 m_options.map = summary->map;
@@ -64,11 +71,14 @@ namespace LostHeritage {
                 SaveFile::KeepBrokenMatch(m_options.slot);
             }
         }
+        if(m_options.tutorial)
+            m_match = std::make_unique<Match>(m_data, Tutorial::Start(m_data, names[0], std::string("CPU ") + StyleName(CpuStyle::Balanced)));
         if(!m_match) {
             Tsukino::Core::Log::Info("Match seed: " + std::to_string(m_options.seed));
             m_match = std::make_unique<Match>(m_data, players, m_options.years, m_options.seed);
         }
-        m_match->EnableQuizzes(SaveFile::ReadQuizzes());
+        m_match->EnableQuizzes(m_options.tutorial || SaveFile::ReadQuizzes());
+        m_lessonMonth = m_match->State().month;
         m_cpuSpeed = SaveFile::ReadCpuSpeed();
         m_autoStop = SaveFile::ReadAutoStop();
         m_hints.Load();
@@ -188,6 +198,7 @@ namespace LostHeritage {
                     HandleLedgerWait();
                 else
                     m_sequencer.Update(deltaTime * PlaySpeed(m_shownPlayer));
+                UpdateTutorial(deltaTime);
                 if(ended && !m_sequencer.IsBusy() && controls.IsTapped(input))
                     m_toTitle = true;
             }
@@ -200,9 +211,10 @@ namespace LostHeritage {
                 } else if(m_match->State().phase == Phase::AwaitListen && IsHumanDeciding()) {
                     HandleMemory(deltaTime);
                 } else if(m_match->State().phase != Phase::MatchEnd) {
-                    if(IsHumanDeciding())
-                        HandleInput();
-                    else
+                    if(IsHumanDeciding()) {
+                        if(!HandleTutorial())
+                            HandleInput();
+                    } else
                         Submit(m_cpu.Decide(*m_match));
                 }
             }
@@ -383,6 +395,16 @@ namespace LostHeritage {
         const bool  tag    = Controls::Get().UsesKeyboard() && m_hud.IsTagClicked(m_scene);
         const bool  decide = tag || Controls::Get().IsPressed(input, Act::Decide);
 
+        // 進む先を選ぶ間は、速さの操作で、カーソルで選ぶか旗で選ぶかを切り替える（人ごとに覚える）
+        if(IsChoosingWay() && m_walk.empty() && m_undo == 0 && Controls::Get().IsPressed(input, Act::Speed)) {
+            bool& flags = m_flagMode[m_match->State().currentPlayer % m_flagMode.size()];
+            flags       = !flags;
+            m_aim = m_frameNode = -1;
+            m_hud.Say(flags ? "旗を順に選んで進む" : "カーソルで地図を見渡して選ぶ");
+            m_sound.Play(m_scene, Se::Select);
+            m_viewDirty = true;
+        }
+
         switch(m_match->State().phase) {
             case Phase::AwaitAction:
                 if(decide && (tag || !m_panel.IsOpen()))
@@ -428,16 +450,31 @@ namespace LostHeritage {
         }
         // 自動で止まる設定なら、最後の1歩の演出が終わったところで止まる（演出の間に戻る操作をすれば戻れる）
         if((confirm || m_autoStop) && state.StepsLeft() == 0) {
+            // はじめての旅では、付箋の行き先に着くまで止まらない（そこへ行けないときは、どこでも止まれる）
+            if(const i32 goal = TutorialGoal(); goal >= 0 && static_cast<i32>(m_match->Current().node) != goal) {
+                const auto ways = m_data.board.PathsExactly(state.path.front(), static_cast<u32>(state.dice));
+                if(std::any_of(ways.begin(), ways.end(), [goal](const std::vector<u32>& way) { return static_cast<i32>(way.back()) == goal; })) {
+                    if(confirm)
+                        m_hud.Say(NodeName(static_cast<u32>(goal)) + " へ進もう（" + controls.Name(Act::Back) + "：戻る）");
+                    return;
+                }
+            }
             m_jump = 0;
             Submit(ConfirmMove{});
             return;
         }
         AimFlag();
-        i32 node = NeighborFromArrowKeys();
+        // カーソルで選ぶ人は、前・次の操作でカーソルを旗へ飛ばす。方向の操作はカーソルを動かす
+        if(UsesCursor() && m_aim >= 0) {
+            m_cursor    = m_nodePositions[static_cast<u32>(m_aim)];
+            m_aim       = -1;
+            m_frameNode = -1;
+        }
+        i32 node = UsesCursor() ? -1 : NeighborFromArrowKeys();
         if(node < 0 && controls.UsesKeyboard() && input.IsKeyPressed(KeyCode::LButton) && !m_hud.IsPointed(m_scene))
             node = PickTarget();
         if(node < 0 && confirm)
-            node = m_aim;
+            node = UsesCursor() ? m_cursorPick : m_aim;
         if(node < 0)
             return;
         m_aim = m_frameNode = -1;
@@ -506,6 +543,10 @@ namespace LostHeritage {
     //! サイコロを手に取って振り始めます。
     //----------------------------------------------------------------------------
     void BoardScene::StartDice() {
+        if(!TutorialAllows(TutorialLock::Dice)) {
+            m_hud.Say("付箋に書いたことを、先にしよう");
+            return;
+        }
         m_rolling = true;
         m_rattle  = 0.0f;
         m_panel.Clear(m_scene);
@@ -559,10 +600,12 @@ namespace LostHeritage {
             if(held || m_dice.Time() < kMinShake)
                 return;
             m_sound.Play(m_scene, Se::Dice);
-            if(m_match->State().fixedDice > 0)
+            if(m_match->State().fixedDice > 0) {
                 m_dice.Show({m_match->State().fixedDice});
-            else
+            } else {
                 m_dice.Throw(m_match->DiceSpins());
+                m_dice.Aim(TutorialFaces());    // はじめての旅では、学ぶ場面に合う目で止める
+            }
             m_hud.SetTag(m_scene, "止める！", Controls::Get().Name(Act::Decide));
             m_hud.SetGuide(m_scene, DiceGuide());
             m_hud.Say("どこで止めようか");
@@ -584,6 +627,31 @@ namespace LostHeritage {
         constexpr float kMaxSpin = 8.0f;    // 押さなければ、この時間で止まる
         const auto&     input    = *GetEngineContext(m_scene).inputSystem;
         const bool      cpu      = m_match->Current().isCpu;
+        // 灯に着いたら、援助金のルーレットの前に、光の柱を伸ばして祝う
+        if(!m_roulette.IsOpen() && m_match->State().roulette == RouletteKind::Torch) {
+            constexpr float kArrival = 2.6f;
+            const u32       torch    = m_match->State().torchNode;
+            if(m_arrival < 0.0f) {
+                m_arrival   = 0.0f;
+                m_beamBoost = 1.0f;
+                m_lookNode  = static_cast<i32>(torch);
+                m_sound.Play(m_scene, Se::Torch);
+                m_hud.Say(m_match->Current().name + " が灯にたどり着いた！");
+                Sparkle(m_nodePositions[torch], 80);
+            }
+            const float before = m_arrival;
+            m_arrival += deltaTime * (cpu ? PlaySpeed(m_match->State().currentPlayer) : 1.0f);
+            // 花火のように、間を置いて粒を打ち上げる
+            for(const float at : {0.55f, 1.1f, 1.6f}) {
+                if(before < at && m_arrival >= at) {
+                    Sparkle(m_nodePositions[torch] + hlslpp::float3(0.0f, 1.5f + at * 2.0f, 0.0f), 50, PlayerColor(m_match->State().currentPlayer), kGold);
+                    m_sound.Play(m_scene, Se::Gain);
+                }
+            }
+            if(m_arrival < kArrival)
+                return;
+            m_lookNode = -1;
+        }
         if(!m_roulette.IsOpen()) {
             // カードのルーレットならカードの名前、ぶっ飛びなら飛ぶ先の遺産の名前を面に書く
             std::vector<std::string> names;
@@ -612,6 +680,7 @@ namespace LostHeritage {
         if(signals.settled && m_roulette.IsBest())
             m_sound.Play(m_scene, Se::Result);
         if(signals.finished) {
+            m_arrival      = -1.0f;
             const i32 stop = m_roulette.StopCount();
             m_roulette.Close(m_scene);
             Submit(StopRoulette{stop});
@@ -643,6 +712,63 @@ namespace LostHeritage {
             }
         }
         return picked;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 手番の人が、カーソルで進む先を選ぶかを返します。
+    //----------------------------------------------------------------------------
+    bool BoardScene::UsesCursor() const {
+        return !m_flagMode[m_match->State().currentPlayer % m_flagMode.size()];
+    }
+
+    //----------------------------------------------------------------------------
+    //! 進む先を選ぶカーソルを動かします。
+    //----------------------------------------------------------------------------
+    void BoardScene::MoveCursor(float deltaTime) {
+        auto&      registry = m_scene.GetRegistry();
+        const bool active   = IsChoosingWay() && UsesCursor() && m_match->State().StepsLeft() > 0 && !m_paused && !m_sequencer.IsBusy() && m_walk.empty() && m_undo == 0;
+        auto&      model    = registry.GetComponent<ModelComponent>(m_cursorMark);
+        if(!active) {
+            m_cursorOn      = false;
+            m_cursorPick    = -1;
+            model.visible   = false;
+            return;
+        }
+        const hlslpp::float3 here = m_nodePositions[m_match->Current().node];
+        if(!m_cursorOn) {
+            m_cursorOn = true;
+            m_cursor   = here;
+        }
+        // 引いて見ているほど、速く大きく動かす
+        const auto& input = *GetEngineContext(m_scene).inputSystem;
+        const auto  held  = [&](Act act) { return Controls::Get().IsDown(input, act) ? 1.0f : 0.0f; };
+        const float reach = 1.0f + m_zoom * 3.0f;
+        const float speed = 5.0f * reach;
+        const float x     = float(m_cursor.x) + (held(Act::Right) - held(Act::Left)) * speed * deltaTime;
+        const float z     = float(m_cursor.z) + (held(Act::Up) - held(Act::Down)) * speed * deltaTime;
+        // 端をまたいでも、コマから半周より遠くへは行かない
+        m_cursor = hlslpp::float3(float(here.x) + m_world.WrappedDelta(float(here.x), x), 0.0f, z);
+
+        // 近くにある、行ける旗かマスに合わせる
+        float nearest = 1.2f * reach;
+        m_cursorPick  = -1;
+        for(const u32 node : Targets()) {
+            const float dx     = m_world.WrappedDelta(x, float(m_nodePositions[node].x));
+            const float dz     = float(m_nodePositions[node].z) - z;
+            const float length = std::sqrt(dx * dx + dz * dz);
+            if(length < nearest) {
+                nearest      = length;
+                m_cursorPick = static_cast<i32>(node);
+            }
+        }
+        const hlslpp::float3 at    = m_cursorPick >= 0 ? m_nodePositions[static_cast<u32>(m_cursorPick)] : hlslpp::float3(x, m_world.Highest(x, z, 0.5f), z);
+        const float          pulse = 1.0f + std::sin(m_time * 6.0f) * 0.08f;
+        auto&                ring  = registry.GetComponent<TransformComponent>(m_cursorMark);
+        ring.position              = at + hlslpp::float3(0.0f, kTileHeight + 0.08f, 0.0f);
+        ring.scale                 = hlslpp::float3(1.0f, 0.4f, 1.0f) * ((1.0f + m_zoom * 1.5f) * pulse * (m_cursorPick >= 0 ? 1.3f : 0.8f));
+        ring.dirty                 = true;
+        model.visible              = true;
+        SetColor(m_cursorMark, PlayerColor(m_match->State().currentPlayer), m_cursorPick >= 0 ? 1.4f : 0.6f);
     }
 
     //----------------------------------------------------------------------------
@@ -705,6 +831,7 @@ namespace LostHeritage {
                              PlayerColor(i)});
         }
         for(u32 i = 0; i < m_nodes.size(); ++i) UpdateNodeColor(i);
+        UpdateOwnerFlags();
         for(u32 i = 0; i < m_landmarks.size(); ++i) m_landmarks[i].target = static_cast<float>(m_match->RestorationPercent(i)) / 100.0f;
         // 進んでいる間は、残りの歩数を大きく見せる
         m_hud.SetStamp(m_scene, state.phase == Phase::AwaitMove && state.StepsLeft() > 0 ? std::to_string(state.StepsLeft()) : "");
@@ -720,6 +847,10 @@ namespace LostHeritage {
             m_turnBack = false;
         } else if(state.StepsLeft() > 0 && m_walk.empty() && m_undo == 0) {
             m_ways = m_data.board.PathsExactly(state.path.back(), static_cast<u32>(state.StepsLeft()), state.path.size() > 1 ? static_cast<i32>(state.path[state.path.size() - 2]) : -1);
+            // はじめての旅では、付箋の行き先の旗だけを立てる
+            const i32 goal = TutorialGoal();
+            if(std::any_of(m_ways.begin(), m_ways.end(), [goal](const std::vector<u32>& way) { return static_cast<i32>(way.back()) == goal; }))
+                std::erase_if(m_ways, [goal](const std::vector<u32>& way) { return static_cast<i32>(way.back()) != goal; });
         }
 
         if(m_aim >= 0 && !WayTo(static_cast<u32>(m_aim)))
@@ -747,10 +878,14 @@ namespace LostHeritage {
             const std::string back = pad ? controls.Name(Act::Back) : "右クリック／" + controls.Name(Act::Back);
             if(state.StepsLeft() == 0)
                 guide = m_autoStop ? "" : back + "：戻る";
+            else if(UsesCursor())
+                guide = "あと " + std::to_string(state.StepsLeft()) + " 歩　" + controls.MoveName() + "：カーソル　" + decide + "：そこへ進む　" + controls.Name(Act::Prev) + "・" + controls.Name(Act::Next) + "：旗へ　"
+                        + (pad ? "右スティック" : "ホイール") + "：見渡す　" + controls.Name(Act::Speed) + "：旗で選ぶ　" + back + "：戻る";
             else if(pad)
-                guide = "あと " + std::to_string(state.StepsLeft()) + " 歩　" + controls.Name(Act::Prev) + "・" + controls.Name(Act::Next) + "：旗を選ぶ　" + decide + "：一気に進む　" + controls.MoveName() + "：1歩　右スティック：見渡す　" + back + "：戻る";
+                guide = "あと " + std::to_string(state.StepsLeft()) + " 歩　" + controls.Name(Act::Prev) + "・" + controls.Name(Act::Next) + "：旗を選ぶ　" + decide + "：一気に進む　" + controls.MoveName() + "：1歩　右スティック：見渡す　"
+                        + controls.Name(Act::Speed) + "：カーソルで選ぶ　" + back + "：戻る";
             else
-                guide = "あと " + std::to_string(state.StepsLeft()) + " 歩　旗をクリック：一気に進む　明るいマス／" + controls.MoveName() + "：1歩　ホイール：見渡す　" + back + "：戻る";
+                guide = "あと " + std::to_string(state.StepsLeft()) + " 歩　旗をクリック：一気に進む　明るいマス／" + controls.MoveName() + "：1歩　ホイール：見渡す　" + controls.Name(Act::Speed) + "：カーソルで選ぶ　" + back + "：戻る";
         } else if(state.phase == Phase::AwaitQuiz) {
             guide = pick + "：答える";
         } else if(state.phase == Phase::AwaitPlaceChoice) {
@@ -760,12 +895,13 @@ namespace LostHeritage {
             if(m_visitPage == VisitPage::Menu)
                 guide = pick + "：選ぶ" + (pad ? "" : "　" + decide + "：選んでいる物に決める");
             else
-                guide = (m_visitPage == VisitPage::Invest ? pick + "：修復に投資する　" : std::string()) + back;
+                guide = (m_visitPage == VisitPage::Invest ? pick + "：修復に投資する　" : m_visitPage == VisitPage::About ? pick + "：選ぶ　" : std::string()) + back;
         } else if(state.phase == Phase::AwaitSell) {
             guide = pick + "：事業を手放す" + (pad ? "" : "　" + decide + "：ほかの事業を見る");
         }
         m_hud.SetGuide(m_scene, guide);
-        m_hints.Show(m_scene, HintIds());
+        if(!m_options.tutorial)
+            m_hints.Show(m_scene, HintIds());    // はじめての旅では、付箋が代わりに教える
 
         const bool mine = state.phase != Phase::MatchEnd && !m_match->Current().isCpu;
         m_hud.SetTorch(m_scene,

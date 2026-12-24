@@ -31,6 +31,7 @@
 #include <memory>
 #include <random>
 #include <string>
+#include <array>
 #include <vector>
 
 // 名前空間 : LostHeritage
@@ -46,6 +47,7 @@ namespace LostHeritage {
         bool autosave = false;    // 手番のたびに記録するか
         bool resume   = false;    // 記録の続きから始めるか（枠のほかの項目は使わない）
         int  slot     = 0;        // 記録する枠
+        bool tutorial = false;    // はじめての旅か（ひとつの世界の盤で、決めた種の短い旅。記録帳にも旅の記録にも残さない）
     };
 
     //! 盤面のシーンです。
@@ -224,12 +226,16 @@ namespace LostHeritage {
         enum class VisitPage {
             Menu,      // 何をするかを選ぶ
             Invest,    // 事業を買う
-            About,     // 遺産を知る
+            About,     // 遺産を知る（紹介と Wikipedia）
+            Criteria,  // 遺産を知る（登録基準とその意味）
         };
 
         //! 遺産に止まったときの画面を切り替えます。
         //! @param  [in] page 開く画面
         void OpenVisitPage(VisitPage page);
+
+        //! 遺産の登録基準と、その意味を読む画面を出します。
+        void ShowCriteriaPanel();
 
         //! 遺産に止まって、何をするかを選ぶ画面を出します。
         void ShowVisitPanel();
@@ -337,10 +343,59 @@ namespace LostHeritage {
         //! @param  [in] lit  選べるマスでなくても光らせるか
         void UpdateNodeColor(u32 node, bool lit = false);
 
+        //! 事業を持つ人の色の旗を、遺産の建物の脇に立て直します（1人で全部持てば大きな旗を1本）。
+        void UpdateOwnerFlags();
+
+        //! 灯が移るとき、候補の遺産を順に光らせ、だんだん遅くして新しい灯で止める演出を予約します。
+        //! @param  [in] node  新しい灯のマス
+        //! @param  [in] delay 始める時刻（秒）
+        //! @return 演出の長さ（秒）
+        float PlayTorchPick(u32 node, float delay);
+
+        //! 進む先を選ぶカーソルを動かし、合っているマスを返します（カーソルで選ぶときだけ）。
+        //! @param  [in] deltaTime 経過時間（秒）
+        void MoveCursor(float deltaTime);
+
+        //! 手番の人が、カーソルで進む先を選ぶかを返します（旗で選ぶ人は false）。
+        [[nodiscard]] bool UsesCursor() const;
+
         //! マスの名前を返します。
         //! @param  [in] node マスの番号
         //! @return 名前
         [[nodiscard]] std::string NodeName(u32 node) const;
+
+        //! はじめての旅で、付箋の通りにするまで止めておく操作です。
+        enum class TutorialLock {
+            Dice,      // サイコロを振る
+            Card,      // カードを使う
+            Invest,    // 修復に投資する
+            Leave,     // 遺産を発って、旅を続ける
+        };
+
+        //! はじめての旅の付箋を、済んだら次の場面へ進め、今の場面に合わせて書き直します。
+        //! @param  [in] deltaTime 経過時間（秒）
+        void UpdateTutorial(float deltaTime);
+
+        //! はじめての旅で、付箋を読む場面なら、読み終える操作を受け取ります。
+        //! @return 盤の操作を止めるなら true（はじめての旅でなければ false）
+        bool HandleTutorial();
+
+        //! はじめての旅の付箋を、次の場面にします。
+        void NextLesson();
+
+        //! はじめての旅で、今その操作をしてよいかを返します。
+        //! @param  [in] lock 操作
+        //! @param  [in] card カードの番号（カードを使うときだけ）
+        //! @return してよければ true（はじめての旅でなければ、いつも true）
+        [[nodiscard]] bool TutorialAllows(TutorialLock lock, u32 card = 0) const;
+
+        //! はじめての旅で、進む先のマスを返します。
+        //! @return マスの番号（決めていなければ -1）
+        [[nodiscard]] i32 TutorialGoal() const;
+
+        //! はじめての旅で、サイコロごとに出す目を返します。
+        //! @return 目の並び（決めていなければ空）
+        [[nodiscard]] std::vector<i32> TutorialFaces() const;
 
         MatchOptions             m_options;      // 試合の始め方
         GameData                 m_data;         // マスターデータ（m_match より長生きさせる）
@@ -428,6 +483,16 @@ namespace LostHeritage {
         Hud                 m_hud;               // 旅の手帳
         std::vector<Entity> m_labels;            // 名札（近くの遺産に使い回す）
         Entity              m_torchMark{};       // 灯が画面の外にあるとき、その向きを示す印
+        i32                 m_torchFlash = -1;   // 灯を決める演出で、今光っている遺産のマス（-1 なら演出していない）
+        bool                m_torchShow  = false;    // 灯を決める演出の間か（カメラを少し引く）
+        float               m_beamBoost  = 0.0f;     // 灯に着いたときの、光の柱の強さ（0〜1）
+        float               m_arrival    = -1.0f;    // 灯に着いた演出の経過時間（-1 なら演出していない）
+        std::vector<Entity> m_ownerFlags;            // 事業を持つ人の色の旗（使い回す）
+        std::array<bool, 4> m_flagMode{};            // [プレイヤー] 進む先を旗で選ぶか（初めはカーソル）
+        hlslpp::float3      m_cursor{};              // 進む先を選ぶカーソルの位置
+        bool                m_cursorOn   = false;    // カーソルを出しているか
+        i32                 m_cursorPick = -1;       // カーソルが合っているマス
+        Entity              m_cursorMark{};          // カーソルの輪
         std::vector<float>  m_labelWidths;       // 遺産の名前の幅の半分
         ChoicePanel            m_panel;               // 選ぶ画面
         Sound                  m_sound;               // 音
@@ -441,6 +506,14 @@ namespace LostHeritage {
         PageTurn               m_turn;                // 場面の切り替え
         Notebook               m_help;                // 操作の一覧
         Hints                  m_hints;               // はじめての人への案内
+        std::size_t            m_lesson      = 0;     // はじめての旅の、今の場面
+        i32                    m_lessonMonth = 0;     // その場面になった月
+        std::size_t            m_lessonOwned = 0;     // その場面になったときに、人が持っていた事業の数
+        float                  m_looked      = 0.0f;  // 世界を見渡していた時間（秒）
+        bool                   m_knew        = false; // その場面で、遺産を知る画面を開いたか
+        std::vector<Entity>    m_lessonNote;          // はじめての旅の付箋と、その上の物
+        std::string            m_lessonText;          // 付箋に書いている見出しと文
+        bool                   m_lessonEnding = false;    // 付箋を、旅の終わりの場所に置いているか
         bool                   m_closeHelp = false;   // 操作の一覧を閉じるか
         bool                   m_unplugged = false;   // 番の人のコントローラーが抜けて、操作の準備を開いているか
         bool                   m_paused  = false;     // 一休みしているか

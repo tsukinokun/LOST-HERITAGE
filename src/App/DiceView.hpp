@@ -11,6 +11,7 @@
 
 #include <hlsl++.h>
 
+#include <utility>
 #include <vector>
 
 // 名前空間 : LostHeritage
@@ -30,6 +31,10 @@ namespace LostHeritage {
         //! 放ります。止めるまで転がり続けます。
         //! @param  [in] spins サイコロの並び
         void Throw(const std::vector<Spin>& spins);
+
+        //! 止めたときに出す目を決めます（はじめての旅で、学ぶ場面に合う目にする）。止めた後に少し長く滑って、その目で止まります。
+        //! @param  [in] faces サイコロごとの目（1 から。空なら、止めた所の目）
+        void Aim(std::vector<Tsukino::i32> faces) { m_aim = std::move(faces); }
 
         //! 出目の決まったサイコロを放ります。ひとりでに止まります。
         //! @param  [in] faces 出目の並び（1 から）
@@ -94,7 +99,8 @@ namespace LostHeritage {
         //! @return 止まりきったら true
         [[nodiscard]] static bool IsSettled(const Die& die);
 
-        std::vector<Die> m_dice;                     // サイコロ
+        std::vector<Die>          m_dice;            // サイコロ
+        std::vector<Tsukino::i32> m_aim;             // 止めたときに出す目（空なら、止めた所の目）
         std::size_t      m_count = 0;                // 使っている数
         Mode             m_mode  = Mode::Hidden;     // 今の動き
         bool             m_auto  = false;            // ひとりでに止まるか

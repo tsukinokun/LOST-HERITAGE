@@ -59,20 +59,36 @@ namespace LostHeritage {
         //! @return 文
         //----------------------------------------------------------------------------
         std::string FullText(const std::string& id) {
-            const Controls& controls = Controls::Get();
-            std::string     text     = TextOf(id);
-            // マウスを使う人には、マウスでの選び方を出す
-            if(id == "move" && !controls.ShowsPad())
-                text = "旗をクリックすると、ちょうど止まれる所まで一気に進む。明るいマスで1歩ずつ、右クリックで戻る";
-            if(id == "cards" && !controls.ShowsPad())
-                text = "手札のカードは、サイコロの前に1つの番で1枚まで使える。数字キーか、カードをクリック";
-            const std::pair<const char*, std::string> names[] = {{"{決める}", controls.Name(Act::Decide)}, {"{戻る}", controls.Name(Act::Back)}, {"{前}", controls.Name(Act::Prev)}, {"{次}", controls.Name(Act::Next)}, {"{上下左右}", controls.MoveName()}};
-            for(const auto& [mark, name] : names) {
-                for(std::size_t at; (at = text.find(mark)) != std::string::npos;) text.replace(at, std::string(mark).size(), name);
-            }
-            return Paper::Wrap(text, 19);
+            return Paper::Wrap(Hints::Fill(Hints::Text(id)), 19);
         }
     }    // namespace
+
+    //----------------------------------------------------------------------------
+    //! 案内の文を返します。
+    //----------------------------------------------------------------------------
+    std::string Hints::Text(const std::string& id) {
+        std::string text = TextOf(id);
+        // マウスを使う人には、マウスでの選び方を出す
+        if(id == "move" && !Controls::Get().ShowsPad())
+            text = "旗をクリックすると、ちょうど止まれる所まで一気に進む。明るいマスで1歩ずつ、右クリックで戻る";
+        if(id == "cards" && !Controls::Get().ShowsPad())
+            text = "手札のカードは、サイコロの前に1つの番で1枚まで使える。数字キーか、カードをクリック";
+        return text;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 文の印を、今の人のボタンの名前にします。
+    //----------------------------------------------------------------------------
+    std::string Hints::Fill(std::string text) {
+        const Controls&                           controls = Controls::Get();
+        const std::pair<const char*, std::string> names[]  = {{"{決める}", controls.Name(Act::Decide)}, {"{戻る}", controls.Name(Act::Back)},         {"{前}", controls.Name(Act::Prev)},
+                                                              {"{次}", controls.Name(Act::Next)},       {"{上下左右}", controls.MoveName()},           {"{見渡す}", controls.Name(Act::Overview)},
+                                                              {"{速さ}", controls.Name(Act::Speed)}};
+        for(const auto& [mark, name] : names) {
+            for(std::size_t at; (at = text.find(mark)) != std::string::npos;) text.replace(at, std::string(mark).size(), name);
+        }
+        return text;
+    }
 
     //----------------------------------------------------------------------------
     //! まだ見ていない案内かを返します。

@@ -169,6 +169,7 @@ namespace LostHeritage {
                                m_sound.Play(m_scene, Se::Select);
                                ShowSaves(SaveUse::Continue, 0);
                            }});
+        choices.push_back({"はじめての旅", "遊び方を学ぶ短い旅（記録は残りません）", true, false, [this] { m_next = Next::Tutorial; }});
         choices.push_back({"旅先　" + m_mapName, "地図からえらぶ", true, false, [this] {
                                m_menu.Clear(m_scene);
                                m_journeyView.OpenMaps(m_scene, m_sound, m_journal, m_map);
@@ -430,6 +431,7 @@ namespace LostHeritage {
             options.autosave = true;
             options.resume   = m_next == Next::Continue;
             options.slot     = m_slot;
+            options.tutorial = m_next == Next::Tutorial;
             m_next           = Next::None;
             api.ChangeScene(std::make_unique<BoardScene>(options));
         }

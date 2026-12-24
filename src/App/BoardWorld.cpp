@@ -77,6 +77,10 @@ namespace LostHeritage {
             SetColor(m_pawns.back(), PlayerColor(i) * hlslpp::float4(0.6f, 0.6f, 0.6f, 1.0f));
         }
         m_flagModel = CreateModelAsset(m_scene, "flag", Landmarks::BuildFlag(), toon);
+        // 進む先を選ぶカーソルの輪
+        m_cursorMark = CreateModel(m_scene, CreateModelAsset(m_scene, "cursor", Landmarks::BuildTile(0.7f), toon), hlslpp::float3(0, 0, 0));
+        m_scene.GetRegistry().GetComponent<ModelComponent>(m_cursorMark).visible = false;
+        m_scene.GetRegistry().GetComponent<ModelComponent>(m_cursorMark).opacity = 0.75f;
         m_shadow = CreateModel(m_scene, CreateModelAsset(m_scene, "shadow", Landmarks::BuildShadow(), toon), hlslpp::float3(0, 0, 0));
         m_scene.GetRegistry().GetComponent<ModelComponent>(m_shadow).visible = false;
         SetColor(m_shadow, FromSrgb8(20, 17, 30));

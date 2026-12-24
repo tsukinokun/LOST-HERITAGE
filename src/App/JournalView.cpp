@@ -131,6 +131,7 @@ namespace LostHeritage {
             m_notebook.Write(scene, Paper::Wrap(heritage.name, 10), float2(0, 76), kPen, 0.38f, Align::Center, 124.0f, false, stamp);
             m_notebook.Button(scene, stamp, static_cast<float>((i * 5 + m_spread) % 7 - 3) * 0.014f, [this, &scene, &heritage] {
                 m_heritage = &heritage;
+                m_leaf     = 0;
                 Show(scene);
             });
         }
@@ -176,6 +177,7 @@ namespace LostHeritage {
             const float2 at(i < 10 ? -290.0f : 290.0f, -200.0f + 46.0f * static_cast<float>(i % 10));
             m_notebook.Tape(scene, heard[i]->name, at, 420, [this, &scene, heritage = heard[i]] {
                 m_heritage = heritage;
+                m_leaf     = 0;
                 Show(scene);
             });
         }
@@ -198,6 +200,7 @@ namespace LostHeritage {
             const float2 at((i % 4 < 2 ? -420.0f : 160.0f) + 262.0f * static_cast<float>(i % 2), -128.0f + 226.0f * static_cast<float>(i / 4));
             m_notebook.Button(scene, Card(scene, *cards[index], at, 252.0f), static_cast<float>((i * 5 + m_spread) % 7 - 3) * 0.012f, [this, &scene, heritage = cards[index]] {
                 m_heritage = heritage;
+                m_leaf     = 0;
                 Show(scene);
             });
         }
@@ -238,25 +241,45 @@ namespace LostHeritage {
         if(heritage.year > 0)
             m_notebook.Write(scene, std::to_string(heritage.year) + "年に世界遺産に登録" + (heritage.criteria.empty() ? "" : "　登録基準 " + GameData::CriteriaMarks(heritage)),
                              float2(56, -124), kPencil, 0.55f, Align::Left, 480);
-        m_notebook.Tape(scene, "もっと知る", float2(160, 230), 200, [number = heritage.number] {
-            Tsukino::Core::Window::OpenUrl("https://whc.unesco.org/en/list/" + std::to_string(number));
-        });
-        m_notebook.Write(scene, "ユネスコの紹介ページ（英語）をブラウザで開きます", float2(56, 264), kPencil, 0.42f);
-        const MemoryData* memory = Catalog::Get().data.MemoryOf(heritage);
+        const GameData& data = Catalog::Get().data;
+        // 文は真ん中の高さで置かれるので、上の端を揃えるために行の数だけ下げる（1行は大きさ1でおよそ47）
+        const auto fromTop = [](const std::string& text, float top, float scale) {
+            const auto lines = static_cast<float>(std::count(text.begin(), text.end(), '\n') + 1);
+            return top + lines * 47.0f * scale * 0.5f;
+        };
+        m_notebook.Tape(scene, "Wikipedia で読む", float2(170, 230), 220, [url = data.WikipediaUrl(heritage)] { Tsukino::Core::Window::OpenUrl(url); });
+        m_notebook.Tape(scene, m_leaf == 0 ? "登録基準を読む" : "紹介にもどる", float2(420, 230), 200, [this, &scene] { Advance(scene, m_leaf == 0 ? 1 : -1); });
+        m_notebook.Write(scene, "日本語版 Wikipedia の記事をブラウザで開きます", float2(56, 264), kPencil, 0.42f);
+
+        // 2枚目：何が評価されたかと、当てはまる登録基準の意味
+        if(m_leaf == 1) {
+            // 記憶の地は1枚目に話を書くので、紹介はここに書く
+            const AboutData* about = data.MemoryOf(heritage) ? data.AboutOf(heritage) : nullptr;
+            std::string      text  = (about && !about->text.empty() ? Paper::Wrap(about->text, 27) + "\n\n" : std::string()) + Paper::Wrap(data.Appraisal(heritage), 27);
+            for(const std::string& mark : heritage.criteria) {
+                const CriterionData& criterion = *data.criteria.Find(mark);
+                text += "\n\n" + Paper::Wrap("(" + mark + ") " + criterion.label + "：" + criterion.text, 27);
+            }
+            m_notebook.Write(scene, text, float2(56, fromTop(text, -100.0f, 0.45f)), kPen, 0.45f, Align::Left, 490);
+            return;
+        }
+        const MemoryData* memory = data.MemoryOf(heritage);
+        const AboutData*  about  = data.AboutOf(heritage);
         if(memory && entry.heard) {
             m_notebook.Write(scene, Paper::Wrap(memory->text, 25), float2(56, -4), kPen, 0.55f, Align::Left, 490);
             m_notebook.Write(scene, Paper::Wrap(memory->question, 25), float2(56, 140), kPen, 0.55f, Align::Left, 490, true);
             m_notebook.Write(scene, "出典：" + memory->source, float2(56, 190), kPencil, 0.38f, Align::Left, 490);
             return;
         }
-        m_notebook.Write(scene, Paper::Wrap(memory ? "ここには、まだ聴いていない話がある。" : entry.percent >= 100 ? heritage.restoredText : heritage.ruinText, 24), float2(56, -56), kPen, 0.6f, Align::Left, 490);
-        m_notebook.Write(scene, "初めて訪れた日　" + entry.day, float2(56, 26), kPencil, 0.55f);
-        m_notebook.Write(scene, "訪れた回数　" + std::to_string(entry.visits) + "回" + (entry.solved ? "　クイズに正解した" : ""), float2(56, 62), kPencil, 0.55f);
+        // 1枚目：紹介（書いていなければ、何が評価されたか）と、旅の記録
+        const std::string intro = memory ? "ここには、まだ聴いていない話がある。" : about && !about->text.empty() ? about->text : data.Appraisal(heritage);
+        const std::string wrapped = Paper::Wrap(intro, 26);
+        m_notebook.Write(scene, wrapped, float2(56, fromTop(wrapped, -100.0f, 0.5f)), kPen, 0.5f, Align::Left, 490);
+        m_notebook.Write(scene, "初めて訪れた日　" + entry.day + "　訪れた回数　" + std::to_string(entry.visits) + "回", float2(56, 100), kPencil, 0.5f);
+        std::string record = entry.solved ? "クイズに正解した" : "";
         if(heritage.kind == HeritageKind::Normal)
-            m_notebook.Write(scene, entry.percent >= 100 ? "すべて修復した" : "修復度　" + std::to_string(entry.percent) + "%", float2(56, 98), kPencil, 0.55f);
-        // 何が評価されたか
-        if(const std::string appraisal = Catalog::Get().data.Appraisal(heritage); !appraisal.empty())
-            m_notebook.Write(scene, Paper::Wrap(appraisal, 26), float2(56, 140), kPen, 0.48f, Align::Left, 490);
+            record = (entry.percent >= 100 ? "すべて修復した" : "修復度　" + std::to_string(entry.percent) + "%") + (record.empty() ? "" : "　" + record);
+        m_notebook.Write(scene, record, float2(56, 134), kPencil, 0.5f);
     }
 
     //----------------------------------------------------------------------------
@@ -298,7 +321,15 @@ namespace LostHeritage {
     //! 見開きを進めます。
     //----------------------------------------------------------------------------
     void JournalView::Advance(Scene& scene, int step) {
-        if(m_heritage || m_chapter == Chapter::Memories)
+        // 遺産のページは、紹介と登録基準の2枚をめくる
+        if(m_heritage) {
+            if(m_leaf + step == 0 || m_leaf + step == 1) {
+                m_leaf += step;
+                Show(scene);
+            }
+            return;
+        }
+        if(m_chapter == Chapter::Memories)
             return;
         if(m_chapter == Chapter::Cards) {
             const int count = static_cast<int>(Pick([](const JournalEntry& entry) { return entry.card; }).size());

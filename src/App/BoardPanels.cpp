@@ -4,6 +4,8 @@
 //----------------------------------------------------------------------------
 #include "App/BoardSceneParts.hpp"
 
+#include <Tsukino/Core/Window.hpp>
+
 // 名前空間 : LostHeritage
 namespace LostHeritage {
     using namespace BoardSceneParts;
@@ -35,6 +37,8 @@ namespace LostHeritage {
             ShowInvestPanel();
         else if(state.phase == Phase::AwaitInvest && m_visitPage == VisitPage::About)
             ShowAboutPanel();
+        else if(state.phase == Phase::AwaitInvest && m_visitPage == VisitPage::Criteria)
+            ShowCriteriaPanel();
         else if(state.phase == Phase::AwaitInvest)
             ShowVisitPanel();
         else if(state.phase == Phase::AwaitSell)
@@ -112,6 +116,7 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     void BoardScene::OpenVisitPage(VisitPage page) {
         m_visitPage = page;
+        m_knew |= page == VisitPage::About;
         m_viewDirty = true;
     }
 
@@ -130,14 +135,15 @@ namespace LostHeritage {
         }
         const std::string investNote = buyable ? "事業を選んで買う" : open ? "所持金が足りない" : heritage.projects.empty() ? "修復する事業が無い" : "すべての事業が修復済み";
         std::vector<Choice> choices;
-        choices.push_back({"修復に投資する", investNote, buyable, false, [this] { OpenVisitPage(VisitPage::Invest); }});
+        const bool lesson = !TutorialAllows(TutorialLock::Invest);    // はじめての旅で、先に別のことをする
+        choices.push_back({"修復に投資する", lesson && buyable ? "付箋のことを先にしよう" : investNote, buyable && !lesson, false, [this] { OpenVisitPage(VisitPage::Invest); }});
         choices.back().preferred = true;
-        choices.push_back({"この遺産を知る", "登録基準とその意味を読む", true, false, [this] { OpenVisitPage(VisitPage::About); }});
+        choices.push_back({"この遺産を知る", "紹介と登録基準を読む", true, false, [this] { OpenVisitPage(VisitPage::About); }});
         // 修復の割引のカードは、ここで使う（まだ修復されていない事業があるときだけ）
         for(u32 i = 0; i < m_match->Current().cards.size() && open; ++i) {
             const CardData& card = m_data.cards.Rows()[m_match->Current().cards[i]];
             if(card.effect == CardEffect::Discount && m_match->CanUse(i))
-                choices.push_back({"「" + card.name + "」を使う", "この番の修復が " + std::to_string(card.amount) + "% 引き", true, false, [this, i] { Submit(UseCard{i}); }});
+                choices.push_back({"「" + card.name + "」を使う", "この番の修復が " + std::to_string(card.amount) + "% 引き", TutorialAllows(TutorialLock::Card, m_match->Current().cards[i]), false, [this, i] { Submit(UseCard{i}); }});
         }
         std::string footer;
         if(!heritage.criteria.empty())
@@ -146,13 +152,28 @@ namespace LostHeritage {
                   std::string(heritage.fame >= 2 ? "名高い遺産　" : "") + "修復度 " + std::to_string(percent) + "%" + (m_match->Discount() > 0 ? "　" + std::to_string(m_match->Discount()) + "% 引き" : "") + "　所持金 " + Money(m_match->Current().cash),
                   percent == 100 ? heritage.restoredText : heritage.ruinText,
                   std::move(choices),
-                  {"旅を続ける", "", true, false, [this] { Submit(EndInvest{}); }}, footer);
+                  {"旅を続ける", "", TutorialAllows(TutorialLock::Leave), false, [this] { Submit(EndInvest{}); }}, footer);
     }
 
     //----------------------------------------------------------------------------
-    //! 遺産の登録基準と、その意味を読む画面を出します。
+    //! 遺産の紹介を読む画面を出します（1枚目）。
     //----------------------------------------------------------------------------
     void BoardScene::ShowAboutPanel() {
+        const HeritageData& heritage = m_data.heritages.Rows()[static_cast<u32>(m_match->CurrentHeritage())];
+        const AboutData*    about    = m_data.AboutOf(heritage);
+        const std::string   kind     = heritage.category == "natural" ? "自然遺産" : heritage.category == "mixed" ? "複合遺産" : "文化遺産";
+        const std::string   text     = about && !about->text.empty() ? about->text : m_data.Appraisal(heritage);
+        std::vector<Choice> choices;
+        choices.push_back({"登録基準を読む", "何が評価されたかと、基準の意味", !heritage.criteria.empty(), false, [this] { OpenVisitPage(VisitPage::Criteria); }});
+        choices.push_back({"Wikipedia で読む", "日本語版の記事をブラウザで開く", true, false, [url = m_data.WikipediaUrl(heritage)] { Tsukino::Core::Window::OpenUrl(url); }});
+        m_panel.Show(m_scene, PanelLook::Tickets, heritage.name, (heritage.place.empty() ? kind : heritage.place + "　" + kind) + (heritage.year > 0 ? "　" + std::to_string(heritage.year) + "年に登録" : ""),
+                  "", std::move(choices), {"もどる", "", true, false, [this] { OpenVisitPage(VisitPage::Menu); }, "", true}, Paper::Wrap(text, 25));
+    }
+
+    //----------------------------------------------------------------------------
+    //! 遺産の登録基準と、その意味を読む画面を出します（2枚目）。
+    //----------------------------------------------------------------------------
+    void BoardScene::ShowCriteriaPanel() {
         const HeritageData& heritage = m_data.heritages.Rows()[static_cast<u32>(m_match->CurrentHeritage())];
         std::string         text     = heritage.note.empty() ? "" : Paper::Wrap(heritage.note, 25) + "\n";
         for(const std::string& mark : heritage.criteria) {
@@ -161,7 +182,7 @@ namespace LostHeritage {
         }
         m_panel.Show(m_scene, PanelLook::Tickets, heritage.name, "登録基準 " + GameData::CriteriaMarks(heritage),
                   heritage.year > 0 ? std::to_string(heritage.year) + "年に世界遺産に登録" : "", {},
-                  {"もどる", "", true, false, [this] { OpenVisitPage(VisitPage::Menu); }, "", true}, text);
+                  {"もどる", "", true, false, [this] { OpenVisitPage(VisitPage::About); }, "", true}, text);
     }
 
     //----------------------------------------------------------------------------
@@ -227,7 +248,7 @@ namespace LostHeritage {
             const CardData& card = m_data.cards.Rows()[m_match->Current().cards[i]];
             // 修復の割引は、遺産に止まってから（メニューで）使う
             const std::string text = card.effect == CardEffect::Discount ? "遺産に止まってから使う" : card.text;
-            choices.push_back({card.name, text, m_match->CanUse(i), false, [this, i] {
+            choices.push_back({card.name, text, m_match->CanUse(i) && TutorialAllows(TutorialLock::Card, m_match->Current().cards[i]), false, [this, i] {
                                    const CardData& used = m_data.cards.Rows()[m_match->Current().cards[i]];
                                    if(!used.TargetsPlayer() && used.effect != CardEffect::Choose) {
                                        Submit(UseCard{i});
@@ -318,7 +339,10 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     void BoardScene::ShowPausePanel() {
         std::vector<Choice> choices;
-        choices.push_back({"タイトルへ戻る", m_options.autosave ? "次は、最後の手番の初めから続けられます" : "この旅は記録されません", true, false, [this] { m_toTitle = true; }});
+        if(m_options.tutorial)
+            choices.push_back({"はじめての旅をやめる", "タイトルへ戻ります（この旅は記録されません）", true, false, [this] { m_toTitle = true; }});
+        else
+            choices.push_back({"タイトルへ戻る", m_options.autosave ? "次は、最後の手番の初めから続けられます" : "この旅は記録されません", true, false, [this] { m_toTitle = true; }});
         choices.push_back({"記録帳を読む", "訪れた遺産を読み返す", true, false, [this] {
                                m_panel.Clear(m_scene);
                                m_journalView.Open(m_scene, m_sound, m_journal);

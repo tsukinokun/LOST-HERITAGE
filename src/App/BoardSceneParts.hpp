@@ -13,6 +13,7 @@
 #include "App/Style.hpp"
 #include "App/TitleScene.hpp"
 #include "Rules/SaveData.hpp"
+#include "Rules/Tutorial.hpp"
 
 #include <Tsukino/Audio/AudioManager.hpp>
 #include <Tsukino/BuiltIn/ECS/Camera/CameraUtility.hpp>

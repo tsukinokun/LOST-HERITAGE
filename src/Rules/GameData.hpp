@@ -43,6 +43,13 @@ namespace LostHeritage {
         std::string source;      // 出典
     };
 
+    //! 遺産の紹介です（Tools/make_about.py が作る）。
+    struct AboutData {
+        std::string id;      // 世界遺産の番号
+        std::string text;    // 自分たちの言葉で書いた短い紹介（書いていなければ空）
+        std::string wiki;    // 日本語版 Wikipedia の記事名（わからなければ空。そのときは名前で探す）
+    };
+
     //! 世界遺産1件です。
     struct HeritageData {
         std::string              id;              // 一度決めたら変えない id（セーブの鍵になる）
@@ -260,6 +267,7 @@ namespace LostHeritage {
         Tsukino::IO::DataTable<CardData>       cards;        // カード
         Tsukino::IO::DataTable<WorldEventData> events;       // 世界の出来事
         Tsukino::IO::DataTable<MemoryData>     memories;     // 記憶の地の話
+        Tsukino::IO::DataTable<AboutData>      abouts;       // 遺産の紹介と記事名
         Tsukino::IO::DataTable<BlessingData>   blessings;    // 季節の恵み
         Tsukino::IO::DataTable<CriterionData>  criteria;     // 世界遺産の登録基準
         std::vector<std::vector<u32>>          blessed;      // [恵み] 当てはまる遺産の番号（記憶の地と待つ地は除く）
@@ -282,6 +290,16 @@ namespace LostHeritage {
         //! 記憶の地の話を返します。
         //! @param  [in] heritage 遺産
         //! @return 話（記憶の地でなければ null）
+        //! 遺産の紹介を返します。
+        //! @param  [in] heritage 遺産
+        //! @return 紹介（無ければ nullptr）
+        [[nodiscard]] const AboutData* AboutOf(const HeritageData& heritage) const { return abouts.Find(std::to_string(heritage.number)); }
+
+        //! 遺産の Wikipedia のページのアドレスを返します（記事名がわからなければ、名前で探すページ）。
+        //! @param  [in] heritage 遺産
+        //! @return https:// で始まるアドレス
+        [[nodiscard]] std::string WikipediaUrl(const HeritageData& heritage) const;
+
         [[nodiscard]] const MemoryData* MemoryOf(const HeritageData& heritage) const { return heritage.kind == HeritageKind::Memory ? memories.Find(std::to_string(heritage.number)) : nullptr; }
 
         //! 登録基準を「(ii)(iv)」の形で返します。

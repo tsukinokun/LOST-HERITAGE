@@ -27,6 +27,18 @@ namespace LostHeritage {
         //! @return 面（0 から）
         [[nodiscard]] Tsukino::i32 Result(Tsukino::i32 stop) const { return At(stop % faces + slip); }
 
+        //! from コマ目より後で、その面に止まる、いちばん早いコマ数を返します（はじめての旅で、狙った目を出すのに使う）。
+        //! @param  [in] face 面（0 から）
+        //! @param  [in] from コマ数（0 以上）
+        //! @return コマ数（from 以上。面が無ければ from）
+        [[nodiscard]] Tsukino::i32 StopFor(Tsukino::i32 face, Tsukino::i32 from) const {
+            for(Tsukino::i32 stop = from; stop < from + faces; ++stop) {
+                if(Result(stop) == face)
+                    return stop;
+            }
+            return from;
+        }
+
         //! 乱数から作ります。
         //! @param  [in,out] random  乱数
         //! @param  [in]     faces   面の数

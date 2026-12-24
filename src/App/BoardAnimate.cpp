@@ -74,15 +74,19 @@ namespace LostHeritage {
             m_dice.Update(m_scene, hlslpp::float3(x, m_world.Highest(x, z, 1.0f), z), deltaTime * (m_rolling ? 1.0f : PlaySpeed(m_shownPlayer)));
         }
 
-        // 灯は明滅させる
+        // 灯は明滅させる。灯を決める演出の間は、光っている候補に柱を立てる。着いたときは柱を太く高く伸ばす
         const float flicker = std::sin(m_time * 3.0f);
-        SetColor(m_nodes[m_shownTorch], kGold, 1.6f + flicker * 0.6f);
+        const u32   lit     = m_torchFlash >= 0 ? static_cast<u32>(m_torchFlash) : m_shownTorch;
+        m_beamBoost         = std::max(0.0f, m_beamBoost - deltaTime * (m_arrival >= 0.0f ? 0.15f : 0.8f));
+        SetColor(m_nodes[lit], kGold, 1.6f + flicker * 0.6f + m_beamBoost * 2.0f);
+        SetColor(m_beam, kGold, 1.0f + m_beamBoost * 2.5f);
         auto& beam    = registry.GetComponent<TransformComponent>(m_beam);
-        beam.position = m_nodePositions[m_shownTorch];
-        beam.scale    = hlslpp::float3(1.0f + flicker * 0.08f, 1.0f, 1.0f + flicker * 0.08f) * hlslpp::float1(far);
+        beam.position = m_nodePositions[lit];
+        beam.scale    = hlslpp::float3((1.0f + flicker * 0.08f) * (1.0f + m_beamBoost * 1.6f), 1.0f + m_beamBoost * 1.2f, (1.0f + flicker * 0.08f) * (1.0f + m_beamBoost * 1.6f)) * hlslpp::float1(far);
         beam.dirty    = true;
 
         AnimateRestoration(deltaTime);
+        MoveCursor(deltaTime);
         AnimateCamera(deltaTime);
         AnimateReachable();
         PlaceLabels();
@@ -167,7 +171,7 @@ namespace LostHeritage {
             return;
         const auto&          lens    = registry.GetComponent<CameraComponent>(m_camera);
         const hlslpp::float3 eye     = registry.GetComponent<TransformComponent>(m_camera).position;
-        const i32            hovered = m_aim >= 0 ? m_aim : !Controls::Get().UsesKeyboard() || Controls::Get().ShowsPad() || m_hud.IsPointed(m_scene) ? -1 : PickTarget();
+        const i32            hovered = m_cursorPick >= 0 ? m_cursorPick : m_aim >= 0 ? m_aim : !Controls::Get().UsesKeyboard() || Controls::Get().ShowsPad() || m_hud.IsPointed(m_scene) ? -1 : PickTarget();
         const float          pixel   = std::tan(lens.fov * 3.14159f / 360.0f) / 360.0f;    // 距離 1 での、1画素の大きさ
         for(const auto& link : m_data.board.GetGraph().Links(m_match->Current().node)) {
             if(!IsReachable(link.to))
@@ -248,11 +252,13 @@ namespace LostHeritage {
             if(!m_pulled && m_frameNode < 0 && m_frame < 0.05f && m_pull < kAutoPull && m_zoom > m_pull - 0.03f && m_walk.empty() && !m_sequencer.IsBusy() && IsTargetHidden())
                 m_pull += deltaTime * 0.5f;
         }
-        m_zoom              = Damp(m_zoom, overview ? 1.0f : m_pull, ended ? 1.2f : 6.0f, deltaTime);
+        // 灯を決める演出の間は、候補が見えるように少し引く
+        m_zoom              = Damp(m_zoom, overview ? 1.0f : std::max(m_pull, m_torchShow ? 0.35f : 0.0f), ended ? 1.2f : 6.0f, deltaTime);
         m_close             = Damp(m_close, m_panel.IsOpen() && m_match->State().phase == Phase::AwaitInvest ? 1.0f : 0.0f, 4.0f, deltaTime);
 
         // コマが端をまたいだときは、世界を横切らずに移す
-        const hlslpp::float3 target = m_nodePositions[m_lookNode >= 0 ? static_cast<u32>(m_lookNode) : m_shownNodes[m_shownPlayer]];
+        // カーソルで選ぶ間は、カーソルを追う
+        const hlslpp::float3 target = m_lookNode >= 0 ? m_nodePositions[static_cast<u32>(m_lookNode)] : m_cursorOn ? m_cursor : m_nodePositions[m_shownNodes[m_shownPlayer]];
         if(std::abs(float(target.x) - float(m_focus.x)) > m_world.Width() * 0.5f)
             m_focus = target;
         m_focus = hlslpp::float3(Damp(float(m_focus.x), float(target.x), 4.0f, deltaTime), 0.3f, Damp(float(m_focus.z), float(target.z), 4.0f, deltaTime));
@@ -442,6 +448,50 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
+    //! 事業を持つ人の色の旗を、遺産の建物の脇に立て直します。
+    //----------------------------------------------------------------------------
+    void BoardScene::UpdateOwnerFlags() {
+        auto&       registry = m_scene.GetRegistry();
+        std::size_t used     = 0;
+        const auto  plant    = [&](const hlslpp::float3& at, u32 owner, float size, float turn) {
+            if(used == m_ownerFlags.size())
+                m_ownerFlags.push_back(CreateModel(m_scene, m_flagModel, hlslpp::float3(0, 0, 0)));
+            const Entity flag = m_ownerFlags[used++];
+            SetColor(flag, PlayerColor(owner), 0.35f);
+            auto& transform    = registry.GetComponent<TransformComponent>(flag);
+            transform.position = at;
+            transform.scale    = hlslpp::float3(size, size, size);
+            transform.rotation = hlslpp::quaternion::rotation_y(turn);
+            transform.dirty    = true;
+            registry.GetComponent<ModelComponent>(flag).visible = true;
+        };
+        const auto& owners = m_match->State().owners;
+        for(u32 h = 0; h < owners.size(); ++h) {
+            // 持ち主ごとに1本。1人で全部持てば、大きな旗を1本
+            std::vector<u32> holders;
+            for(const i32 owner : owners[h]) {
+                if(owner >= 0 && std::find(holders.begin(), holders.end(), static_cast<u32>(owner)) == holders.end())
+                    holders.push_back(static_cast<u32>(owner));
+            }
+            if(holders.empty())
+                continue;
+            const bool sole = holders.size() == 1 && std::all_of(owners[h].begin(), owners[h].end(), [](i32 owner) { return owner >= 0; });
+            // 建物の手前（カメラの側）の地面に、横に並べて立てる
+            const auto ground = [&](float dx, float dz) {
+                const float x = float(m_buildingSpots[h].x) + dx, z = float(m_buildingSpots[h].z) + dz;
+                return hlslpp::float3(x, std::max(m_world.Highest(x, z, 0.2f), float(m_nodePositions[h].y)), z);
+            };
+            if(sole) {
+                plant(ground(-1.7f, -1.1f), holders.front(), 1.1f, 0.3f);
+                continue;
+            }
+            std::sort(holders.begin(), holders.end());
+            for(std::size_t k = 0; k < holders.size(); ++k) plant(ground(-1.9f + static_cast<float>(k) * 0.55f, -1.3f), holders[k], 0.7f, 0.15f * static_cast<float>(k));
+        }
+        for(std::size_t i = used; i < m_ownerFlags.size(); ++i) registry.GetComponent<ModelComponent>(m_ownerFlags[i]).visible = false;
+    }
+
+    //----------------------------------------------------------------------------
     //! マスの色を決めます。
     //----------------------------------------------------------------------------
     void BoardScene::UpdateNodeColor(u32 node, bool lit) {
@@ -454,13 +504,8 @@ namespace LostHeritage {
             case SpaceType::Event: color = FromSrgb8(112, 76, 138); break;
             case SpaceType::Leap: color = FromSrgb8(226, 226, 232); break;    // 雲の白
             case SpaceType::Heritage:
-                // 修復が進むほど、灰から金へ。記憶の地と待つ地は、静かな石の色のまま
-                if(m_data.heritages.Rows()[m_data.board.Node(node).heritage].kind != HeritageKind::Normal) {
-                    color = FromSrgb8(78, 80, 86);
-                    break;
-                }
-                color = hlslpp::lerp(
-                    FromSrgb8(128, 124, 118), kGold, hlslpp::float1(static_cast<float>(m_match->RestorationPercent(m_data.board.Node(node).heritage)) / 100.0f));
+                // 遺産のマスは石の色のまま（金色は灯だけに使う。修復は建物の色と、持ち主の旗で見せる）。記憶の地と待つ地は、暗い石の色
+                color = m_data.heritages.Rows()[m_data.board.Node(node).heritage].kind != HeritageKind::Normal ? FromSrgb8(78, 80, 86) : FromSrgb8(128, 124, 118);
                 break;
         }
         SetColor(m_nodes[node], color, lit || IsReachable(node) ? 1.5f : 0.0f);

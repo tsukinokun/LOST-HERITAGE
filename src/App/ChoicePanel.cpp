@@ -122,11 +122,12 @@ namespace LostHeritage {
         m_parts.push_back(Paper::Write(scene, title, float2(-196, -226), kPen, 0.95f, kOrder + 1, m_base, true, Paper::Align::Left, 400.0f));
         m_parts.push_back(Paper::Write(scene, value, float2(-194, -188), kRed, 0.55f, kOrder + 1, m_base, false, Paper::Align::Left, 400.0f));
         m_parts.push_back(Paper::Write(scene, note, float2(-194, -156), kPencil, 0.5f, kOrder + 1, m_base, false, Paper::Align::Left, 410.0f));
+        const float step = m_items.size() > 4 ? 63.0f : 68.0f;    // 数が多ければ詰め、下の添え書きを紙に収める
         for(std::size_t i = 0; i < m_items.size(); ++i) {
             Item&             item  = m_items[i];
             const std::string kind  = item.choice.paint ? "3" : std::to_string(i % 3);
             const float       x     = -38.0f + static_cast<float>((i * 7) % 5) * 4.0f;
-            const float       y     = -98.0f + 68.0f * static_cast<float>(i);
+            const float       y     = -98.0f + step * static_cast<float>(i);
             const float4      color = item.choice.enabled || item.choice.done ? kPen : kPencil;
             item.tilt               = static_cast<float>(static_cast<int>(i * 5 % 7) - 3) * 0.007f;
             item.body               = Paper::Picture(scene, "Ticket" + kind, float2(x, y), float2(386, 62), kOrder + 2, m_base);
@@ -153,7 +154,7 @@ namespace LostHeritage {
         }
         // 札の下の余白に、小さく添える
         if(!footer.empty()) {
-            const float  y    = m_items.empty() ? -128.0f : -98.0f + 68.0f * static_cast<float>(m_items.size()) - 12.0f;
+            const float  y    = m_items.empty() ? -128.0f : -98.0f + step * static_cast<float>(m_items.size()) - 12.0f;
             const Entity text = Paper::Write(scene, footer, float2(-194, y), kPen, 0.5f, kOrder + 1, m_base, false, Paper::Align::Left, 420.0f);
             // 行が増えても、上の切符や見出しに重ならないように、下へ伸ばす
             scene.GetRegistry().GetComponent<FontComponent>(text).verticalAlign = VerticalAlign::Top;

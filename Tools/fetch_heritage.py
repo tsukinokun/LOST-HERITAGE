@@ -1,6 +1,7 @@
 """Wikidata から世界遺産の一覧を取り、Tools/source に書き出す。
 
-    python -I Tools/fetch_heritage.py
+    python -I Tools/fetch_heritage.py            全部を取り直す
+    python -I Tools/fetch_heritage.py jawiki     名前を挙げた物だけ取り直し、ほかは今のまま残す
 
 取るのは番号・名前・位置・種別・登録年などの事実だけ（CC0）。説明文や写真は取らない。
 標準ライブラリだけで動く。ゲームは通信しないので、取り直すときだけ動かす。
@@ -41,6 +42,12 @@ SELECT ?item ?code ?country WHERE {
   OPTIONAL { ?c wdt:P297 ?code . }
   OPTIONAL { ?c rdfs:label ?country . FILTER(LANG(?country) = "ja") }
 }""",
+    # 日本語版 Wikipedia の記事名（ゲームでは記事へのリンクにだけ使い、記事の文は取らない）
+    "jawiki": """
+SELECT ?item ?title WHERE {
+  ?item wdt:P757 ?id .
+  ?article schema:about ?item ; schema:isPartOf <https://ja.wikipedia.org/> ; schema:name ?title .
+}""",
     "parts": "SELECT ?item ?part ?coord WHERE { ?item wdt:P757 ?id ; wdt:P527 ?part . ?part wdt:P625 ?coord . }",
 }
 
@@ -54,8 +61,11 @@ def ask(query):
 
 
 if __name__ == "__main__":
-    result = {}
-    for name, query in QUERIES.items():
+    import sys
+    names  = sys.argv[1:] or list(QUERIES)
+    result = json.loads(OUT.read_text(encoding="utf-8")) if sys.argv[1:] and OUT.exists() else {}
+    for name in names:
+        query = QUERIES[name]
         result[name] = ask(query)
         print(name, len(result[name]))
     OUT.parent.mkdir(parents=True, exist_ok=True)

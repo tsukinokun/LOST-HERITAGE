@@ -3,7 +3,8 @@
 //! @brief  ゲームのエントリポイント
 //! @detail 起動引数: --humans=人数(0〜4) --years=年数 --seed=種 --map=地図の id --frames=N（N フレームで終わる）
 //!         --shapes=ファイル（記録帳の切手の元になる形を書き出して終わる。Tools/make_stamps.py が使う）
-//!         人数・年数・種・地図のどれかを書くと、タイトルを飛ばして試合を始めます（記録は残しません）。
+//!         --tutorial（はじめての旅を始める）
+//!         人数・年数・種・地図か --tutorial を書くと、タイトルを飛ばして試合を始めます（記録は残しません）。
 //----------------------------------------------------------------------------
 #include "App/BoardScene.hpp"
 #include "App/Controls.hpp"
@@ -87,7 +88,7 @@ int main(int argc, char* argv[]) {
 
     const bool skipTitle = std::any_of(argv + 1, argv + argc, [](const char* argument) {
         const std::string text = argument;
-        return text.rfind("--humans=", 0) == 0 || text.rfind("--years=", 0) == 0 || text.rfind("--seed=", 0) == 0 || text.rfind("--map=", 0) == 0;
+        return text.rfind("--humans=", 0) == 0 || text.rfind("--years=", 0) == 0 || text.rfind("--seed=", 0) == 0 || text.rfind("--map=", 0) == 0 || text == "--tutorial";
     });
     LostHeritage::MatchOptions options;
     options.humans = static_cast<int>(std::clamp(ReadOption(argc, argv, "--humans=", 1), 0LL, 4LL));
@@ -97,6 +98,8 @@ int main(int argc, char* argv[]) {
     for(int i = 1; i < argc; ++i) {
         if(const std::string text = argv[i]; text.rfind("--map=", 0) == 0)
             options.map = text.substr(6);
+        else if(text == "--tutorial")
+            options.tutorial = true;
     }
     if(const std::string controls = LostHeritage::SaveFile::ReadControls(); !LostHeritage::Controls::Get().Read(controls) && !controls.empty())
         Tsukino::Core::Log::Warn("The controls cannot be loaded (using the defaults)");

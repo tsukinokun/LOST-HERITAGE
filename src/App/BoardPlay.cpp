@@ -14,6 +14,8 @@ namespace LostHeritage {
     void BoardScene::KeepJournal(const std::vector<GameEvent>& events) {
         bool changed = false;
         m_newCards.clear();
+        if(m_options.tutorial)
+            return;    // はじめての旅は、記録帳に残さない
         for(const GameEvent& event : events) {
             if(event.type != EventType::HeritageVisited && event.type != EventType::ProjectBought && event.type != EventType::MemoryHeard
                && event.type != EventType::QuizAnswered)
@@ -45,6 +47,67 @@ namespace LostHeritage {
         }
         if(changed && m_options.autosave)
             SaveFile::WriteJournal(m_journal);
+    }
+
+    //----------------------------------------------------------------------------
+    //! 灯を決める演出を予約します。
+    //----------------------------------------------------------------------------
+    float BoardScene::PlayTorchPick(u32 node, float delay) {
+        // 候補は、新しい灯に近い遺産（ふつうの遺産だけ）。決まりは Rules が決めてあるので、見せるだけ
+        const auto&      rows = m_data.heritages.Rows();
+        std::vector<u32> near;
+        for(u32 i = 0; i < rows.size(); ++i) {
+            if(i != node && rows[i].kind == HeritageKind::Normal)
+                near.push_back(i);
+        }
+        const auto apart = [&](u32 i) {
+            const float dx = m_world.WrappedDelta(float(m_nodePositions[node].x), float(m_nodePositions[i].x));
+            const float dz = float(m_nodePositions[i].z) - float(m_nodePositions[node].z);
+            return dx * dx + dz * dz;
+        };
+        std::sort(near.begin(), near.end(), [&](u32 a, u32 b) { return apart(a) < apart(b); });
+        near.resize(std::min<std::size_t>(near.size(), 6));
+        near.push_back(node);
+        if(near.size() < 2) {
+            m_sequencer.Schedule(delay, [this, node] { m_shownTorch = node; });
+            return 0.0f;
+        }
+
+        // 初めは速く、だんだん遅くして、新しい灯で止まる
+        constexpr int kHops = 16;
+        float         time  = 0.0f;
+        m_sequencer.Schedule(delay, [this, node] {
+            m_torchShow  = true;
+            m_lookNode   = static_cast<i32>(node);
+            m_torchFlash = static_cast<i32>(m_shownTorch);
+            UpdateNodeColor(m_shownTorch);
+        });
+        for(int hop = 0; hop < kHops; ++hop) {
+            const float t    = static_cast<float>(hop) / static_cast<float>(kHops - 1);
+            const u32   lit  = hop == kHops - 1 ? node : near[static_cast<std::size_t>(hop * 5 + hop / 3) % (near.size() - 1)];
+            time += 0.06f + 0.34f * t * t;
+            m_sequencer.Schedule(delay + time, [this, lit, last = hop == kHops - 1] {
+                const i32 before = m_torchFlash;
+                m_torchFlash     = static_cast<i32>(lit);
+                if(before >= 0 && before != m_torchFlash)
+                    UpdateNodeColor(static_cast<u32>(before));
+                if(!last) {
+                    m_sound.Play(m_scene, Se::Step);
+                    return;
+                }
+                m_shownTorch = lit;
+                m_torchFlash = -1;
+                m_beamBoost  = 0.6f;
+                m_sound.Play(m_scene, Se::Torch);
+                Sparkle(m_nodePositions[lit], 40);
+            });
+        }
+        time += 0.3f;
+        m_sequencer.Schedule(delay + time + 1.6f, [this] {
+            m_torchShow = false;
+            m_lookNode  = -1;
+        });
+        return time;
     }
 
     //----------------------------------------------------------------------------
@@ -101,15 +164,11 @@ namespace LostHeritage {
                 case EventType::TorchReached:
                     se(Se::Torch);
                     m_sequencer.Schedule(delay, [this, event] { Sparkle(m_nodePositions[event.node], 60); });
-                    say(name + " が灯にたどり着いた！　援助金 +" + Money(event.amount), 1.8f);
+                    say(name + " は灯の援助金を受け取った　+" + Money(event.amount), 1.8f);
                     break;
                 case EventType::TorchMoved:
-                    m_sequencer.Schedule(delay, [this, event] {
-                        const u32 previous = m_shownTorch;
-                        m_shownTorch       = event.node;
-                        m_lookNode         = static_cast<i32>(event.node);
-                        UpdateNodeColor(previous);
-                    });
+                    say("次の灯は、どこにともるだろう", 0.0f);
+                    delay += PlayTorchPick(event.node, delay);
                     say("次の灯は " + NodeName(event.node) + " にともった", 2.2f);
                     m_sequencer.Schedule(delay, [this] { m_lookNode = -1; });
                     break;

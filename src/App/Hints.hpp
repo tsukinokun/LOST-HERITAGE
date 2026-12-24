@@ -44,6 +44,16 @@ namespace LostHeritage {
         //! @return 出すなら true（案内を出さない設定なら false）
         [[nodiscard]] bool IsNew(const std::string& id) const;
 
+        //! 案内の文を返します（はじめての旅の付箋でも使う）。
+        //! @param  [in] id 場面の id
+        //! @return 文（{決める} などは、まだボタンの名前にしていない。無ければ空）
+        [[nodiscard]] static std::string Text(const std::string& id);
+
+        //! 文の {決める}・{戻る}・{前}・{次}・{上下左右}・{見渡す}・{速さ} を、今の人のボタンの名前にします。
+        //! @param  [in] text 文
+        //! @return 文
+        [[nodiscard]] static std::string Fill(std::string text);
+
     private:
         using Entity = Tsukino::ECS::Entity;
 

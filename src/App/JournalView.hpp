@@ -113,6 +113,7 @@ namespace LostHeritage {
         int                      m_region   = -1;         // 地域の番号（目次なら -1）
         int                      m_spread   = 0;          // 地域の中の、何番目の見開きか
         const HeritageData*      m_heritage = nullptr;    // 読んでいる遺産（読んでいなければ null）
+        int                      m_leaf     = 0;          // 遺産のページの何枚目か（0＝紹介、1＝登録基準）
     };
 
 }    // namespace LostHeritage

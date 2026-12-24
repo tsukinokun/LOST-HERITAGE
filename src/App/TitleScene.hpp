@@ -42,7 +42,7 @@ namespace LostHeritage {
 
     private:
         //! 選ばれた行き先です。
-        enum class Next { None, NewMatch, Continue };
+        enum class Next { None, NewMatch, Continue, Tutorial };
 
         //! メニューを作り直します。
         void ShowMenu();
