@@ -21,13 +21,15 @@ namespace LostHeritage::CardArt {
 
     //! 写真1枚の出どころです。
     struct PhotoData {
-        std::string id;        // 世界遺産の番号
-        std::string credit;    // 出どころ
+        std::string id;         // 世界遺産の番号
+        std::string by;         // 「撮影」か「作」（作者不詳なら空）
+        std::string author;     // 撮った人
+        std::string license;    // ライセンスの短い名前（CC BY-SA 4.0 など）
     };
 
     template <class Archive>
     void load(Archive& archive, PhotoData& p) {
-        archive(cereal::make_nvp("credit", p.credit));
+        archive(cereal::make_nvp("by", p.by), cereal::make_nvp("author", p.author), cereal::make_nvp("license", p.license));
     }
 
     namespace {
@@ -84,8 +86,11 @@ namespace LostHeritage::CardArt {
     //! 写真の出どころを返します。
     //----------------------------------------------------------------------------
     std::string Credit(const HeritageData& heritage) {
+        // CC BY と CC BY-SA の写真は、撮った人とライセンスを必ず書く
         const PhotoData* photo = Find(heritage);
-        return photo ? photo->credit : "";
+        if(!photo)
+            return "";
+        return (photo->by.empty() ? "" : photo->by + " ") + photo->author + " ／ " + photo->license + "（Wikimedia Commons）";
     }
 
 }    // namespace LostHeritage::CardArt
