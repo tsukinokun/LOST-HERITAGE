@@ -12,6 +12,7 @@
   "handLimit": 5,
   "eventPercent": 25,
   "sellPercent": 50,
+  "priceGrowthPercent": 25,
   "shadowTaxMin": 800,
   "shadowTaxMax": 3500,
   "shadowTaxWeight": 5,

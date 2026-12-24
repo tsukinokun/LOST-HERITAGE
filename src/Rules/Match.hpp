@@ -131,7 +131,8 @@ namespace LostHeritage {
         WorldEvent,        // 世界の出来事（index: 出来事の番号、amount: 地域の番号。地域が関わらなければ -1）
         MonthStarted,      // 月が変わった
         YearSettled,       // 年末決算（amount: 収益。プレイヤーごとに1つ）
-        MatchEnded,        // 試合が終わった
+        ShadowGrew,        // 影が育った（player: 憑かれた人、amount: 育ち具合 1＝濃い影 2＝大いなる影）
+        MatchEnded,        // 試合が終わった（いつも最後に置く。数を数える表の大きさに使う）
     };
 
     //! 起きたこと1つです。使わない項目は 0 のままになります。
@@ -148,6 +149,8 @@ namespace LostHeritage {
         Income,    // 収入
         Loss,      // 損失
         Torch,     // 灯の援助金
+        Card,      // カードのマスで引くカード
+        Leap,      // ぶっ飛びのマスで飛ぶ先
     };
 
     //! CPU の性格です。
@@ -210,9 +213,12 @@ namespace LostHeritage {
         bool                          shadowResting = false;       // この月は影がいたずらをしないか（世界の出来事）
         std::vector<i32>              diceFaces;                   // サイコロごとの出目（見せるためだけに使う）
         RouletteKind                  roulette      = RouletteKind::Income;    // 回しているルーレット
+        i32                           shadowAge = 0;                           // 影が今の人に憑いてからの月数（育ち具合を決める）
+        std::vector<u32>              torchHistory;                            // これまで灯が灯った遺産（古い順）
+        std::vector<u32>              rouletteFaces;                           // カードのルーレットならカードの番号、ぶっ飛びなら遺産の番号（手番の初めには空なので記録しない）
         std::vector<u32>              path;                        // この手番で通ったマス（先頭は出発したマス）
         bool                          quizzes = false;             // 人が初めての遺産に止まったとき、クイズを出すか（記録しない。画面の設定に従う）
-        std::vector<bool>             quizzed;                     // [遺産] この試合でクイズに答えたか
+        std::vector<u8>               quizzed;                     // [遺産] この試合で出したクイズの種類の印（1 << QuizKind）
         Quiz                          quiz;                        // 出しているクイズ
         i32                           placeEvent = -1;             // 選ばせている遺産の出来事（無ければ -1）
 
@@ -286,6 +292,20 @@ namespace LostHeritage {
         //! 今回しているルーレットの、面ごとの金額を返します。
         //! @return 所持金の増減（万）
         [[nodiscard]] std::vector<i64> RouletteAmounts() const;
+
+        //! 今回しているルーレットの面の数を返します。
+        //! @return 面の数
+        [[nodiscard]] i32 RouletteFaces() const;
+
+        //! 影の育ち具合を返します。
+        //! @return 0＝忘却の影、1＝濃い影、2＝大いなる影
+        [[nodiscard]] i32 ShadowLevel() const;
+
+        //! 事業の今の値打ちを返します（年が進むと上がる。値段・売値・総資産のもと）。
+        //! @param  [in] heritage 遺産の番号
+        //! @param  [in] project  事業の番号
+        //! @return 値打ち（万）
+        [[nodiscard]] i64 Value(u32 heritage, u32 project) const;
 
         //! 総資産（所持金＋投資額）を返します。
         //! @param  [in] player プレイヤーの番号
@@ -408,6 +428,16 @@ namespace LostHeritage {
         //! @param  [in] effects 効果
         void ApplyPlaceEffects(const std::vector<PlaceEffectData>& effects);
 
+        //! 遺産で出せるクイズの種類を返します。
+        //! @param  [in] heritage 遺産の番号
+        //! @return 種類の印（1 << QuizKind）
+        [[nodiscard]] u8 QuizKindsOf(u32 heritage) const;
+
+        //! ほかの遺産のある国を、同じ地域を先に集めます（国のクイズの選択肢）。
+        //! @param  [in] heritage 遺産の番号
+        //! @return 国の名前
+        [[nodiscard]] std::vector<std::string> OtherPlaces(u32 heritage) const;
+
         //! 今いる遺産のクイズを作ります。
         //! @param  [in] heritage 遺産の番号
         void MakeQuiz(u32 heritage);
@@ -463,6 +493,21 @@ namespace LostHeritage {
         //! カードを1枚引きます。
         //! @param  [in] player プレイヤーの番号
         void DrawCard(u32 player);
+
+        //! 手番のプレイヤーが引くカードのルーレットを回し始めます。
+        //! @return 回したら true（手札がいっぱいなら false）
+        bool StartCardRoulette();
+
+        //! 手番のプレイヤーが飛ぶ先のルーレットを回し始めます（灯の近く・どこか・灯から遠く、の面）。
+        //! @return 回したら true（飛べる遺産が無ければ false）
+        bool StartLeapRoulette();
+
+        //! 影を憑かせ、育ち具合を元に戻します。
+        //! @param  [in] player 憑かれる人（離れるなら -1）
+        void SetShadow(i32 player);
+
+        //! 月が終わるとき、憑いたままの影を育てます。
+        void AgeShadow();
 
         //! 影が灯から最も遠い人に憑きます。
         void AttachShadow();

@@ -22,6 +22,12 @@ namespace LostHeritage {
         Tsukino::i32 yieldPercent = 0;    // 年末に入る収益（費用に対する百分率）
     };
 
+    //! データから消した修復事業です（その事業を持つ古いセーブを読むときに、費用を返す）。
+    struct RetiredProject {
+        std::string  id;          // 消した事業の id
+        Tsukino::i64 cost = 0;    // 消す前の費用（万）
+    };
+
     //! 遺産の扱いです。
     enum class HeritageKind {
         Normal,     // 修復に投資できる
@@ -54,6 +60,8 @@ namespace LostHeritage {
         std::vector<std::string> criteria;        // 登録基準（"i"〜"x"）
         std::string              note;            // 何が評価されたか（書いていなければ空）
         HeritageKind             kind = HeritageKind::Normal;    // 扱い
+        i32                      fame = 1;        // 名高さ（1＝ふつう、2〜4＝名高い遺産。事業の費用はこの倍になっている）
+        std::vector<RetiredProject> retired;      // データから消した事業
 
         //! 全事業の費用の合計を返します。
         //! @return 費用の合計（万）
@@ -191,6 +199,7 @@ namespace LostHeritage {
         i32 handLimit           = 5;     // 持てるカードの枚数
         i32 eventPercent        = 0;     // 月の初めに世界の出来事が起きる確率
         i32 sellPercent         = 50;    // 事業を手放したときに戻る金額（費用に対する百分率）
+        i32 priceGrowthPercent  = 25;    // 1年ごとに事業の値打ちが上がる分（初めの費用に対する百分率。収入の伸びは 100）
         i64 shadowTaxMin        = 0;     // 忘却の影が奪う金額の下限（1年目。年数を掛ける）
         i64 shadowTaxMax        = 0;     // 忘却の影が奪う金額の上限
         i32 shadowTaxWeight     = 1;     // 影が金を奪う起きやすさ

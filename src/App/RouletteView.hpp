@@ -28,8 +28,9 @@ namespace LostHeritage {
         //! @param  [in] scene   シーン
         //! @param  [in] kind    種類
         //! @param  [in] spin    面の並び
-        //! @param  [in] amounts 面ごとの金額
-        void Open(Tsukino::ECS::Scene& scene, RouletteKind kind, const Spin& spin, const std::vector<i64>& amounts);
+        //! @param  [in] amounts 面ごとの金額（いちばん大きい面が当たり）
+        //! @param  [in] labels  面ごとの文字（空なら金額を書く）
+        void Open(Tsukino::ECS::Scene& scene, RouletteKind kind, const Spin& spin, const std::vector<i64>& amounts, const std::vector<std::string>& labels = {});
 
         //! 片づけます。
         //! @param  [in] scene シーン
@@ -87,6 +88,7 @@ namespace LostHeritage {
         Entity              m_note{};          // 止まった額の紙
         Spin                m_spin;            // 面の並び
         std::vector<i64>    m_amounts;         // 面ごとの金額
+        std::vector<std::string> m_texts;      // 面ごとの文字（空なら金額）
         bool                m_open     = false;
         float               m_time     = 0.0f;    // 回り始めてからの時間
         float               m_position = 0.0f;    // 回ったコマ数

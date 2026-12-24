@@ -58,7 +58,9 @@ namespace LostHeritage {
             const float y   = float(pawn.y) + 0.35f + std::sin(m_time * 3.1f) * 0.1f;
             shadow.position = jump ? hlslpp::float3(x, y, z)
                                   : hlslpp::float3(Damp(float(shadow.position.x), x, 4.0f, deltaTime), y, Damp(float(shadow.position.z), z, 4.0f, deltaTime));
-            shadow.scale    = hlslpp::float3(1.0f + sway * 0.06f, 1.0f - sway * 0.06f, 1.0f + sway * 0.06f);
+            // 育つほど大きくなる（濃い影は1.35倍、大いなる影は1.8倍）
+            m_shadowSize    = Damp(m_shadowSize, m_shownShadowLevel >= 2 ? 1.8f : m_shownShadowLevel == 1 ? 1.35f : 1.0f, 3.0f, deltaTime);
+            shadow.scale    = hlslpp::float3(1.0f + sway * 0.06f, 1.0f - sway * 0.06f, 1.0f + sway * 0.06f) * m_shadowSize;
             shadow.dirty    = true;
         }
 
@@ -389,10 +391,10 @@ namespace LostHeritage {
         float       dx = (x - cx) * (front ? 1.0f : -1.0f), dy = (y - cy) * (front ? 1.0f : -1.0f);
         if(std::abs(dx) < 1e-3f && std::abs(dy) < 1e-3f)
             dy = -1.0f;
-        // 向きを8つに分けて矢印を選ぶ
-        static const char* const kArrows[8] = {"→", "↘", "↓", "↙", "←", "↖", "↑", "↗"};
+        // 向きを4つに分けて矢印を選ぶ（斜めの矢印は字の形に無い）。印は縁に置くので、どちらへ行けばよいかは位置でもわかる
+        static const char* const kArrows[4] = {"→", "↓", "←", "↑"};
         const float              angle      = std::atan2(dy, dx);
-        const int                sector     = (static_cast<int>(std::lround(angle / (3.14159265f / 4.0f))) + 8) % 8;
+        const int                sector     = (static_cast<int>(std::lround(angle / (3.14159265f / 2.0f))) + 4) % 4;
         // 範囲の縁まで伸ばす
         const float scale = std::min(std::abs(dx) > 1e-3f ? ((dx > 0 ? right : left) - cx) / dx : 1e9f, std::abs(dy) > 1e-3f ? ((dy > 0 ? bottom : top) - cy) / dy : 1e9f);
         const std::string distance = std::to_string(m_data.board.Distance(m_match->Current().node, m_shownTorch));
@@ -450,6 +452,7 @@ namespace LostHeritage {
             case SpaceType::Card: color = FromSrgb8(88, 110, 60); break;
             case SpaceType::Bonus: color = FromSrgb8(86, 156, 170); break;
             case SpaceType::Event: color = FromSrgb8(112, 76, 138); break;
+            case SpaceType::Leap: color = FromSrgb8(226, 226, 232); break;    // 雲の白
             case SpaceType::Heritage:
                 // 修復が進むほど、灰から金へ。記憶の地と待つ地は、静かな石の色のまま
                 if(m_data.heritages.Rows()[m_data.board.Node(node).heritage].kind != HeritageKind::Normal) {

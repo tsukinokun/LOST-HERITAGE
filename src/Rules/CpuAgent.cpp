@@ -107,7 +107,10 @@ namespace LostHeritage {
                         want   = ToTorch(match, target) + 8 <= distance;
                         break;
                     case CardEffect::Cash: want = true; break;
-                    case CardEffect::Discount: want = distance <= sides; break;
+                    // 修復の割引は、遺産に止まってから、買いたい物があるときに使う
+                    case CardEffect::Discount:
+                        want = state.phase == Phase::AwaitInvest && WantedProject(match, static_cast<u32>(match.CurrentHeritage())) >= 0;
+                        break;
                     case CardEffect::Banish:
                         target = BestRival(match, [&](u32 i) { return match.TotalAssets(i); });
                         want   = true;
@@ -167,6 +170,8 @@ namespace LostHeritage {
                     case SpaceType::Bonus: score += 1; break;
                     case SpaceType::Event:
                     case SpaceType::Income: break;
+                    // 灯の近くへ飛ぶかもしれない。遠くへ飛ぶかもしれない
+                    case SpaceType::Leap: score += 1; break;
                 }
                 // 影に憑かれていたら、人とすれ違える道を選ぶ
                 if(haunted) {
@@ -201,8 +206,8 @@ namespace LostHeritage {
             // 割引で得をするのは、この後に買いたい事業の分
             i64 wanted = 0;
             for(u32 p = 0; p < row.projects.size(); ++p) {
-                if(state.owners[heritage][p] < 0 && row.projects[p].cost <= match.Current().cash)
-                    wanted = std::max(wanted, row.projects[p].cost);
+                if(state.owners[heritage][p] < 0 && match.Value(heritage, p) <= match.Current().cash)
+                    wanted = std::max(wanted, match.Value(heritage, p));
             }
             i64 invested = 0;
             for(u32 p = 0; p < row.projects.size(); ++p) {
@@ -243,6 +248,8 @@ namespace LostHeritage {
                     return ConfirmMove{};
                 return NextStep(match);
             case Phase::AwaitInvest: {
+                if(const auto card = WantedCard(match))
+                    return *card;
                 const i32 project = WantedProject(match, static_cast<u32>(match.CurrentHeritage()));
                 if(project >= 0)
                     return BuyProject{static_cast<u32>(project)};

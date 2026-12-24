@@ -16,6 +16,9 @@ namespace LostHeritage {
         constexpr i32 kDiceSlipMax     = 4;
         constexpr i32 kRouletteSlipMin = 9;
         constexpr i32 kRouletteSlipMax = 14;
+        constexpr i32 kDarkShadowMonths  = 2;     // 同じ人に憑いたまま、この月数で濃い影になる
+        constexpr i32 kGreatShadowMonths = 4;     // 同じ人に憑いたまま、この月数で大いなる影になる
+        constexpr i32 kCardFaces       = 12;    // カードとぶっ飛びのルーレットの面の数（輪の絵と同じ）
     }    // namespace
 
     //----------------------------------------------------------------------------
@@ -27,7 +30,7 @@ namespace LostHeritage {
         m_state.random     = Tsukino::Core::Math::Random(seed);
         m_state.totalYears = std::max(years, 1);
         for(const HeritageData& heritage : data.heritages.Rows()) m_state.owners.emplace_back(heritage.projects.size(), -1);
-        m_state.quizzed.assign(data.heritages.Rows().size(), false);
+        m_state.quizzed.assign(data.heritages.Rows().size(), 0);
 
         // 遺産の番号とマスの番号は同じ（Board::Build が遺産を先に並べる）
         const u32 start = data.heritages.IndexOf(data.map.startHeritage).value_or(0);
@@ -81,8 +84,9 @@ namespace LostHeritage {
                 m.Go(Phase::AwaitListen);
             } else if(kind == HeritageKind::Waiting) {
                 m.Go(Phase::ShadowTurn);
-            } else if(heritage >= 0 && m.m_state.quizzes && !m.Player().isCpu && !m.m_state.quizzed[static_cast<u32>(heritage)]) {
-                // 人が初めて止まった遺産では、先にクイズを出す
+            } else if(heritage >= 0 && m.m_state.quizzes && !m.Player().isCpu
+                      && (m.QuizKindsOf(static_cast<u32>(heritage)) & ~m.m_state.quizzed[static_cast<u32>(heritage)]) != 0) {
+                // 人が止まった遺産で、まだ出していない種類のクイズがあれば、先に出す
                 m.MakeQuiz(static_cast<u32>(heritage));
                 m.Go(Phase::AwaitQuiz);
             } else {
@@ -115,8 +119,13 @@ namespace LostHeritage {
                 m.StartRoulette(type == SpaceType::Loss ? RouletteKind::Loss : RouletteKind::Income);
                 return;
             }
+            if(type == SpaceType::Leap && m.StartLeapRoulette())
+                return;
+            // カードのマスでは、ルーレットで引くカードを決める
+            if(type == SpaceType::Card && m.StartCardRoulette())
+                return;
             // 起こせる出来事が無ければ、代わりにカードを引く
-            if(type == SpaceType::Card || (type == SpaceType::Event && !m.StartWorldEvent()))
+            if(type == SpaceType::Event && !m.StartWorldEvent())
                 m.DrawCard(m.m_state.currentPlayer);
             m.Go(Phase::ShadowTurn);
         });
@@ -144,6 +153,7 @@ namespace LostHeritage {
         });
 
         onEnter(Phase::MonthEnd, [](Match& m) {
+            m.AgeShadow();
             if(m.m_state.month == 12) {
                 m.Go(Phase::YearSettlement);
                 return;
@@ -244,7 +254,7 @@ namespace LostHeritage {
             Emit({EventType::MemoryHeard, m_state.currentPlayer, Player().node});
             // 覚えていることが、忘却を遠ざける
             if(m_state.shadowPlayer == static_cast<i32>(m_state.currentPlayer)) {
-                m_state.shadowPlayer = -1;
+                SetShadow(-1);
                 Emit({EventType::ShadowLeft, m_state.currentPlayer});
             }
         }
@@ -261,7 +271,7 @@ namespace LostHeritage {
         if(command.choice >= m_state.quiz.choices.size())
             return "the choice is out of range";
         const bool right                        = command.choice == m_state.quiz.answer;
-        m_state.quizzed[m_state.quiz.heritage] = true;
+        m_state.quizzed[m_state.quiz.heritage] = static_cast<u8>(m_state.quizzed[m_state.quiz.heritage] | (1u << static_cast<u32>(m_state.quiz.kind)));
         Emit({EventType::QuizAnswered, m_state.currentPlayer, Player().node, command.choice, right ? 1 : 0});
         if(right)
             ChangeCash(EventType::CashGiven, m_state.currentPlayer, QuizReward());
@@ -366,6 +376,40 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
+    //! ほかの遺産のある国を、同じ地域を先に集めます。
+    //----------------------------------------------------------------------------
+    std::vector<std::string> Match::OtherPlaces(u32 heritage) const {
+        const auto&              rows = m_data->heritages.Rows();
+        const HeritageData&      self = rows[heritage];
+        std::vector<std::string> places;
+        if(self.place.empty())
+            return places;
+        for(const bool same : {true, false}) {
+            for(const HeritageData& other : rows) {
+                if((other.region == self.region) == same && !other.place.empty() && other.place.find(self.place) == std::string::npos
+                   && self.place.find(other.place) == std::string::npos && std::find(places.begin(), places.end(), other.place) == places.end())
+                    places.push_back(other.place);
+            }
+            if(places.size() >= 3)
+                break;
+        }
+        return places;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 遺産で出せるクイズの種類を返します。
+    //----------------------------------------------------------------------------
+    u8 Match::QuizKindsOf(u32 heritage) const {
+        const HeritageData& self  = m_data->heritages.Rows()[heritage];
+        u32                 kinds = 1u << static_cast<u32>(QuizKind::Category);
+        if(OtherPlaces(heritage).size() >= 3)
+            kinds |= 1u << static_cast<u32>(QuizKind::Place);
+        if(!self.criteria.empty() && self.criteria.size() <= m_data->criteria.Rows().size() - 3)
+            kinds |= 1u << static_cast<u32>(QuizKind::Criterion);
+        return static_cast<u8>(kinds);
+    }
+
+    //----------------------------------------------------------------------------
     //! 今いる遺産のクイズを作ります。問いと答えは表から組み立てるので、書き間違いが入らない。
     //----------------------------------------------------------------------------
     void Match::MakeQuiz(u32 heritage) {
@@ -375,25 +419,15 @@ namespace LostHeritage {
         Quiz                quiz;
         quiz.heritage = heritage;
 
-        // 出せる問いを集める
-        std::vector<QuizKind> kinds;
-        std::vector<std::string> places;    // ほかの遺産のある国（同じ地域を先に）
-        if(!self.place.empty()) {
-            for(const bool same : {true, false}) {
-                for(const HeritageData& other : rows) {
-                    if((other.region == self.region) == same && !other.place.empty() && other.place.find(self.place) == std::string::npos
-                       && self.place.find(other.place) == std::string::npos && std::find(places.begin(), places.end(), other.place) == places.end())
-                        places.push_back(other.place);
-                }
-                if(places.size() >= 3)
-                    break;
-            }
-            if(places.size() >= 3)
-                kinds.push_back(QuizKind::Place);
+        // まだ出していない種類から選ぶ（全部出していれば、どれでも）
+        std::vector<std::string> places = OtherPlaces(heritage);
+        const u8                 all    = QuizKindsOf(heritage);
+        const u8                 left   = static_cast<u8>(all & ~m_state.quizzed[heritage]);
+        std::vector<QuizKind>    kinds;
+        for(const QuizKind kind : {QuizKind::Place, QuizKind::Criterion, QuizKind::Category}) {
+            if(((left != 0 ? left : all) >> static_cast<u32>(kind)) & 1u)
+                kinds.push_back(kind);
         }
-        if(!self.criteria.empty() && self.criteria.size() <= m_data->criteria.Rows().size() - 3)
-            kinds.push_back(QuizKind::Criterion);
-        kinds.push_back(QuizKind::Category);
         quiz.kind = kinds[static_cast<std::size_t>(rng.NextInt(0, static_cast<i32>(kinds.size()) - 1))];
 
         // 正解と、ほかの選択肢
@@ -473,8 +507,23 @@ namespace LostHeritage {
         if(command.stop < 0)
             return "a stop must not be negative";
         const std::vector<i64> amounts = RouletteAmounts();
-        const Spin             spin    = Spin::Make(m_state.random, static_cast<i32>(amounts.size()), kRouletteSlipMin, kRouletteSlipMax);
-        const i64              amount  = amounts[static_cast<std::size_t>(spin.Result(command.stop))];
+        const Spin             spin    = Spin::Make(m_state.random, RouletteFaces(), kRouletteSlipMin, kRouletteSlipMax);
+        if(m_state.roulette == RouletteKind::Card) {
+            const u32 card = m_state.rouletteFaces[static_cast<std::size_t>(spin.Result(command.stop))];
+            m_state.rouletteFaces.clear();
+            Player().cards.push_back(card);
+            Emit({EventType::CardDrawn, m_state.currentPlayer, Player().node, card});
+            Go(Phase::ShadowTurn);
+            return {};
+        }
+        if(m_state.roulette == RouletteKind::Leap) {
+            Player().node = m_state.rouletteFaces[static_cast<std::size_t>(spin.Result(command.stop))];
+            m_state.rouletteFaces.clear();
+            Emit({EventType::Teleported, m_state.currentPlayer, Player().node});
+            Go(Phase::Landing);
+            return {};
+        }
+        const i64 amount = amounts[static_cast<std::size_t>(spin.Result(command.stop))];
         if(m_state.roulette != RouletteKind::Torch) {
             ChangeCash(EventType::CashChanged, m_state.currentPlayer, amount);
             Go(Phase::ShadowTurn);
@@ -513,7 +562,15 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     Spin Match::RouletteSpin() const {
         auto random = m_state.random;    // 先を覗くだけなので、写しを進める
-        return Spin::Make(random, static_cast<i32>(RoulettePercents().size()), kRouletteSlipMin, kRouletteSlipMax);
+        return Spin::Make(random, RouletteFaces(), kRouletteSlipMin, kRouletteSlipMax);
+    }
+
+    //----------------------------------------------------------------------------
+    //! 今回しているルーレットの面の数を返します。
+    //----------------------------------------------------------------------------
+    i32 Match::RouletteFaces() const {
+        const bool faces = m_state.roulette == RouletteKind::Card || m_state.roulette == RouletteKind::Leap;
+        return static_cast<i32>(faces ? m_state.rouletteFaces.size() : RoulettePercents().size());
     }
 
     //----------------------------------------------------------------------------
@@ -529,7 +586,19 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     std::vector<i64> Match::RouletteAmounts() const {
         const RuleSettings& rules = m_data->rules;
-        i64                 base  = 0;    // 百分率が 100 のときの金額
+        // カードは、珍しいほど大きな値（いちばん珍しいカードが当たり）
+        if(m_state.roulette == RouletteKind::Card) {
+            std::vector<i64> rarity;
+            for(const u32 card : m_state.rouletteFaces) rarity.push_back(-static_cast<i64>(m_data->cards.Rows()[card].weight));
+            return rarity;
+        }
+        // 飛ぶ先は、灯に近いほど大きな値
+        if(m_state.roulette == RouletteKind::Leap) {
+            std::vector<i64> nearness;
+            for(const u32 heritage : m_state.rouletteFaces) nearness.push_back(-static_cast<i64>(m_data->board.Distance(heritage, m_state.torchNode)));
+            return nearness;
+        }
+        i64 base = 0;    // 百分率が 100 のときの金額
         switch(m_state.roulette) {
             case RouletteKind::Income:
                 base = (rules.incomeMin + rules.incomeMax) / 2 * Growth();
@@ -538,6 +607,8 @@ namespace LostHeritage {
                 break;
             case RouletteKind::Loss: base = -(rules.lossMin + rules.lossMax) / 2 * Growth(); break;
             case RouletteKind::Torch: base = rules.torchReward + rules.torchRewardPerYear * (Growth() - 1); break;
+            case RouletteKind::Card:
+            case RouletteKind::Leap: break;
         }
         std::vector<i64> amounts;
         for(const i64 percent : RoulettePercents()) amounts.push_back(Scale(base) * percent / 100);
@@ -625,23 +696,53 @@ namespace LostHeritage {
     //! 灯を別の遺産へ移します。
     //----------------------------------------------------------------------------
     void Match::MoveTorch() {
-        // 広い盤で遠すぎて着けなくならないように、みんなの近くから選ぶ
-        const u32        count = static_cast<u32>(m_data->heritages.Rows().size());
-        std::vector<std::pair<u32, u32>> choices;    // みんなからのマス数の合計と、遺産の番号
-        for(u32 i = 0; i < count; ++i) {
-            if(i == m_state.torchNode || m_data->heritages.Rows()[i].kind != HeritageKind::Normal)
+        const auto& rows    = m_data->heritages.Rows();
+        const auto& regions = m_data->regions;
+        const u32   players = static_cast<u32>(std::max<std::size_t>(m_state.players.size(), 1));
+        // 届く距離の範囲。近すぎず、遠すぎない所（みんなからの平均のマス数）
+        const u32 nearest  = static_cast<u32>(std::max(m_data->rules.diceSides, 1));
+        const u32 farthest = std::max(m_data->rules.torchRange, nearest);
+
+        // 灯がこれまで行った地域の数
+        const auto regionOf = [&](u32 heritage) {
+            return static_cast<std::size_t>(std::find(regions.begin(), regions.end(), rows[heritage].region) - regions.begin());
+        };
+        std::vector<u32> visits(regions.size() + 1, 0);
+        for(const u32 past : m_state.torchHistory) ++visits[regionOf(past)];
+
+        struct Candidate {
+            u32 heritage = 0;
+            u32 gap      = 0;    // 届く距離の範囲からのはみ出し
+        };
+        std::vector<Candidate> candidates;
+        for(u32 i = 0; i < static_cast<u32>(rows.size()); ++i) {
+            if(i == m_state.torchNode || rows[i].kind != HeritageKind::Normal)
                 continue;
             u32 sum = 0;
             for(const PlayerState& player : m_state.players) sum += m_data->board.Distance(i, player.node);
-            choices.push_back({sum, i});
+            const u32 average = sum / players;
+            candidates.push_back({i, average < nearest ? nearest - average : average > farthest ? average - farthest : 0});
         }
-        std::sort(choices.begin(), choices.end());
-        // みんなが散らばっていて近くに無いときは、いちばん近い数件から選ぶ
+        // 範囲に入る所が少ないときは、範囲にいちばん近い数件から選ぶ
         constexpr std::size_t kFewest = 8;
-        const u32             range   = m_data->rules.torchRange * static_cast<u32>(m_state.players.size());
-        while(choices.size() > kFewest && choices.back().first > range) choices.pop_back();
-        const u32 next = choices[m_state.random.NextIndex(static_cast<u32>(choices.size()))].second;
+        std::stable_sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) { return a.gap < b.gap; });
+        std::size_t keep = 0;
+        while(keep < candidates.size() && candidates[keep].gap == 0) ++keep;
+        candidates.resize(std::min(candidates.size(), std::max(keep, kFewest)));
+
+        // 灯がまだあまり行っていない地域と、最近の灯から離れた所ほど当たりやすい
+        u32 least = ~0u;
+        for(const Candidate& candidate : candidates) least = std::min(least, visits[regionOf(candidate.heritage)]);
+        std::vector<i32> weights;
+        for(const Candidate& candidate : candidates) {
+            u32 apart = farthest;
+            for(std::size_t k = m_state.torchHistory.size() >= 3 ? m_state.torchHistory.size() - 3 : 0; k < m_state.torchHistory.size(); ++k)
+                apart = std::min(apart, m_data->board.Distance(candidate.heritage, m_state.torchHistory[k]));
+            weights.push_back(static_cast<i32>((visits[regionOf(candidate.heritage)] == least ? 40 : 10) + apart));
+        }
+        const u32 next = candidates[static_cast<std::size_t>(m_state.random.NextWeighted(weights))].heritage;
         m_state.torchNode = next;
+        m_state.torchHistory.push_back(next);
         Emit({EventType::TorchMoved, 0, next});
     }
 
@@ -653,7 +754,7 @@ namespace LostHeritage {
         for(u32 h = 0; h < m_state.owners.size(); ++h) {
             for(u32 p = 0; p < m_state.owners[h].size(); ++p) {
                 if(m_state.owners[h][p] == static_cast<i32>(player))
-                    total += m_data->heritages.Rows()[h].projects[p].cost;
+                    total += Value(h, p);
             }
         }
         return total;
@@ -727,14 +828,21 @@ namespace LostHeritage {
     //! 手番のプレイヤーがその事業を買うときの値段を返します。
     //----------------------------------------------------------------------------
     i64 Match::Price(u32 heritage, u32 project) const {
-        return m_data->heritages.Rows()[heritage].projects[project].cost * (100 - Discount()) / 100;
+        return Value(heritage, project) * (100 - Discount()) / 100;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 事業の今の値打ちを返します。収入の伸びの半分ほどの速さで上がる。
+    //----------------------------------------------------------------------------
+    i64 Match::Value(u32 heritage, u32 project) const {
+        return m_data->heritages.Rows()[heritage].projects[project].cost * (100 + (Growth() - 1) * m_data->rules.priceGrowthPercent) / 100;
     }
 
     //----------------------------------------------------------------------------
     //! 事業を手放したときに戻る金額を返します。
     //----------------------------------------------------------------------------
     i64 Match::Refund(u32 heritage, u32 project) const {
-        return m_data->heritages.Rows()[heritage].projects[project].cost * m_data->rules.sellPercent / 100;
+        return Value(heritage, project) * m_data->rules.sellPercent / 100;
     }
 
     //----------------------------------------------------------------------------
@@ -759,13 +867,18 @@ namespace LostHeritage {
     //! 手番のプレイヤーがそのカードを今使えない理由を返します。
     //----------------------------------------------------------------------------
     std::string Match::WhyNotUse(const UseCard& command) const {
-        if(m_state.phase != Phase::AwaitAction)
+        if(m_state.phase != Phase::AwaitAction && m_state.phase != Phase::AwaitInvest)
             return "cards cannot be used now";
         if(m_state.cardUsed)
             return "a card has already been used this turn";
         if(command.slot >= Current().cards.size())
             return "the card does not exist";
         const CardData& card = m_data->cards.Rows()[Current().cards[command.slot]];
+        // 修復の割引は、遺産に止まって投資するときに使う。ほかのカードはサイコロの前に使う
+        if(card.effect == CardEffect::Discount && m_state.phase != Phase::AwaitInvest)
+            return "discount cards are used after stopping at a heritage";
+        if(card.effect != CardEffect::Discount && m_state.phase != Phase::AwaitAction)
+            return "this card is used before rolling the dice";
         if(card.effect == CardEffect::Banish && m_state.shadowPlayer != static_cast<i32>(m_state.currentPlayer))
             return "the shadow is not on the player";
         if(card.TargetsPlayer() && (command.target >= m_state.players.size() || command.target == m_state.currentPlayer))
@@ -819,9 +932,9 @@ namespace LostHeritage {
                 break;
             }
             case CardEffect::Cash: ChangeCash(EventType::CashGiven, m_state.currentPlayer, Scale(card.amount * Growth())); break;
-            case CardEffect::Discount: m_state.discount = static_cast<i32>(card.amount); break;
+            case CardEffect::Discount: m_state.discount = static_cast<i32>(std::min<i64>(m_state.discount + card.amount, 90)); break;
             case CardEffect::Banish:
-                m_state.shadowPlayer = static_cast<i32>(command.target);
+                SetShadow(static_cast<i32>(command.target));
                 Emit({EventType::ShadowMoved, command.target});
                 break;
             case CardEffect::Slow: m_state.players[command.target].slowed = true; break;
@@ -870,6 +983,52 @@ namespace LostHeritage {
     }
 
     //----------------------------------------------------------------------------
+    //! 手番のプレイヤーが引くカードのルーレットを回し始めます。
+    //----------------------------------------------------------------------------
+    bool Match::StartCardRoulette() {
+        if(Player().cards.size() >= static_cast<std::size_t>(std::max(m_data->rules.handLimit, 0))) {
+            Emit({EventType::HandFull, m_state.currentPlayer});
+            return false;
+        }
+        // 面ごとに、重みに合わせてカードを選ぶ。どの面に止まるかは同じ見込みなので、引きやすさは今までと同じ
+        std::vector<i32> weights;
+        for(const CardData& card : m_data->cards.Rows()) weights.push_back(card.weight);
+        m_state.rouletteFaces.clear();
+        for(i32 i = 0; i < kCardFaces; ++i) m_state.rouletteFaces.push_back(m_state.random.NextWeighted(weights));
+        StartRoulette(RouletteKind::Card);
+        return true;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 手番のプレイヤーが飛ぶ先のルーレットを回し始めます。
+    //----------------------------------------------------------------------------
+    bool Match::StartLeapRoulette() {
+        // 灯と今いる所を除いた、ふつうの遺産を、灯からのマス数の順に並べる
+        const auto&      rows = m_data->heritages.Rows();
+        std::vector<u32> sites;
+        for(u32 i = 0; i < static_cast<u32>(rows.size()); ++i) {
+            if(rows[i].kind == HeritageKind::Normal && i != m_state.torchNode && i != Player().node)
+                sites.push_back(i);
+        }
+        if(sites.empty())
+            return false;
+        std::stable_sort(sites.begin(), sites.end(), [&](u32 a, u32 b) { return m_data->board.Distance(a, m_state.torchNode) < m_data->board.Distance(b, m_state.torchNode); });
+        // 近い4分の1、どこでも、遠い4分の1から選ぶ
+        const u32  quarter = std::max<u32>(1, static_cast<u32>(sites.size()) / 4);
+        const auto pick    = [&](u32 from, u32 count) { return sites[from + m_state.random.NextIndex(count)]; };
+        m_state.rouletteFaces.clear();
+        for(i32 i = 0; i < kCardFaces; ++i) {
+            switch(i % 4) {
+                case 0: m_state.rouletteFaces.push_back(pick(0, quarter)); break;
+                case 2: m_state.rouletteFaces.push_back(pick(static_cast<u32>(sites.size()) - quarter, quarter)); break;
+                default: m_state.rouletteFaces.push_back(pick(0, static_cast<u32>(sites.size()))); break;
+            }
+        }
+        StartRoulette(RouletteKind::Leap);
+        return true;
+    }
+
+    //----------------------------------------------------------------------------
     //! カードを1枚引きます。
     //----------------------------------------------------------------------------
     void Match::DrawCard(u32 player) {
@@ -900,7 +1059,7 @@ namespace LostHeritage {
         }
         if(farthest == m_state.currentPlayer || m_state.shadowPlayer == static_cast<i32>(farthest))
             return;
-        m_state.shadowPlayer = static_cast<i32>(farthest);
+        SetShadow(static_cast<i32>(farthest));
         Emit({EventType::ShadowMoved, farthest});
     }
 
@@ -914,7 +1073,7 @@ namespace LostHeritage {
             for(u32 i = 0; i < m_state.players.size(); ++i) {
                 if(i == m_state.currentPlayer || m_state.players[i].node != m_state.path[step])
                     continue;
-                m_state.shadowPlayer = static_cast<i32>(i);
+                SetShadow(static_cast<i32>(i));
                 Emit({EventType::ShadowMoved, i});
                 return;
             }
@@ -936,15 +1095,46 @@ namespace LostHeritage {
         const u32           kind  = m_state.random.NextWeighted(
             std::vector<i32>{rules.shadowTaxWeight, owned.empty() ? 0 : rules.shadowWeatherWeight, rules.shadowIdleWeight});
         if(kind == 0) {
+            // 育った影ほど多く奪う（濃い影は1.5倍、大いなる影は2倍）
             const i64 tax = m_state.random.NextInt(static_cast<i32>(rules.shadowTaxMin), static_cast<i32>(rules.shadowTaxMax));
-            ChangeCash(EventType::ShadowTook, player, -Scale(tax * Growth()));
+            ChangeCash(EventType::ShadowTook, player, -Scale(tax * Growth()) * (2 + ShadowLevel()) / 2);
         } else if(kind == 1) {
-            // 風化するのは、いちばん小さな事業
-            m_state.owners[owned.front().heritage][owned.front().project] = -1;
-            Emit({EventType::ShadowWeathered, player, owned.front().heritage, owned.front().project});
+            // 風化するのは、忘却の影ならいちばん小さな事業、濃い影なら真ん中、大いなる影ならいちばん大きな事業
+            const SellProject& lost = ShadowLevel() == 0 ? owned.front() : ShadowLevel() == 1 ? owned[owned.size() / 2] : owned.back();
+            m_state.owners[lost.heritage][lost.project] = -1;
+            Emit({EventType::ShadowWeathered, player, lost.heritage, lost.project});
         } else {
             Emit({EventType::ShadowIdled, player});
         }
+    }
+
+    //----------------------------------------------------------------------------
+    //! 影の育ち具合を返します。
+    //----------------------------------------------------------------------------
+    i32 Match::ShadowLevel() const {
+        if(m_state.shadowPlayer < 0)
+            return 0;
+        return m_state.shadowAge >= kGreatShadowMonths ? 2 : m_state.shadowAge >= kDarkShadowMonths ? 1 : 0;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 影を憑かせ、育ち具合を元に戻します。
+    //----------------------------------------------------------------------------
+    void Match::SetShadow(i32 player) {
+        m_state.shadowPlayer = player;
+        m_state.shadowAge    = 0;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 月が終わるとき、憑いたままの影を育てます。
+    //----------------------------------------------------------------------------
+    void Match::AgeShadow() {
+        if(m_state.shadowPlayer < 0)
+            return;
+        const i32 before = ShadowLevel();
+        ++m_state.shadowAge;
+        if(ShadowLevel() > before)
+            Emit({EventType::ShadowGrew, static_cast<u32>(m_state.shadowPlayer), 0, 0, ShadowLevel()});
     }
 
     //----------------------------------------------------------------------------

@@ -133,11 +133,17 @@ namespace LostHeritage {
         choices.push_back({"修復に投資する", investNote, buyable, false, [this] { OpenVisitPage(VisitPage::Invest); }});
         choices.back().preferred = true;
         choices.push_back({"この遺産を知る", "登録基準とその意味を読む", true, false, [this] { OpenVisitPage(VisitPage::About); }});
+        // 修復の割引のカードは、ここで使う（まだ修復されていない事業があるときだけ）
+        for(u32 i = 0; i < m_match->Current().cards.size() && open; ++i) {
+            const CardData& card = m_data.cards.Rows()[m_match->Current().cards[i]];
+            if(card.effect == CardEffect::Discount && m_match->CanUse(i))
+                choices.push_back({"「" + card.name + "」を使う", "この番の修復が " + std::to_string(card.amount) + "% 引き", true, false, [this, i] { Submit(UseCard{i}); }});
+        }
         std::string footer;
         if(!heritage.criteria.empty())
             footer = "登録基準 " + GameData::CriteriaMarks(heritage) + "\n" + Paper::Wrap(m_data.Appraisal(heritage), 25);
         m_panel.Show(m_scene, PanelLook::Tickets, heritage.name,
-                  "修復度 " + std::to_string(percent) + "%　所持金 " + Money(m_match->Current().cash),
+                  std::string(heritage.fame >= 2 ? "名高い遺産　" : "") + "修復度 " + std::to_string(percent) + "%" + (m_match->Discount() > 0 ? "　" + std::to_string(m_match->Discount()) + "% 引き" : "") + "　所持金 " + Money(m_match->Current().cash),
                   percent == 100 ? heritage.restoredText : heritage.ruinText,
                   std::move(choices),
                   {"旅を続ける", "", true, false, [this] { Submit(EndInvest{}); }}, footer);
@@ -219,7 +225,9 @@ namespace LostHeritage {
         std::vector<Choice> choices;
         for(u32 i = 0; i < m_match->Current().cards.size(); ++i) {
             const CardData& card = m_data.cards.Rows()[m_match->Current().cards[i]];
-            choices.push_back({card.name, card.text, m_match->CanUse(i), false, [this, i] {
+            // 修復の割引は、遺産に止まってから（メニューで）使う
+            const std::string text = card.effect == CardEffect::Discount ? "遺産に止まってから使う" : card.text;
+            choices.push_back({card.name, text, m_match->CanUse(i), false, [this, i] {
                                    const CardData& used = m_data.cards.Rows()[m_match->Current().cards[i]];
                                    if(!used.TargetsPlayer() && used.effect != CardEffect::Choose) {
                                        Submit(UseCard{i});

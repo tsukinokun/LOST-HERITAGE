@@ -17,7 +17,7 @@ namespace LostHeritage {
     using cereal::make_nvp;
 
     namespace {
-        constexpr i32 kVersion = 6;    // 記録の形式の番号。読めなくなる変更をしたら上げる
+        constexpr i32 kVersion = 7;    // 記録の形式の番号。読めなくなる変更をしたら上げる
 
         //! 記録するプレイヤー1人です。
         struct SavedPlayer {
@@ -49,6 +49,17 @@ namespace LostHeritage {
         };
 
         //! 記録する試合です。
+        //! 遺産ごとに出したクイズの種類（7番の形式から）
+        struct SavedQuiz {
+            std::string heritage;
+            i32         kinds = 0;    // 種類の印（1 << QuizKind）
+
+            template <class Archive>
+            void serialize(Archive& archive) {
+                archive(make_nvp("heritage", heritage), make_nvp("kinds", kinds));
+            }
+        };
+
         struct SavedMatch {
             i32                         version = kVersion;
             std::string                 map     = "world";    // 地図の id（1番の形式には無く、どれも世界だった）
@@ -60,7 +71,10 @@ namespace LostHeritage {
             Tsukino::Core::Math::Random random;
             std::vector<SavedPlayer>    players;
             std::vector<SavedProject>   projects;
-            std::vector<std::string>    quizzed;    // クイズに答えた遺産（4番の形式から）
+            std::vector<std::string>    quizzed;    // クイズに答えた遺産（4〜6番の形式。読むと、全種類を出したことにする）
+            std::vector<SavedQuiz>      quizKinds;  // 遺産ごとに出したクイズの種類（7番の形式から）
+            std::vector<std::string>    torches;    // これまで灯が灯った遺産（7番の形式から）
+            i32                         shadowAge = 0;    // 影が今の人に憑いてからの月数（7番の形式から）
             std::vector<i32>            boosts;     // [プレイヤー] 次のサイコロに足す数（5番の形式から）
             std::vector<i32>            shields;    // [プレイヤー] 影を防ぐお守りの数（6番の形式から）
             i32                         monthDiscount = 0;        // この月の全員の割引（6番の形式から）
@@ -75,7 +89,9 @@ namespace LostHeritage {
                     archive(make_nvp("map", map));
                 if(version >= 3)
                     archive(make_nvp("lingering", lingering));
-                if(version >= 4)
+                if(version >= 7)
+                    archive(make_nvp("quizKinds", quizKinds), make_nvp("torches", torches), make_nvp("shadowAge", shadowAge));
+                else if(version >= 4)
                     archive(make_nvp("quizzed", quizzed));
                 if(version >= 5)
                     archive(make_nvp("boosts", boosts));
@@ -131,6 +147,7 @@ namespace LostHeritage {
             state.month         = saved.month;
             state.totalYears    = saved.totalYears;
             state.torchNode     = findNode(saved.torch);
+            state.shadowAge     = std::max(saved.shadowAge, 0);
             const i32 torch     = data.board.Node(state.torchNode).heritage;
             Require(torch >= 0 && data.heritages.Rows()[static_cast<u32>(torch)].kind == HeritageKind::Normal, "the torch is not on a heritage");
             for(const SavedPlayer& player : saved.players) {
@@ -157,14 +174,32 @@ namespace LostHeritage {
                 Require(heritage.has_value(), "the heritage '" + project.heritage + "' does not exist");
                 const auto& rows  = data.heritages.Rows()[*heritage].projects;
                 const auto  found = std::find_if(rows.begin(), rows.end(), [&](const ProjectData& row) { return row.id == project.project; });
-                Require(found != rows.end() && project.owner >= 0 && project.owner < count, "the project '" + project.project + "' is broken");
+                Require(project.owner >= 0 && project.owner < count, "the project '" + project.project + "' is broken");
+                if(found == rows.end()) {
+                    // データから消した事業なら、費用を持ち主へ返す
+                    const auto& retired = data.heritages.Rows()[*heritage].retired;
+                    const auto  gone    = std::find_if(retired.begin(), retired.end(), [&](const RetiredProject& row) { return row.id == project.project; });
+                    Require(gone != retired.end(), "the project '" + project.project + "' is broken");
+                    state.players[static_cast<std::size_t>(project.owner)].cash += gone->cost;
+                    continue;
+                }
                 state.owners[*heritage][static_cast<std::size_t>(found - rows.begin())] = project.owner;
             }
-            state.quizzed.assign(data.heritages.Rows().size(), false);
+            state.quizzed.assign(data.heritages.Rows().size(), 0);
             for(const std::string& id : saved.quizzed) {
                 const auto heritage = data.heritages.IndexOf(id);
                 Require(heritage.has_value(), "the heritage '" + id + "' does not exist");
-                state.quizzed[*heritage] = true;
+                state.quizzed[*heritage] = 0xFF;
+            }
+            for(const std::string& id : saved.torches) {
+                const auto heritage = data.heritages.IndexOf(id);
+                Require(heritage.has_value(), "the heritage '" + id + "' does not exist");
+                state.torchHistory.push_back(*heritage);
+            }
+            for(const SavedQuiz& quiz : saved.quizKinds) {
+                const auto heritage = data.heritages.IndexOf(quiz.heritage);
+                Require(heritage.has_value(), "the heritage '" + quiz.heritage + "' does not exist");
+                state.quizzed[*heritage] = static_cast<u8>(quiz.kinds);
             }
             return state;
         }
@@ -185,6 +220,8 @@ namespace LostHeritage {
         saved.monthDiscount = state.monthDiscount;
         saved.shadowResting = state.shadowResting;
         saved.torch         = data.board.Node(state.torchNode).id;
+        saved.shadowAge     = state.shadowAge;
+        for(const u32 torch : state.torchHistory) saved.torches.push_back(data.heritages.Rows()[torch].id);
         saved.random        = state.random;
         for(const PlayerState& player : state.players) {
             SavedPlayer row{player.name, player.isCpu, static_cast<i32>(player.style), player.cash, data.board.Node(player.node).id, {}, player.slowed};
@@ -199,8 +236,8 @@ namespace LostHeritage {
                 if(state.owners[h][p] >= 0)
                     saved.projects.push_back({heritage.id, heritage.projects[p].id, state.owners[h][p]});
             }
-            if(h < state.quizzed.size() && state.quizzed[h])
-                saved.quizzed.push_back(heritage.id);
+            if(h < state.quizzed.size() && state.quizzed[h] != 0)
+                saved.quizKinds.push_back({heritage.id, state.quizzed[h]});
         }
 
         std::ostringstream stream;

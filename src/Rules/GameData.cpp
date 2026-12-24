@@ -41,10 +41,17 @@ namespace LostHeritage {
                 make_nvp("place", h.place),
                 make_nvp("criteria", h.criteria),
                 make_nvp("note", h.note),
-                make_nvp("kind", kind));
+                make_nvp("kind", kind),
+                make_nvp("fame", h.fame),
+                make_nvp("retired", h.retired));
         if(kind != "normal" && kind != "memory" && kind != "waiting")
             throw std::runtime_error("unknown kind '" + kind + "'");
         h.kind = kind == "memory" ? HeritageKind::Memory : kind == "waiting" ? HeritageKind::Waiting : HeritageKind::Normal;
+    }
+
+    template <class Archive>
+    void load(Archive& archive, RetiredProject& p) {
+        archive(make_nvp("id", p.id), make_nvp("cost", p.cost));
     }
 
     template <class Archive>
@@ -208,6 +215,7 @@ namespace LostHeritage {
                 make_nvp("handLimit", r.handLimit),
                 make_nvp("eventPercent", r.eventPercent),
                 make_nvp("sellPercent", r.sellPercent),
+                make_nvp("priceGrowthPercent", r.priceGrowthPercent),
                 make_nvp("shadowTaxMin", r.shadowTaxMin),
                 make_nvp("shadowTaxMax", r.shadowTaxMax),
                 make_nvp("shadowTaxWeight", r.shadowTaxWeight),
@@ -231,6 +239,8 @@ namespace LostHeritage {
                 return where + "lat/lon is out of range";
             if(heritage.kind == HeritageKind::Normal && heritage.projects.empty())
                 return where + "it has no projects";
+            if(heritage.fame < 1 || heritage.fame > 4)
+                return where + "fame must be 1 to 4";
             if(heritage.kind != HeritageKind::Normal && !heritage.projects.empty())
                 return where + "a place of memory or waiting must not have projects";
             std::set<std::string> ids;
@@ -531,6 +541,8 @@ namespace LostHeritage {
         }
         if(rules.sellPercent < 1 || rules.sellPercent > 100)
             return fail("Rules.json: sellPercent must be between 1 and 100");
+        if(rules.priceGrowthPercent < 0 || rules.priceGrowthPercent > 100)
+            return fail("Rules.json: priceGrowthPercent must be between 0 and 100");
 
         for(std::size_t i = 0; i < rules.economy.size(); ++i) {
             if(rules.economy[i].percent <= 0 || (i > 0 && rules.economy[i].years <= rules.economy[i - 1].years))

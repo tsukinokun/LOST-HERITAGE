@@ -30,6 +30,8 @@ namespace LostHeritage {
                 return SpaceType::Bonus;
             if(text == "event")
                 return SpaceType::Event;
+            if(text == "leap")
+                return SpaceType::Leap;
             return std::nullopt;
         }
 
@@ -85,7 +87,19 @@ namespace LostHeritage {
         // 同じ2マスを2本で直接つなぐと、直前のマスへ引き返したのか別の線を通ったのか区別できない
         std::set<std::pair<u32, u32>> directPairs;
 
-        for(const RouteData& route : routes) {
+        // 盤のうち長い道（マスの多い順に、道の12分の1。4マス以上）の真ん中は、ぶっ飛びのマスにする
+        constexpr std::size_t kLeapShortest = 4;
+        std::vector<bool>     leaps(routes.size(), false);
+        {
+            std::vector<std::size_t> order(routes.size());
+            for(std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+            std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return routes[a].spaces.size() > routes[b].spaces.size(); });
+            const std::size_t count = std::max<std::size_t>(2, routes.size() / 12);
+            for(std::size_t k = 0; k < std::min(count, order.size()) && routes[order[k]].spaces.size() >= kLeapShortest; ++k) leaps[order[k]] = true;
+        }
+
+        for(std::size_t r = 0; r < routes.size(); ++r) {
+            const RouteData& route = routes[r];
             const std::string where = "route '" + route.id + "': ";
             const auto        from  = siteNodes.find(route.from);
             const auto        to    = siteNodes.find(route.to);
@@ -112,11 +126,13 @@ namespace LostHeritage {
             const i32      page     = graph.Node(from->second).page == graph.Node(to->second).page ? graph.Node(from->second).page : -1;
             u32            previous = from->second;
             for(std::size_t i = 0; i < route.spaces.size(); ++i) {
-                const auto type = ParseSpace(route.spaces[i]);
+                auto type = ParseSpace(route.spaces[i]);
                 if(!type) {
                     error = where + "unknown space '" + route.spaces[i] + "'";
                     return false;
                 }
+                if(leaps[r] && i == route.spaces.size() / 2)
+                    type = SpaceType::Leap;
                 const double t    = static_cast<double>(i + 1) / static_cast<double>(route.spaces.size() + 1);
                 const u32    node = graph.AddNode({route.id + "." + std::to_string(i + 1), *type, Interpolate(a, b, t), -1, page});
                 graph.AddEdge(previous, node, {previous, node, *kind});

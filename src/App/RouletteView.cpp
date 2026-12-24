@@ -32,11 +32,12 @@ namespace LostHeritage {
     //----------------------------------------------------------------------------
     //! ルーレットを出して回し始めます。
     //----------------------------------------------------------------------------
-    void RouletteView::Open(Tsukino::ECS::Scene& scene, RouletteKind kind, const Spin& spin, const std::vector<i64>& amounts) {
+    void RouletteView::Open(Tsukino::ECS::Scene& scene, RouletteKind kind, const Spin& spin, const std::vector<i64>& amounts, const std::vector<std::string>& labels) {
         Close(scene);
         m_open     = true;
         m_spin     = spin;
         m_amounts  = amounts;
+        m_texts    = labels;
         m_time     = 0.0f;
         m_position = 0.0f;
         m_stop     = -1;
@@ -44,7 +45,7 @@ namespace LostHeritage {
         m_rest     = -1.0f;
         m_flick    = 0.0f;
 
-        const char* picture = kind == RouletteKind::Income ? "WheelIncome" : kind == RouletteKind::Loss ? "WheelLoss" : "WheelTorch";
+        const char* picture = kind == RouletteKind::Income ? "WheelIncome" : kind == RouletteKind::Loss ? "WheelLoss" : kind == RouletteKind::Card ? "WheelCard" : kind == RouletteKind::Leap ? "WheelLeap" : "WheelTorch";
         m_wheel             = Paper::Picture(scene, picture, float2(kCenterX, kCenterY), float2(kSize, kSize), 40);
         m_parts.push_back(m_wheel);
         const i64 best = *std::max_element(amounts.begin(), amounts.end());
@@ -52,8 +53,8 @@ namespace LostHeritage {
             // 面の真ん中に、外から中心へ向けて書く
             const float  angle = kTurn * static_cast<float>(i) / static_cast<float>(amounts.size());
             const float2 at(std::sin(angle) * kSize * 0.335f, -std::cos(angle) * kSize * 0.335f);
-            const Entity label = Paper::Write(scene, amounts[i] == 0 ? "まぬがれた" : Money(amounts[i] < 0 ? -amounts[i] : amounts[i]), at, amounts[i] == best ? kRed : kPen, 0.47f, 41, m_wheel, true,
-                                              Paper::Align::Center, kSize * 0.22f);
+            const std::string text  = i < labels.size() ? labels[i] : amounts[i] == 0 ? "まぬがれた" : Money(amounts[i] < 0 ? -amounts[i] : amounts[i]);
+            const Entity      label = Paper::Write(scene, text, at, amounts[i] == best ? kRed : kPen, 0.47f, 41, m_wheel, true, Paper::Align::Center, kSize * 0.22f);
             Paper::Pose(scene, label, float2(0, 0), angle + kTurn * 0.25f);
             m_parts.push_back(label);
             m_labels.push_back(label);
@@ -63,7 +64,8 @@ namespace LostHeritage {
         scene.GetRegistry().GetComponent<UIRectComponent>(m_needle).pivot = float2(0.5f, 0.2f);
         m_banner = Paper::Picture(scene, kind == RouletteKind::Loss ? "Scrap2" : "Scrap0", float2(kCenterX - 150.0f, 92.0f), float2(310, 78), 44);
         m_parts.push_back(m_banner);
-        m_parts.push_back(Paper::Write(scene, kind == RouletteKind::Income ? "旅の支援" : kind == RouletteKind::Loss ? "嵐にあった" : "灯の援助金", float2(4, -3), kind == RouletteKind::Loss ? kRed : kPen,
+        const char* title = kind == RouletteKind::Income ? "旅の支援" : kind == RouletteKind::Loss ? "嵐にあった" : kind == RouletteKind::Card ? "カードを引く" : kind == RouletteKind::Leap ? "ぶっ飛び！" : "灯の援助金";
+        m_parts.push_back(Paper::Write(scene, title, float2(4, -3), kind == RouletteKind::Loss ? kRed : kPen,
                                        0.9f, 45, m_banner, true, Paper::Align::Center));
         Update(scene, 0.0f);
     }
@@ -126,10 +128,12 @@ namespace LostHeritage {
                 font.scale      = 0.64f;
                 font.maxWidth   = 0.0f;
                 // 斜めの字は読みにくいので、止まった額を紙に書いて見せる
-                const i64 amount = m_amounts[static_cast<std::size_t>(m_spin.Result(m_stop))];
-                m_note           = Paper::Picture(scene, "Scrap0", float2(kCenterX, kCenterY + 36.0f), float2(380, 96), 47);
+                const std::size_t face   = static_cast<std::size_t>(m_spin.Result(m_stop));
+                const i64         amount = m_amounts[face];
+                const bool        card   = face < m_texts.size();
+                m_note                   = Paper::Picture(scene, "Scrap0", float2(kCenterX, kCenterY + 36.0f), float2(380, 96), 47);
                 m_parts.push_back(m_note);
-                m_parts.push_back(Paper::Write(scene, amount == 0 ? "まぬがれた" : (amount > 0 ? "+" : "") + Money(amount), float2(4, -3), amount < 0 ? kRed : kPen, 1.2f, 48, m_note, true,
+                m_parts.push_back(Paper::Write(scene, card ? m_texts[face] : amount == 0 ? "まぬがれた" : (amount > 0 ? "+" : "") + Money(amount), float2(4, -3), !card && amount < 0 ? kRed : kPen, 1.2f, 48, m_note, true,
                                                Paper::Align::Center, 320.0f));
                 if(IsBest()) {
                     // 当たりは紙吹雪

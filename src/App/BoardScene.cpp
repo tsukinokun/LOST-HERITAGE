@@ -76,7 +76,8 @@ namespace LostHeritage {
         UpdateOwner();
         m_shownTorch  = m_match->State().torchNode;
         m_shownPlayer = m_match->State().currentPlayer;
-        m_shownShadow = m_match->State().shadowPlayer;
+        m_shownShadow      = m_match->State().shadowPlayer;
+        m_shownShadowLevel = m_match->ShadowLevel();
         m_journal = SaveFile::ReadJournal();
         m_visited.assign(m_data.heritages.Rows().size(), false);
         // 全世界の盤と、記憶の地・待つ地では、前の旅で訪れた所にも色が残っている
@@ -584,7 +585,11 @@ namespace LostHeritage {
         const auto&     input    = *GetEngineContext(m_scene).inputSystem;
         const bool      cpu      = m_match->Current().isCpu;
         if(!m_roulette.IsOpen()) {
-            m_roulette.Open(m_scene, m_match->State().roulette, m_match->RouletteSpin(), m_match->RouletteAmounts());
+            // カードのルーレットならカードの名前、ぶっ飛びなら飛ぶ先の遺産の名前を面に書く
+            std::vector<std::string> names;
+            for(const u32 face : m_match->State().rouletteFaces)
+                names.push_back(m_match->State().roulette == RouletteKind::Card ? m_data.cards.Rows()[face].name : m_data.heritages.Rows()[face].name);
+            m_roulette.Open(m_scene, m_match->State().roulette, m_match->RouletteSpin(), m_match->RouletteAmounts(), names);
             if(cpu) {
                 const Command command = m_cpu.Decide(*m_match);
                 if(const auto* stop = std::get_if<StopRoulette>(&command))
@@ -593,7 +598,8 @@ namespace LostHeritage {
                 m_hud.SetTag(m_scene, "止める！", Controls::Get().Name(Act::Decide));
                 m_hud.SetGuide(m_scene, TapName() + "：ルーレットを止める");
             }
-            m_hud.Say(m_match->State().roulette == RouletteKind::Loss ? "風が強くなってきた……" : "いくら届くだろう");
+            const RouletteKind kind = m_match->State().roulette;
+            m_hud.Say(kind == RouletteKind::Loss ? "風が強くなってきた……" : kind == RouletteKind::Card ? "どのカードが出るだろう" : kind == RouletteKind::Leap ? "どこへ飛ばされるだろう" : "いくら届くだろう");
         }
         if(!cpu && m_roulette.IsSpinning()) {
             const bool press = Controls::Get().IsTapped(input);

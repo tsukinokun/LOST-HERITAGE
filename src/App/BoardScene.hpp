@@ -391,6 +391,8 @@ namespace LostHeritage {
         u32                         m_shownTorch  = 0;  // 演出の上で、灯があるマス
         u32                         m_shownPlayer = 0;  // 演出の上で、手番のプレイヤー
         i32                         m_shownShadow = -1; // 演出の上で、影に憑かれたプレイヤー（いなければ -1）
+        i32                         m_shownShadowLevel = 0; // 演出の上での、影の育ち具合
+        float                       m_shadowSize = 1.0f;    // 影の大きさ（育ち具合へ近づける）
         Entity                      m_shadow{};         // 忘却の影
 
         Entity                      m_camera{};                 // カメラ

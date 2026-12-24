@@ -16,6 +16,7 @@ namespace LostHeritage {
     using Tsukino::i32;
     using Tsukino::i64;
     using Tsukino::u32;
+    using Tsukino::u8;
 
     //! 地球上の位置です。
     struct GeoPoint {
@@ -38,6 +39,7 @@ namespace LostHeritage {
         Heritage,    // 遺産
         Bonus,       // ボーナス（額が2倍の収入）
         Event,       // イベント（世界の出来事が起きる）
+        Leap,        // ぶっ飛び（ルーレットで遠くの遺産へ飛ぶ。盤の長い道の真ん中に置く）
     };
 
     //! 航路の種類です。

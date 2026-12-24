@@ -152,8 +152,9 @@ namespace LostHeritage {
                 case EventType::ShadowMoved:
                     se(Se::Shadow);
                     m_sequencer.Schedule(delay, [this, event] {
-                        m_shownShadow = static_cast<i32>(event.player);
-                        m_lookNode    = static_cast<i32>(m_shownNodes[event.player]);
+                        m_shownShadow      = static_cast<i32>(event.player);
+                        m_shownShadowLevel = 0;
+                        m_lookNode         = static_cast<i32>(m_shownNodes[event.player]);
                     });
                     say("忘却の影が " + name + " に憑いた", 1.6f);
                     m_sequencer.Schedule(delay, [this] { m_lookNode = -1; });
@@ -168,6 +169,17 @@ namespace LostHeritage {
                     say("影が触れ、「" + projectName(event) + "」は忘れられてしまった", 1.8f);
                     m_sequencer.Schedule(delay, [this] { m_lookNode = -1; });
                     break;
+                case EventType::ShadowGrew:
+                    se(Se::Shadow);
+                    m_sequencer.Schedule(delay, [this, event] {
+                        m_shownShadowLevel = static_cast<i32>(event.amount);
+                        m_lookNode         = static_cast<i32>(m_shownNodes[event.player]);
+                    });
+                    say(event.amount >= 2 ? "影は大いなる影になった。" + name + " の財も修復も、大きく呑みこもうとしている"
+                                          : "影が濃くなった。" + name + " から離れないまま、力を増している",
+                        2.0f);
+                    m_sequencer.Schedule(delay, [this] { m_lookNode = -1; });
+                    break;
                 case EventType::ShadowIdled:
                     say("影は " + name + " を静かに見つめている", 0.8f);
                     break;
@@ -176,7 +188,10 @@ namespace LostHeritage {
                     say(name + " のお守りが、影のいたずらを退けた", 1.4f);
                     break;
                 case EventType::ShadowLeft:
-                    m_sequencer.Schedule(delay, [this] { m_shownShadow = -1; });
+                    m_sequencer.Schedule(delay, [this] {
+                        m_shownShadow      = -1;
+                        m_shownShadowLevel = 0;
+                    });
                     say("影が、" + name + " からそっと離れていった", 2.0f);
                     break;
                 case EventType::MemoryHeard:

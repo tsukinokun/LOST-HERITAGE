@@ -652,11 +652,11 @@ TEST(SaveKeepsTheChoiceToLinger) {
     CHECK(kept && kept->players[0].shields == 1 && kept->players[1].shields == 0 && kept->monthDiscount == 20 && kept->shadowResting);
 
     // 前の形式の記録も読める
-    const auto version = text.find("\"version\": 6");
+    const auto version = text.find("\"version\": 7");
     const auto line    = text.find("\"lingering\": true,");
     CHECK(version != std::string::npos && line != std::string::npos);
     text.erase(line, std::string("\"lingering\": true,").size());
-    text.replace(version, std::string("\"version\": 6").size(), "\"version\": 2");
+    text.replace(version, std::string("\"version\": 7").size(), "\"version\": 2");
     const auto old = ReadSave(RealData(), text, error);
     CHECK(old && !old->lingering && old->players[1].boost == 0 && old->players[0].shields == 0 && old->monthDiscount == 0 && !old->shadowResting);
 }
@@ -671,9 +671,9 @@ TEST(SaveSummaryIsReadWithoutTheBoard) {
     CHECK(now && now->map == "world" && now->year == 2 && now->month == 5 && now->totalYears == 3 && now->humans == humans);
 
     // 前の形式の記録も読める
-    const auto version = text.find("\"version\": 6");
+    const auto version = text.find("\"version\": 7");
     CHECK(version != std::string::npos);
-    text.replace(version, std::string("\"version\": 6").size(), "\"version\": 1");
+    text.replace(version, std::string("\"version\": 7").size(), "\"version\": 1");
     const auto old = ReadSaveSummary(text);
     CHECK(old && old->map == "world" && old->year == 2);
 
@@ -694,10 +694,52 @@ TEST(BrokenSaveIsRejected) {
     broken("\"month\": 1", "\"month\": 13");
     broken("\"currentPlayer\": 0", "\"currentPlayer\": 2");
     broken("\"world\"", "\"east_asia\"");
-    broken("\"version\": 6", "\"version\": 99");
+    broken("\"version\": 7", "\"version\": 99");
     broken("{", "");
     std::string error;
     CHECK(!ReadSave(RealData(), "", error));
+}
+
+// 長い道の真ん中は、ぶっ飛びのマス。止まると、ルーレットで決まった遺産へ飛ぶ
+TEST(LeapSpaceSendsFar) {
+    u32 leaps = 0;
+    for(u32 i = 0; i < RealData().board.NodeCount(); ++i) leaps += RealData().board.Node(i).type == SpaceType::Leap ? 1 : 0;
+    CHECK(leaps >= 2);
+
+    const u32  node   = FindSpace(SpaceType::Leap);
+    MatchState landed = Match(RealData(), kTwoPlayers, 3, 4).State();
+    landed.phase           = Phase::AwaitMove;
+    landed.dice            = 1;
+    landed.players[0].node = RealData().board.GetGraph().Links(node).front().to;
+    landed.path            = {landed.players[0].node};
+    Match match(RealData(), landed);
+    CHECK(match.Submit(StepTo{node}).accepted && match.Submit(ConfirmMove{}).accepted);
+    CHECK(match.State().phase == Phase::AwaitRoulette && match.State().roulette == RouletteKind::Leap && match.RouletteFaces() == 12);
+    for(const u32 face : match.State().rouletteFaces) {
+        CHECK(face != match.State().torchNode && RealData().heritages.Rows()[face].kind == HeritageKind::Normal);
+    }
+    const u32           want = match.State().rouletteFaces[static_cast<std::size_t>(match.RouletteSpin().Result(5))];
+    const CommandResult stop = match.Submit(StopRoulette{5});
+    CHECK(stop.accepted && HasEvent(stop, EventType::Teleported) && HasEvent(stop, EventType::HeritageVisited));
+    CHECK(match.State().players[0].node == want && match.State().rouletteFaces.empty());
+}
+
+// 灯は、始まりの場所の近くに偏らず、いろいろな地域を巡る
+TEST(TorchToursTheWorld) {
+    for(const char* id : {"world", "earth"}) {
+        const GameData        data = LoadMap(id);
+        Match                 match(data, CpuPlayers(4), 5, 7);
+        CHECK(PlayToEnd(match) > 0);
+        const auto&           history = match.State().torchHistory;
+        std::set<std::string> visited;
+        for(const u32 torch : history) visited.insert(data.heritages.Rows()[torch].region);
+        std::printf("  %s: the torch lit %zu times in %zu of %zu regions\n", id, history.size(), visited.size(), data.regions.size());
+        CHECK(history.size() >= 5 && visited.size() >= std::min<std::size_t>(data.regions.size(), 4));
+        // 記録しても、灯の行き先は残る
+        std::string error;
+        const auto  saved = ReadSave(data, WriteSave(data, match.State()), error);
+        CHECK(saved && saved->torchHistory == history);
+    }
 }
 
 TEST(OnePlayerCanFinish) {
@@ -719,7 +761,25 @@ namespace {
 TEST(CardSpaceGivesCard) {
     const u32         node   = FindSpace(SpaceType::Card);
     MatchState        state  = Match(RealData(), kTwoPlayers, 3, 1).State();
+    // カードのマスでは、カードのルーレットが回り、止めた面のカードをもらう
     CHECK(HasEvent(LandOn(node, state), EventType::CardDrawn));
+    {
+        MatchState landed = state;
+        landed.phase      = Phase::AwaitMove;
+        landed.dice       = 1;
+        landed.players[0].node = RealData().board.GetGraph().Links(node).front().to;
+        landed.path       = {landed.players[0].node};
+        Match match(RealData(), landed);
+        CHECK(match.Submit(StepTo{node}).accepted);
+        CHECK(!HasEvent(match.Submit(ConfirmMove{}), EventType::CardDrawn));
+        CHECK(match.State().phase == Phase::AwaitRoulette && match.State().roulette == RouletteKind::Card);
+        CHECK(match.RouletteFaces() == 12 && match.RouletteAmounts().size() == 12);
+        const std::vector<u32> faces = match.State().rouletteFaces;
+        const u32              want  = faces[static_cast<std::size_t>(match.RouletteSpin().Result(3))];
+        const CommandResult    stop  = match.Submit(StopRoulette{3});
+        CHECK(stop.accepted && HasEvent(stop, EventType::CardDrawn) && match.State().players[0].cards.back() == want);
+        CHECK(match.State().rouletteFaces.empty() && match.State().phase != Phase::AwaitRoulette);
+    }
     state.players[0].cards.assign(static_cast<std::size_t>(RealData().rules.handLimit), 0);
     const CommandResult full = LandOn(node, state);
     CHECK(HasEvent(full, EventType::HandFull) && !HasEvent(full, EventType::CardDrawn));
@@ -752,9 +812,25 @@ TEST(CardsWork) {
     const i64 cash = match.Current().cash;
     CHECK(match.Submit(UseCard{0}).accepted && match.Current().cash > cash);
 
+    // 修復の割引は、サイコロの前には使えず、遺産に止まって投資するときに使う
     match = WithCard("craftsman");
-    CHECK(match.Submit(UseCard{0}).accepted);
-    CHECK(match.Price(0, 0) == RealData().heritages.Rows()[0].projects[0].cost * 70 / 100);
+    CHECK(!match.CanUse(0) && !match.Submit(UseCard{0}).accepted);
+    {
+        MatchState state      = match.State();
+        state.phase           = Phase::AwaitInvest;
+        state.players[0].node = 0;
+        Match invest(RealData(), state);
+        CHECK(invest.CanUse(0) && invest.Submit(UseCard{0}).accepted);
+        CHECK(invest.State().phase == Phase::AwaitInvest);
+        CHECK(invest.Price(0, 0) == RealData().heritages.Rows()[0].projects[0].cost * 70 / 100);
+    }
+    // ほかのカードは、投資するときには使えない
+    {
+        MatchState state      = WithCard("donation").State();
+        state.phase           = Phase::AwaitInvest;
+        state.players[0].node = 0;
+        CHECK(!Match(RealData(), state).CanUse(0));
+    }
 
     match = WithCard("bell");
     CHECK(!match.CanUse(0));    // 影が憑いていない
@@ -983,9 +1059,10 @@ TEST(WorldEventsHappen) {
 TEST(QuizzesComeFromTheTables) {
     const GameData& data    = RealData();
     const u32       kyoto   = static_cast<u32>(data.heritages.Find("kyoto") - data.heritages.Rows().data());
-    const auto      landOn  = [&](u32 heritage, Tsukino::u64 seed, bool quizzes = true) {
+    const auto      landOn  = [&](u32 heritage, Tsukino::u64 seed, bool quizzes = true, Tsukino::u8 asked = 0) {
         MatchState state      = Match(data, kTwoPlayers, 3, seed).State();
         state.quizzes         = quizzes;
+        state.quizzed[heritage] = asked;
         state.players[0].node = data.board.GetGraph().Links(heritage).front().to;
         state.phase           = Phase::AwaitMove;
         state.dice            = 1;
@@ -1031,7 +1108,7 @@ TEST(QuizzesComeFromTheTables) {
     }
     CHECK(kinds.size() == 3);
 
-    // 正解すると賞金が入り、答えた遺産には二度と出ない。記録にも残る
+    // 正解すると賞金が入り、出した種類は記録にも残る
     Match      match  = landOn(kyoto, 3);
     const i64  before = match.State().players[0].cash;
     const auto result = match.Submit(AnswerQuiz{match.State().quiz.answer});
@@ -1039,7 +1116,31 @@ TEST(QuizzesComeFromTheTables) {
     CHECK(match.State().phase != Phase::AwaitQuiz);
     std::string error;
     const auto  saved = ReadSave(data, WriteSave(data, match.State()), error);
-    CHECK(saved && saved->quizzed[kyoto]);
+    CHECK(saved && saved->quizzed[kyoto] == match.State().quizzed[kyoto] && saved->quizzed[kyoto] != 0);
+    // 6番までの形式で答えた遺産は、全種類を出したことになる
+    {
+        std::string old  = WriteSave(data, match.State());
+        const auto  from = old.find("\"quizKinds\"");
+        const auto  to   = old.find(']', from);
+        CHECK(from != std::string::npos && to != std::string::npos);
+        old.replace(from, to + 1 - from, "\"quizzed\": [\"kyoto\"]");
+        old.replace(old.find("\"version\": 7"), std::string("\"version\": 7").size(), "\"version\": 6");
+        const auto read = ReadSave(data, old, error);
+        CHECK(read && read->quizzed[kyoto] == 0xFF);
+    }
+    // 止まるたびに、まだ出していない種類が出て、全種類を出したら、もう出ない
+    {
+        Tsukino::u8           asked = 0;
+        std::set<QuizKind>    seenKinds;
+        for(int visit = 0; visit < 3; ++visit) {
+            Match again = landOn(kyoto, 10 + static_cast<Tsukino::u64>(visit), true, asked);
+            CHECK(again.State().phase == Phase::AwaitQuiz);
+            CHECK(seenKinds.insert(again.State().quiz.kind).second);
+            CHECK(again.Submit(AnswerQuiz{0}).accepted);
+            asked = again.State().quizzed[kyoto];
+        }
+        CHECK(landOn(kyoto, 20, true, asked).State().phase != Phase::AwaitQuiz);
+    }
     // 間違えても損はしない
     Match wrong = landOn(kyoto, 3);
     CHECK(wrong.Submit(AnswerQuiz{(wrong.State().quiz.answer + 1) % 3}).accepted && wrong.State().players[0].cash == before);
@@ -1246,4 +1347,114 @@ TEST(CpuMatchesAlwaysFinish) {
 
 int main(int argc, char* argv[]) {
     return Tsukino::Core::Testing::RunAll(argc, argv);
+}
+
+// 同じ人に憑いたままの影は、月がたつと濃い影、大いなる影へ育つ。移れば元に戻る
+TEST(ShadowGrowsWhileItStays) {
+    MatchState state   = Match(RealData(), kTwoPlayers, 3, 2).State();
+    state.shadowPlayer = 0;
+    Match match(RealData(), state);
+    CHECK(match.ShadowLevel() == 0);
+    std::vector<i32> levels;
+    for(int month = 0; month < 5; ++month) {
+        MatchState next = match.State();
+        next.shadowAge  = month;
+        CHECK(Match(RealData(), next).ShadowLevel() == (month >= 4 ? 2 : month >= 2 ? 1 : 0));
+    }
+    // 大いなる影は、奪う額が忘却の影の2倍
+    {
+        MatchState calm = state, great = state;
+        great.shadowAge = 4;
+        calm.players[0].cash = great.players[0].cash = 100000;
+        const u32 node = FindSpace(SpaceType::Income);
+        i64       took[2] = {0, 0};
+        for(int k = 0; k < 2; ++k) {
+            MatchState s2 = k == 0 ? calm : great;
+            for(const GameEvent& event : LandOn(node, s2).events) {
+                if(event.type == EventType::ShadowTook)
+                    took[k] = event.amount;
+            }
+        }
+        CHECK(took[0] == 0 || took[1] == 0 || took[1] == took[0] * 2);
+    }
+    // 月が終わるごとに育ち、育つと知らせる
+    {
+        Match  played(RealData(), CpuPlayers(2), 3, 9);
+        i32    grew = 0, levelSeen = 0;
+        CpuAgent cpu;
+        for(int i = 0; i < 20000 && played.State().phase != Phase::MatchEnd; ++i) {
+            const i32 before = played.State().shadowPlayer;
+            const CommandResult result = played.Submit(cpu.Decide(played));
+            for(const GameEvent& event : result.events) {
+                if(event.type == EventType::ShadowGrew) {
+                    ++grew;
+                    levelSeen = std::max(levelSeen, static_cast<i32>(event.amount));
+                    CHECK(static_cast<i32>(event.player) == played.State().shadowPlayer || before >= 0);
+                }
+                if(event.type == EventType::ShadowMoved || event.type == EventType::ShadowLeft)
+                    CHECK(played.State().shadowAge == 0 || played.State().shadowPlayer >= 0);
+            }
+        }
+        std::printf("  the shadow grew %d times (up to level %d)\n", grew, levelSeen);
+        CHECK(grew > 0);
+    }
+    // 影が移ると、育ち具合は元に戻る。記録にも残る
+    {
+        MatchState aged = Match(RealData(), kTwoPlayers, 3, 2).State();
+        aged.shadowPlayer = 0;
+        aged.shadowAge    = 5;
+        std::string error;
+        const auto  saved = ReadSave(RealData(), WriteSave(RealData(), aged), error);
+        CHECK(saved && saved->shadowAge == 5);
+        Match bell = WithCard("bell", 0);
+        MatchState withAge = bell.State();
+        withAge.shadowAge  = 5;
+        Match moved(RealData(), withAge);
+        CHECK(moved.ShadowLevel() == 2 && moved.Submit(UseCard{0, 1}).accepted && moved.State().shadowAge == 0 && moved.ShadowLevel() == 0);
+    }
+}
+
+// 事業の値打ちは年ごとに上がり（収入の伸びの半分）、名高い遺産は費用が高く事業が多い
+TEST(PricesGrowAndFameCosts) {
+    const GameData& data  = RealData();
+    MatchState      state = Match(data, kTwoPlayers, 3, 1).State();
+    const i64       cost  = data.heritages.Rows()[0].projects[0].cost;
+    CHECK(Match(data, state).Price(0, 0) == cost);
+    state.year = 3;
+    const Match later(data, state);
+    CHECK(later.Value(0, 0) == cost * (100 + 2 * data.rules.priceGrowthPercent) / 100 && later.Price(0, 0) == later.Value(0, 0));
+    CHECK(later.Refund(0, 0) == later.Value(0, 0) * data.rules.sellPercent / 100);
+
+    // 全世界では約3割が名高い遺産。事業は1〜5件
+    GameData atlas;
+    CHECK(atlas.Load("Assets", "atlas"));
+    std::size_t normal = 0, famous = 0, fewest = 9, most = 0;
+    for(const HeritageData& heritage : atlas.heritages.Rows()) {
+        if(heritage.kind != HeritageKind::Normal)
+            continue;
+        ++normal;
+        famous += heritage.fame >= 2 ? 1 : 0;
+        fewest = std::min(fewest, heritage.projects.size());
+        most   = std::max(most, heritage.projects.size());
+    }
+    std::printf("  atlas: %zu of %zu heritages are famous, %zu to %zu projects\n", famous, normal, fewest, most);
+    CHECK(famous * 100 / normal >= 25 && famous * 100 / normal <= 35 && fewest == 1 && most == 5);
+
+    // データから消した事業を持つ古いセーブは、その費用を返して読む
+    for(u32 h = 0; h < atlas.heritages.Rows().size(); ++h) {
+        const HeritageData& heritage = atlas.heritages.Rows()[h];
+        if(heritage.retired.empty())
+            continue;
+        MatchState  saved = Match(atlas, kTwoPlayers, 3, 1).State();
+        const i64   cash  = saved.players[1].cash;
+        std::string text  = WriteSave(atlas, saved);
+        const auto  at    = text.find("\"projects\": []");
+        CHECK(at != std::string::npos);
+        text.replace(at, std::string("\"projects\": []").size(),
+                     "\"projects\": [{\"heritage\": \"" + heritage.id + "\", \"project\": \"" + heritage.retired.front().id + "\", \"owner\": 1}]");
+        std::string error;
+        const auto  read = ReadSave(atlas, text, error);
+        CHECK(read && read->players[1].cash == cash + heritage.retired.front().cost);
+        break;
+    }
 }
